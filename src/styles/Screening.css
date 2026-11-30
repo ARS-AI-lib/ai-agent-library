@@ -153,6 +153,7 @@ th.asr-num { text-align: right; }
 .asr-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; margin: 0 4px 3px 0; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap; cursor: help; }
 .asr-chip.req { background: color-mix(in srgb, var(--late) 13%, var(--sf)); color: var(--late); }
 .asr-chip.rec { background: color-mix(in srgb, var(--warn) 15%, var(--sf)); color: var(--warn); }
+.asr-chip.reassessed { background: color-mix(in srgb, var(--accent) 13%, var(--sf)); color: var(--accent); margin-left: 8px; }
 .asr-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 11.5px; color: var(--tx2); margin: 0 0 10px; }
 .asr-legend .asr-chip { margin: 0 0 0 6px; cursor: default; }
 .asr-legend .asr-chip:first-child { margin-left: 0; }

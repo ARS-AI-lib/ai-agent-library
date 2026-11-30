@@ -143,14 +143,20 @@ export function answerLabel(d) {
   return `${d.text} (${d.points}${d.status === 'fix' ? ' · ยังไม่ผ่าน' : ''})`;
 }
 
-export function agentCsv(config, rows) {
-  const headers = ['Date', 'Owner', 'Agent/Skill', 'Level', 'Pre-assessment score', 'Deploy request score', 'Total score', 'Required fixes', 'Suggested fixes', ...DECL_COLUMNS.map((c) => c.label), ...config.questions.map((q) => q.code)];
-  const out = rows.map((r) => [
-    bangkokDateTime(r.createdAt), safeCell(r.owner || ''), safeCell(r.agentName || ''), r.level || '',
-    r.preAnswered ? r.preScore : '', r.deployScore ?? '', r.total, r.must.join(' '), r.should.join(' '),
-    ...DECL_COLUMNS.map((c) => safeCell(r.decl?.[c.key] || '')),
-    ...config.questions.map((q) => safeCell(answerLabel(answerDetail(config, r.answers, q)))),
-  ]);
+// reassessed: { [agentId]: { count, reasons: string[], lastAt } } — from the listReassessedAgentIds
+// callable. Optional so callers with no such data (e.g. the Archived tab) can omit it.
+export function agentCsv(config, rows, reassessed = {}) {
+  const headers = ['Date', 'Owner', 'Agent/Skill', 'Level', 'Pre-assessment score', 'Deploy request score', 'Total score', 'Required fixes', 'Suggested fixes', 'Ever re-assessed', 'Previous fail point(s)', 'Last re-assessed', ...DECL_COLUMNS.map((c) => c.label), ...config.questions.map((q) => q.code)];
+  const out = rows.map((r) => {
+    const h = reassessed[r.agentId];
+    return [
+      bangkokDateTime(r.createdAt), safeCell(r.owner || ''), safeCell(r.agentName || ''), r.level || '',
+      r.preAnswered ? r.preScore : '', r.deployScore ?? '', r.total, r.must.join(' '), r.should.join(' '),
+      h ? 'Yes' : 'No', h ? safeCell(h.reasons.join(', ')) : '', h?.lastAt ? bangkokDateTime(h.lastAt) : '',
+      ...DECL_COLUMNS.map((c) => safeCell(r.decl?.[c.key] || '')),
+      ...config.questions.map((q) => safeCell(answerLabel(answerDetail(config, r.answers, q)))),
+    ];
+  });
   return { headers, rows: out };
 }
 

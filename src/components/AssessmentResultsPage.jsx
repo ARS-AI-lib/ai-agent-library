@@ -23,8 +23,8 @@ import '../styles/Screening.css';
  */
 const VIEW_ROLES = ['admin', 'committee', 'approver'];
 
-export function exportRecordsCsv(config, records, name) {
-  const { headers, rows } = agentCsv(config, combineByAgent(config, records));
+export function exportRecordsCsv(config, records, name, reassessed = {}) {
+  const { headers, rows } = agentCsv(config, combineByAgent(config, records), reassessed);
   const cols = headers.map((_, i) => String(i));
   downloadCsv(rows.map((r) => Object.fromEntries(r.map((v, i) => [String(i), v]))), `${name}-${bangkokDay(new Date())}.csv`, cols, headers);
 }
@@ -134,7 +134,7 @@ function ReassessHistory({ config, agentId }) {
 }
 
 // One row per Agent/Skill, grouped by owner, newest first.
-export function RecordsTable({ config, records, groupOwner, notPassIds = null }) {
+export function RecordsTable({ config, records, groupOwner, notPassIds = null, reassessed = {} }) {
   const [open, setOpen] = useState(null);
   const rows = combineByAgent(config, records);
   const grouped = groupByOwner(rows);
@@ -142,11 +142,15 @@ export function RecordsTable({ config, records, groupOwner, notPassIds = null })
   const COLS = 8;
   const Row = ({ r }) => {
     const isOpen = open === r.id;
+    const hist = reassessed[r.agentId || r.id];
     return (
       <Fragment>
         <tr className={`asr-row${isOpen ? ' open' : ''}`} onClick={() => setOpen(isOpen ? null : r.id)} aria-expanded={isOpen}>
           <td className="usage-mono">{bangkokDay(r.createdAt)}</td>
-          <td className={`usage-strong${notPassIds?.has(r.agentId || r.id) ? ' asr-notpass' : ''}`} title={notPassIds?.has(r.agentId || r.id) ? 'ยังไม่ผ่าน Assessment' : undefined}><span className="asr-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>{r.agentName}</td>
+          <td className={`usage-strong${notPassIds?.has(r.agentId || r.id) ? ' asr-notpass' : ''}`} title={notPassIds?.has(r.agentId || r.id) ? 'ยังไม่ผ่าน Assessment' : undefined}>
+            <span className="asr-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>{r.agentName}
+            {hist && <span className="asr-chip reassessed" title={`เคยไม่ผ่านมาก่อน (${hist.reasons.join(', ') || '—'}) · ขอประเมินใหม่ ${hist.count} ครั้ง — ดูหลักฐานได้ในรายละเอียดด้านล่าง`}>↺ Re-assessed</span>}
+          </td>
           <td className="asr-center"><span className={`scr-lvl ${r.level || ''}`}>{r.level || '—'}</span></td>
           <td className="usage-mono asr-center">{r.preAnswered ? r.preScore : '—'}</td>
           <td className="usage-mono asr-center">{r.deployScore ?? '—'}</td>
@@ -253,8 +257,9 @@ export default function AssessmentResultsPage({ embedded = false }) {
   const [owner, setOwner] = useState('');
   const [area, setArea] = useState('');
   const [groupOwner, setGroupOwner] = useState(true);
-  const [result, setResult] = useState('');   // '' | 'notpass'
+  const [result, setResult] = useState('');   // '' | 'notpass' | 'reassessed'
   const [notPassIds, setNotPassIds] = useState(() => new Set());
+  const [reassessed, setReassessed] = useState({});   // { [agentId]: { count, reasons, lastAt } }
   const [tab, setTab] = useState('results');
   const canView = !!user && VIEW_ROLES.includes(role);
   const isApprover = role === 'approver';
@@ -268,6 +273,10 @@ export default function AssessmentResultsPage({ embedded = false }) {
       const ag = await getDocs(collection(db, 'agents'));
       setNotPassIds(new Set(ag.docs.filter((d) => isAssessmentNotPassed(d.data())).map((d) => d.id)));
     } catch (e) { setError(failMsg('โหลดข้อมูล', e)); }
+    try {
+      const r = await httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'listReassessedAgentIds')({});
+      setReassessed(Object.fromEntries((r.data.items || []).map((x) => [x.agentId, x])));
+    } catch (e) { if (!/permission/.test(e?.code || '')) setError(failMsg('โหลดประวัติการประเมินใหม่', e)); }
   };
   useEffect(() => { if (canView) load(); }, [canView]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -282,7 +291,8 @@ export default function AssessmentResultsPage({ embedded = false }) {
   const years = useMemo(() => [...new Set((visible || []).map((r) => r.year))].sort((a, b) => b - a), [visible]);
   const owners = useMemo(() => [...new Set((visible || []).map((r) => r.owner).filter(Boolean))].sort(), [visible]);
   const filtered = useMemo(() => filterRecords(visible || [], { year, from, to, owner, area })
-    .filter((r) => result !== 'notpass' || notPassIds.has(r.agentId)), [visible, year, from, to, owner, area, result, notPassIds]);
+    .filter((r) => result !== 'notpass' || notPassIds.has(r.agentId))
+    .filter((r) => result !== 'reassessed' || !!reassessed[r.agentId]), [visible, year, from, to, owner, area, result, notPassIds, reassessed]);
 
   if (loading) return <div className="tl-center"><div className="spin" /><span>กำลังโหลด…</span></div>;
   if (!user) return <div className="tl-center"><h2>Sign in to continue</h2><p style={{ color: 'var(--mu)' }}>โปรด sign in ที่หน้า Library ก่อนเปิดหน้านี้</p></div>;
@@ -298,7 +308,7 @@ export default function AssessmentResultsPage({ embedded = false }) {
             <h2>Assessment Results</h2>
             {isApprover && <p>Your approve areas only</p>}
           </div>
-          {tab === 'results' && <button className="btn btn-secondary" onClick={() => exportRecordsCsv(config, filtered, 'assessment-results')} disabled={!filtered.length}>↓ Download CSV</button>}
+          {tab === 'results' && <button className="btn btn-secondary" onClick={() => exportRecordsCsv(config, filtered, 'assessment-results', reassessed)} disabled={!filtered.length}>↓ Download CSV</button>}
         </div>
 
         {isAdmin && (
@@ -335,6 +345,7 @@ export default function AssessmentResultsPage({ embedded = false }) {
             <select value={result} onChange={(e) => setResult(e.target.value)}>
               <option value="">All results</option>
               <option value="notpass">Not passed only</option>
+              <option value="reassessed">Ever re-assessed</option>
             </select>
           </label>
           <button type="button" className={`usage-toggle${groupOwner ? ' on' : ''}`} onClick={() => setGroupOwner((v) => !v)}>Group by Owner</button>
@@ -353,7 +364,7 @@ export default function AssessmentResultsPage({ embedded = false }) {
             <div className="usage-count">{new Set(filtered.map((r) => r.agentId)).size} Agent/Skill · {filtered.length} assessment</div>
             {filtered.length === 0
               ? <div className="empty-state">ยังไม่มีผล assessment ตามเงื่อนไขนี้</div>
-              : <><IssuesLegend /><RecordsTable config={config} records={filtered} groupOwner={groupOwner} notPassIds={notPassIds} /></>}
+              : <><IssuesLegend /><RecordsTable config={config} records={filtered} groupOwner={groupOwner} notPassIds={notPassIds} reassessed={reassessed} /></>}
           </>
         )}
         </>)}

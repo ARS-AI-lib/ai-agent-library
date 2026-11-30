@@ -1732,3 +1732,15 @@ Spec `docs/superpowers/specs/2026-11-27-assessment-backfill-design.md`. ขอ�
   - **หน้า `/assess` ไม่มีปุ่ม Request re-assessment** (2026-11-30) — รายการ `fail` แสดงข้อความให้ตรวจ Blocks/Suggestions และแก้ไขก่อน แล้วค่อยขอจากเมนู My submissions / Results · รายการ `reopened` ยังมีปุ่ม Re-assess now
 - **F8 (พักไว้):** รายการที่เคยประเมินผ่าน deploy dialog จะ derive สถานะจาก answers เดิม (≤1 รายการวันนี้) · derived "Not pass" ไม่ส่งแจ้งเตือนและไม่ขึ้นลิงก์แดง — เฉพาะ `assessment.status` ที่เก็บไว้เท่านั้น
 - **Minor ที่ยังค้าง (deferred):** `backfillList/Send` อ่านทั้ง agents+users · test บาง case บางเบา (role gating, mixed-case token email, ACTORS.unverified ไม่ใช้) · "Mark all read" ในแท็บ Announcements ครอบ messages ด้วย + `useInboxMessages` error ตั้ง loaded แล้วอาจ prune id · `{domainError}` render ไม่ออก · goToField เลือกตัวแรก · Retry button ใช้ class `abf-actions` · preview โชว์แค่ subject+text · `clipText` fallback ไม่มีเทส · final campaign write ล้มหลังส่งแล้วยัง fail ทั้ง call · UI ตรวจ area ของ Pending ใช้ snapshot ของ review (server ใช้ stored approveArea ของ agent)
+
+---
+
+## 42. Assessment Results — "Ever re-assessed" filter + CSV (2026-11-30)
+
+เพิ่มทางดูว่ารายการไหน**เคย**ไม่ผ่าน assessment มาก่อนแล้วขอใหม่จนผ่าน (ต่างจาก "Not passed only" ที่ดูแค่สถานะ**ปัจจุบัน**)
+
+- Callable ใหม่ **`listReassessedAgentIds`** (admin/committee/approver ประจำ Area — scope เดียวกับ `canViewHistory`) อ่าน `/assessmentHistory` ทั้งหมดครั้งเดียว สรุปต่อ agent เป็น `{count, reasons[], lastAt}` (union ของ `previous.reasons` ทุกครั้งที่เคยขอใหม่) — ไม่ต้องยิงทีละ agent
+- หน้า **Assessment Results**: filter "Result" เพิ่มตัวเลือก **"Ever re-assessed"** · แถวที่มีประวัติขึ้น chip **"↺ Re-assessed"** ข้างชื่อ (hover ดูสรุปเร็วๆ) — คลิกแถวเพื่อขยายดู **"Re-assessment history"** (มีอยู่แล้วตั้งแต่ §41: before/after, คำอธิบาย, **ไฟล์หลักฐานกดดาวน์โหลดได้**) เหมือนเดิม ไม่ได้สร้างใหม่ แค่ทำให้หาแถวที่มีประวัติง่ายขึ้น
+- CSV export (`agentCsv` ใน `src/lib/assessments.js`) เพิ่ม 3 คอลัมน์ท้าย "Suggested fixes": **Ever re-assessed** (Yes/No) · **Previous fail point(s)** (reason code เช่น `C7, High`) · **Last re-assessed** — รับ `reassessed` map เป็น param ที่ 3 (default `{}` ไม่พังของเดิม)
+- ไม่แตะ `firestore.rules` (`/assessmentHistory` ยัง deny ทั้งหมด อ่านผ่าน callable เท่านั้น) → deploy แค่ scoped functions (`listReassessedAgentIds`) + hosting
+- Verify: `node functions/verify-assessments.cjs` (เพิ่ม 2 เคสของ `agentCsv` 3 คอลัมน์ใหม่)

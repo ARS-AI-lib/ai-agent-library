@@ -663,6 +663,7 @@ const RATE_LIMITS = {
   archiveAssessmentYear: 30,
   listArchivedAssessments: 60,
   backfillList: 30, backfillSend: 10, backfillMyItems: 60, backfillSubmit: 30, decideReassessment: 30, listAssessmentHistory: 60, getAssessmentEvidence: 60,
+  listReassessedAgentIds: 30,
 };
 
 async function enforceRateLimit(uid, fnName) {
@@ -2657,6 +2658,33 @@ exports.getAssessmentEvidence = onCall({ cors: true, timeoutSeconds: 60 }, async
   if (!path || !meta || !path.startsWith(`${EVIDENCE_ROOT}/${h.agentId}/${historyId}/`)) throw new HttpsError('not-found', 'ไม่พบไฟล์');
   const [buf] = await getStorage(adminApp).bucket(BUCKET).file(path).download();
   return { name: meta.name, contentType: meta.contentType, data: buf.toString('base64') };
+});
+
+// Bulk summary for Assessment Results (2026-11-30): which agents have ever gone through a
+// re-assessment, how many times, the reasons their PREVIOUS result failed for, and when the latest
+// one happened. Powers the "Ever re-assessed" filter and the CSV export — one call, not N.
+exports.listReassessedAgentIds = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
+  const { user } = await bfPrep(request, 'listReassessedAgentIds', ['admin', 'committee', 'approver']);
+  const snap = await db.collection('assessmentHistory').get();
+  const byAgent = new Map();
+  snap.docs.forEach((d) => {
+    const h = d.data();
+    if (!h.agentId) return;
+    const cur = byAgent.get(h.agentId) || { agentId: h.agentId, count: 0, reasons: new Set(), lastAt: 0 };
+    cur.count += 1;
+    (h.previous?.reasons || []).forEach((r) => cur.reasons.add(r));
+    const at = h.createdAt?.toMillis?.() || 0;
+    if (at > cur.lastAt) cur.lastAt = at;
+    byAgent.set(h.agentId, cur);
+  });
+  let items = [...byAgent.values()].map((x) => ({ ...x, reasons: [...x.reasons] }));
+  if (user.role === 'approver') {
+    const mine = new Set(user.approveAreas || []);
+    const agents = await bfAgents();
+    const allowed = new Set(agents.filter((a) => (a.approveArea || []).some((ar) => mine.has(ar))).map((a) => a.id));
+    items = items.filter((x) => allowed.has(x.agentId));
+  }
+  return { items };
 });
 
 if (IS_TEST) {

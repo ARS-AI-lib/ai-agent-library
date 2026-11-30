@@ -92,6 +92,10 @@ eq('agentCsv keeps the full description', lcsv.rows[0][lcsv.headers.indexOf('Des
 eq('preAnswered: removed option id -> false', A.combineByAgent(CFG, [{ ...legacy, answers: { C1: 'C1x' } }])[0].preAnswered, false);
 eq('preAnswered: one valid pre answer -> true', A.combineByAgent(CFG, [{ ...legacy, answers: { C1: 'C1a' } }])[0].preAnswered, true);
 eq('agentCsv: pre score blank when not answered', A.agentCsv(CFG, A.combineByAgent(CFG, [noPre])).rows[0][4], '');
+// ── Re-assessment summary columns (2026-11-30): from listReassessedAgentIds, passed in as a map.
+eq('agentCsv: no history -> No + blank reason/date', [ac.rows[0][ac.headers.indexOf('Ever re-assessed')], ac.rows[0][ac.headers.indexOf('Previous fail point(s)')], ac.rows[0][ac.headers.indexOf('Last re-assessed')]], ['No', '', '']);
+const acHist = A.agentCsv(CFG, rows, { A1: { count: 2, reasons: ['C7', 'High'], lastAt: '2026-11-25T05:00:00Z' } });
+eq('agentCsv: has history -> Yes + reasons + date', [acHist.rows.find((r) => r[2] === 'Flow')[acHist.headers.indexOf('Ever re-assessed')], acHist.rows.find((r) => r[2] === 'Flow')[acHist.headers.indexOf('Previous fail point(s)')]], ['Yes', 'C7, High']);
 const E250 = '😀'.repeat(250);
 eq('clipText: 250 emoji unchanged', A.clipText(E250), E250);
 const ce = A.clipText('😀'.repeat(251));
