@@ -48,7 +48,7 @@ export default function Nav({
   user, role, onSignOut,
   activeTab, setActiveTab,
   onOpenExport, onOpenRoleGroups, canManageRoleGroups, onOpenAssessment, canSeeAssessment, onOpenUsage, onNewAnnouncement, canPostAnnouncement, onOpenUpload, canUploadFiles, canSeeTimeline, canSeeUsage, canSeeWorkshop, canSeeDashboard, isAdmin,
-  onOpenMySubmissions, onOpenGlossary, mySubsNeedAction = 0,
+  onOpenMySubmissions, onOpenGlossary, mySubsNeedAction = 0, myAssessmentTodo = 0,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reindexing, setReindexing] = useState(false);
@@ -178,11 +178,12 @@ export default function Nav({
             type="button"
             className="v7-avatar-only"
             title="My submissions"
-            aria-label={mySubsNeedAction > 0 ? `My submissions, ${mySubsNeedAction} need your action` : 'My submissions'}
+            aria-label={`My submissions${mySubsNeedAction > 0 ? `, ${mySubsNeedAction} need your action` : ''}${myAssessmentTodo > 0 ? `, ${myAssessmentTodo} not passed assessment` : ''}`}
             onClick={onOpenMySubmissions}
           >
             {user?.photoURL ? <img src={user.photoURL} alt="" /> : initials(user)}
             {mySubsNeedAction > 0 && <span className="v7-avatar-dot" />}
+            {myAssessmentTodo > 0 && <span className="v7-avatar-bad" title={`${myAssessmentTodo} รายการยังไม่ผ่าน Assessment`}>{myAssessmentTodo > 9 ? '9+' : myAssessmentTodo}</span>}
           </button>
         )}
 

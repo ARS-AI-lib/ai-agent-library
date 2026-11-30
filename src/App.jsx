@@ -28,6 +28,7 @@ import CategoryApprovalPanel from './components/CategoryApprovalPanel';
 import AgentDetailModal from './components/AgentDetailModal';
 import PreRegModal from './components/PreRegModal';
 import MySubmissionsModal from './components/MySubmissionsModal';
+import { assessmentNeedsCreator } from './lib/assessmentBackfill';
 import { nextStep } from './lib/mySubmissions';
 import GlossaryModal from './components/GlossaryModal';
 import Toast from './components/Toast';
@@ -428,6 +429,11 @@ export default function App() {
     [...pending, ...allAgents].filter((a) => isMyAgent(a, user)).forEach((a) => byId.set(a.id, a));
     return [...byId.values()].filter((a) => nextStep(a).tone === 'act').length;
   }, [pending, allAgents, user]);
+  // Red avatar badge: my live items whose assessment did not pass and need me (request / re-take).
+  const myAssessmentTodo = useMemo(
+    () => allAgents.filter((a) => a.approvalStatus === 'approved' && !a.archived && isMyAgent(a, user) && assessmentNeedsCreator(a)).length,
+    [allAgents, user],
+  );
 
   const legendActions = (
     <>
@@ -553,6 +559,7 @@ export default function App() {
         role={role}
         onOpenMySubmissions={() => setShowMySubs(true)}
         mySubsNeedAction={mySubsNeedAction}
+        myAssessmentTodo={myAssessmentTodo}
         onOpenGlossary={() => setShowGlossary(true)}
         agentCount={navAgentCount}
         skillCount={navSkillCount}

@@ -42,6 +42,13 @@ export function summarize(rows) {
 // Status filter predicate: 'fail' (labelled "Not pass") also covers pending_review rows.
 export const matchesStatus = (status, filter) => filter === 'all' || status === filter || (filter === 'fail' && (status === 'pending_review' || status === 'reopened'));
 
+// Assessment not passed (2026-11-30): failed, re-assessment requested, or re-take open. Only the stored
+// agent.assessment.status counts (the derived F8 status is not used for warnings).
+export const NOT_PASS_STATUSES = ['fail', 'pending_review', 'reopened'];
+export const isAssessmentNotPassed = (agent) => NOT_PASS_STATUSES.includes(agent?.assessment?.status);
+// Needs the creator to act: request a re-take (fail) or do it (reopened).
+export const assessmentNeedsCreator = (agent) => ['fail', 'reopened'].includes(agent?.assessment?.status);
+
 // Library risk warning (2026-11-27): a Ready-to-Use item whose assessment did not pass.
 export const ASSESSMENT_WARNING = 'รายการนี้ยังไม่ผ่าน assessment อาจมีความเสี่ยงจากการใช้งาน';
 export function assessmentWarning(agent) {

@@ -163,6 +163,7 @@ body.v7 .ac-stats { font-size: 11px; margin-top: 8px; padding-top: 8px; }
 .v7-inbox-filter { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 14px; }
 .v7-inbox-filter button { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--bd-soft); background: var(--sf); border-radius: 99px; font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--tx2); cursor: pointer; }
 .v7-inbox-filter button span { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 99px; background: var(--sf2); color: var(--mu); }
+.v7-inbox-filter button.bad span { background: var(--late, #d93025); color: #fff; }
 .v7-inbox-filter button.active { background: var(--tint); border-color: var(--tint-bd); color: var(--tint-fg); }
 .v7-inbox-filter button.active span { background: var(--sf); color: var(--tint-fg); }
 .v7-inbox-filter button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -296,6 +297,7 @@ body.v7 .v7-nav .nav-r { gap: 6px; padding: 0; }
 .v7-avatar-only { position: relative; width: 34px; height: 34px; border: none; border-radius: 50%; background: var(--tint); color: var(--tint-fg); font-family: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; }
 .v7-avatar-only img { width: 34px; height: 34px; border-radius: 50%; }
 .v7-avatar-only:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.v7-avatar-bad { position: absolute; bottom: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--late, #d93025); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; border: 2px solid var(--sf); box-sizing: content-box; }
 .v7-avatar-dot { position: absolute; top: -1px; right: -1px; width: 9px; height: 9px; border-radius: 50%; background: #f5a623; border: 2px solid var(--sf); }
 body.v7 .v7-avatar-btn { width: 34px; height: 34px; padding: 0; justify-content: center; border-radius: 9px; color: var(--tx2); }
 

@@ -9,6 +9,7 @@ import { downloadCsv } from '../lib/csv';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { filterRecords, groupByOwner, combineByAgent, agentCsv, answerDetail, answerLabel, clipText, bangkokDay, bangkokYear, DECL_COLUMNS } from '../lib/assessments';
 import { failMsg } from '../lib/copy';
+import { isAssessmentNotPassed } from '../lib/assessmentBackfill';
 import '../styles/UsageReport.css';
 import '../styles/Screening.css';
 
@@ -133,7 +134,7 @@ function ReassessHistory({ config, agentId }) {
 }
 
 // One row per Agent/Skill, grouped by owner, newest first.
-export function RecordsTable({ config, records, groupOwner }) {
+export function RecordsTable({ config, records, groupOwner, notPassIds = null }) {
   const [open, setOpen] = useState(null);
   const rows = combineByAgent(config, records);
   const grouped = groupByOwner(rows);
@@ -145,7 +146,7 @@ export function RecordsTable({ config, records, groupOwner }) {
       <Fragment>
         <tr className={`asr-row${isOpen ? ' open' : ''}`} onClick={() => setOpen(isOpen ? null : r.id)} aria-expanded={isOpen}>
           <td className="usage-mono">{bangkokDay(r.createdAt)}</td>
-          <td className="usage-strong"><span className="asr-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>{r.agentName}</td>
+          <td className={`usage-strong${notPassIds?.has(r.agentId || r.id) ? ' asr-notpass' : ''}`} title={notPassIds?.has(r.agentId || r.id) ? 'ยังไม่ผ่าน Assessment' : undefined}><span className="asr-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>{r.agentName}</td>
           <td className="asr-center"><span className={`scr-lvl ${r.level || ''}`}>{r.level || '—'}</span></td>
           <td className="usage-mono asr-center">{r.preAnswered ? r.preScore : '—'}</td>
           <td className="usage-mono asr-center">{r.deployScore ?? '—'}</td>
@@ -252,6 +253,8 @@ export default function AssessmentResultsPage({ embedded = false }) {
   const [owner, setOwner] = useState('');
   const [area, setArea] = useState('');
   const [groupOwner, setGroupOwner] = useState(true);
+  const [result, setResult] = useState('');   // '' | 'notpass'
+  const [notPassIds, setNotPassIds] = useState(() => new Set());
   const [tab, setTab] = useState('results');
   const canView = !!user && VIEW_ROLES.includes(role);
   const isApprover = role === 'approver';
@@ -261,6 +264,9 @@ export default function AssessmentResultsPage({ embedded = false }) {
     try {
       const snap = await getDocs(query(collection(db, 'assessments'), orderBy('createdAt', 'desc'), limit(3000)));
       setRecords(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      // Not passed = the stored assessment status on the agent (fail / requested / re-take open).
+      const ag = await getDocs(collection(db, 'agents'));
+      setNotPassIds(new Set(ag.docs.filter((d) => isAssessmentNotPassed(d.data())).map((d) => d.id)));
     } catch (e) { setError(failMsg('โหลดข้อมูล', e)); }
   };
   useEffect(() => { if (canView) load(); }, [canView]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -275,7 +281,8 @@ export default function AssessmentResultsPage({ embedded = false }) {
 
   const years = useMemo(() => [...new Set((visible || []).map((r) => r.year))].sort((a, b) => b - a), [visible]);
   const owners = useMemo(() => [...new Set((visible || []).map((r) => r.owner).filter(Boolean))].sort(), [visible]);
-  const filtered = useMemo(() => filterRecords(visible || [], { year, from, to, owner, area }), [visible, year, from, to, owner, area]);
+  const filtered = useMemo(() => filterRecords(visible || [], { year, from, to, owner, area })
+    .filter((r) => result !== 'notpass' || notPassIds.has(r.agentId)), [visible, year, from, to, owner, area, result, notPassIds]);
 
   if (loading) return <div className="tl-center"><div className="spin" /><span>กำลังโหลด…</span></div>;
   if (!user) return <div className="tl-center"><h2>Sign in to continue</h2><p style={{ color: 'var(--mu)' }}>โปรด sign in ที่หน้า Library ก่อนเปิดหน้านี้</p></div>;
@@ -324,9 +331,15 @@ export default function AssessmentResultsPage({ embedded = false }) {
               {AREA_ORDER.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
           </label>
+          <label>Result
+            <select value={result} onChange={(e) => setResult(e.target.value)}>
+              <option value="">All results</option>
+              <option value="notpass">Not passed only</option>
+            </select>
+          </label>
           <button type="button" className={`usage-toggle${groupOwner ? ' on' : ''}`} onClick={() => setGroupOwner((v) => !v)}>Group by Owner</button>
-          {(year || from || to || owner || area) && (
-            <button type="button" className="usage-clear" onClick={() => { setYear(''); setFrom(''); setTo(''); setOwner(''); setArea(''); }}>Clear filters</button>
+          {(year || from || to || owner || area || result) && (
+            <button type="button" className="usage-clear" onClick={() => { setYear(''); setFrom(''); setTo(''); setOwner(''); setArea(''); setResult(''); }}>Clear filters</button>
           )}
         </div>
 
@@ -340,7 +353,7 @@ export default function AssessmentResultsPage({ embedded = false }) {
             <div className="usage-count">{new Set(filtered.map((r) => r.agentId)).size} Agent/Skill · {filtered.length} assessment</div>
             {filtered.length === 0
               ? <div className="empty-state">ยังไม่มีผล assessment ตามเงื่อนไขนี้</div>
-              : <><IssuesLegend /><RecordsTable config={config} records={filtered} groupOwner={groupOwner} /></>}
+              : <><IssuesLegend /><RecordsTable config={config} records={filtered} groupOwner={groupOwner} notPassIds={notPassIds} /></>}
           </>
         )}
         </>)}

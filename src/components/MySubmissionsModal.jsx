@@ -5,6 +5,9 @@ import { getType, getTier, TIER_DEF } from '../lib/tier';
 import { nextStep } from '../lib/mySubmissions';
 import useEscapeKey from '../hooks/useEscapeKey';
 import useMyRejected from '../hooks/useMyRejected';
+import { isAssessmentNotPassed } from '../lib/assessmentBackfill';
+import { getFunctions, httpsCallable } from '../lib/callable';
+import { toast } from '../lib/toast';
 
 // V7 board 11 · My submissions. Read-only: every button opens the normal
 // Agent Detail modal, where the real actions (and their permission checks)
@@ -21,7 +24,15 @@ const TABS = [
   ['review', 'Waiting for review'],
   ['progress', 'In progress'],
   ['ready', 'Ready'],
+  ['assess', 'Not passed assessment'],
 ];
+
+// Not-passed assessment tab (2026-11-30): what the creator can do next, by stored status.
+const ASM_STEP = {
+  fail: { text: 'ยังไม่ผ่าน Assessment — ขอประเมินใหม่ได้', btn: 'Request re-assessment' },
+  pending_review: { text: 'ส่งคำขอประเมินใหม่แล้ว — รอ Approver อนุญาต', btn: null },
+  reopened: { text: 'Approver อนุญาตแล้ว — ทำแบบประเมินใหม่ได้', btn: 'Re-assess now' },
+};
 
 function bucket(a, step) {
   if (step.tone === 'act' || step.tone === 'bad') return 'needs';
@@ -65,8 +76,18 @@ export default function MySubmissionsModal({ user, allAgents = [], pending = [],
       .sort((x, y) => rank[x.step.tone] - rank[y.step.tone] || String(x.a.agentName).localeCompare(String(y.a.agentName)));
   }, [allAgents, pending, rejected, user]);
 
-  const count = (k) => (k === 'all' ? items.length : items.filter((i) => i.b === k).length);
-  const shown = tab === 'all' ? items : items.filter((i) => i.b === tab);
+  const notPassed = items.filter(({ a }) => a.approvalStatus === 'approved' && !a.archived && isAssessmentNotPassed(a));
+  const [asmBusy, setAsmBusy] = useState('');
+  async function requestReassessment(a) {
+    if (!window.confirm(`ส่งคำขอประเมินใหม่สำหรับ "${a.agentName}"? เมื่อ Approver อนุญาตแล้วจะทำแบบประเมินใหม่ได้`)) return;
+    setAsmBusy(a.id);
+    try {
+      await httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'backfillSubmit')({ agentId: a.id, mode: 'request' });
+      toast('ส่งคำขอประเมินใหม่แล้ว — รอ Approver อนุญาต');
+    } catch (e) { toast(`ส่งคำขอไม่สำเร็จ: ${e.message || e}`); } finally { setAsmBusy(''); }
+  }
+  const count = (k) => (k === 'all' ? items.length : k === 'assess' ? notPassed.length : items.filter((i) => i.b === k).length);
+  const shown = tab === 'all' ? items : tab === 'assess' ? notPassed : items.filter((i) => i.b === tab);
   const needs = count('needs');
 
   return (
@@ -81,7 +102,7 @@ export default function MySubmissionsModal({ user, allAgents = [], pending = [],
         <div className="v7-subs-bar">
           <div className="v7-inbox-filter" role="tablist" aria-label="Filter submissions">
             {TABS.map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
+              <button key={k} role="tab" aria-selected={tab === k} className={`${tab === k ? 'active' : ''}${k === 'assess' && count(k) > 0 ? ' bad' : ''}`} onClick={() => setTab(k)}>
                 {label}<span>{count(k)}</span>
               </button>
             ))}
@@ -94,7 +115,41 @@ export default function MySubmissionsModal({ user, allAgents = [], pending = [],
           )}
         </div>
 
-        {shown.length === 0 ? (
+        {tab === 'assess' ? (shown.length === 0 ? (
+          <div className="v7-inbox-empty">ไม่มีรายการที่ยังไม่ผ่าน Assessment</div>
+        ) : (
+          <div className="v7-subs-grid">
+            {shown.map(({ a }) => {
+              const tier = getTier(a);
+              const td = TIER_DEF[tier];
+              const s = ASM_STEP[a.assessment.status];
+              const reasons = (a.assessment.reasons || []).map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ');
+              return (
+                <article key={a.id} className="v7-sub-card urgent">
+                  <div className="v7-ac-top">
+                    <span className="tier-badge" style={{ color: td.color, background: td.bg }} title={td.label}>{tier} {typeBadgeName(a)}</span>
+                    <span className="v7-ac-scope">{a.owner || '—'}</span>
+                    <span className="status-pill v7-ac-status rej"><span className="status-dot" />Not passed</span>
+                  </div>
+                  <h3 style={{ color: 'var(--late)' }}>{a.agentName}</h3>
+                  <div className="v7-next-box urgent">
+                    <span>Next step</span>
+                    <p>{s.text}{reasons ? ` · ไม่ผ่านเพราะ ${reasons}` : ''}</p>
+                  </div>
+                  <div className="v7-ac-foot">
+                    <span>{normalizeProgress(a.devProgress)}%</span>
+                    {a.assessment.status === 'fail' && (
+                      <button type="button" className="v7-sub-btn pri" disabled={asmBusy === a.id} onClick={() => requestReassessment(a)}>{asmBusy === a.id ? '…' : s.btn}</button>
+                    )}
+                    {a.assessment.status === 'reopened' && (
+                      <button type="button" className="v7-sub-btn pri" onClick={() => { window.location.href = `/assess?agent=${encodeURIComponent(a.id)}&review=1`; }}>{s.btn}</button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )) : shown.length === 0 ? (
           <div className="v7-inbox-empty">{items.length === 0 ? 'ยังไม่มีรายการที่คุณเป็น Creator' : 'ไม่มีรายการในหมวดนี้'}</div>
         ) : (
           <div className="v7-subs-grid">

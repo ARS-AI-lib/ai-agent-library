@@ -141,6 +141,7 @@ th.asr-num { text-align: right; }
 .asr-q { color: var(--tx2); line-height: 1.5; }
 .asr-a { color: var(--tx); font-weight: 600; line-height: 1.5; }
 .asr-a.fix { color: var(--warn); }
+.asr-notpass, .usage-table td.asr-notpass { color: var(--late, #d93025); }
 .asr-a.asr-pass { color: var(--ok); }
 .asr-hist { border: 1px solid var(--bd-soft); border-radius: 10px; padding: 10px 12px; margin: 0 0 10px; font-size: 12.5px; display: grid; gap: 4px; }
 .asr-hist-h { font-weight: 600; color: var(--tx2); }

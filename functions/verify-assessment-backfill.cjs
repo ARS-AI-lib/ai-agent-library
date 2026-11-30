@@ -184,6 +184,8 @@ eq('nextItem review picks reopened only', B.nextItem([it('a', 'reopened'), it('b
 eq('nextItem current excluded', B.nextItem([it('a', 'not_done')], 'a', 'backfill'), null);
 eq('assessable backfill', B.isAssessable(it('x', 'not_done'), 'backfill'), true);
 eq('assessable backfill done', B.isAssessable(it('x', 'pass'), 'backfill'), false);
+eq('not passed = fail / requested / re-take open (stored status only)', ['fail', 'pending_review', 'reopened', 'pass', undefined].map((st) => B.isAssessmentNotPassed({ assessment: st ? { status: st } : undefined })), [true, true, true, false, false]);
+eq('needs creator = fail / reopened only', ['fail', 'pending_review', 'reopened', 'pass'].map((st) => B.assessmentNeedsCreator({ assessment: { status: st } })), [true, false, true, false]);
 eq('assessable review = reopened only', [B.isAssessable(it('x', 'reopened'), 'review'), B.isAssessable(it('x', 'fail'), 'review'), B.isAssessable(it('x', 'pending_review'), 'review')], [true, false, false]);
 eq('assessable review not_done', B.isAssessable(it('x', 'not_done'), 'review'), false);
 eq('nextItem empty', B.nextItem([], 'a', 'backfill'), null);
