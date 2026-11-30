@@ -2486,6 +2486,7 @@ exports.backfillMyItems = onCall({ cors: true, timeoutSeconds: 60 }, async (requ
   const items = all.filter((a) => BF.inBackfillScope(a, all) && !BF.canSubmit(a, { email, uid })).map((a) => ({
     id: a.id, name: a.agentName || '', tier: BF.getTier(a), phase: BF.normalizeProgress(a.devProgress) >= 100 ? 'Ready to Use' : 'Pilot',
     status: BF.backfillStatus(a, config), doneBy: a.assessment?.lastBy || '', doneAt: bfMillis(a.assessment?.lastAssessedAt),
+    answers: a.screening?.answers || {}, reasons: a.assessment?.reasons || [],   // shown read-only on an assessed item
     missingDecl: ['description', 'permittedDomains', 'prohibitedUses', 'tool', 'requiredSkills', 'llm'].filter((k) => String(a[k] ?? '').trim() === ''),
   }));
   return { items, dueDate: camp.exists ? camp.data().dueDate || null : null };

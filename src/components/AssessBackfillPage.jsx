@@ -8,7 +8,7 @@ import { getFunctions, httpsCallable } from '../lib/callable';
 import { DECL_FIELDS } from '../lib/declaration';
 import { goToField } from '../lib/formFocus';
 import { nextItem, isAssessable, declErrorFields } from '../lib/assessmentBackfill';
-import { optionOf } from '../lib/screening';
+import { optionOf, normalizeAnswers } from '../lib/screening';
 import { failMsg } from '../lib/copy';
 import '../styles/UsageReport.css';
 import '../styles/Screening.css';
@@ -126,9 +126,11 @@ export default function AssessBackfillPage() {
   ) : (
     <div className="abf-note">
       ประเมินแล้วโดย {cur.doneBy || '—'} เมื่อ {fmtDate(cur.doneAt)}
-      <div className="abf-meta">ผลประเมิน: {cur.status === 'pass' ? 'ผ่าน' : cur.status === 'fail' ? 'ไม่ผ่าน' : cur.status === 'pending_review' ? 'รอ Approver ยืนยัน' : cur.status}</div>
+      <div className="abf-meta">ผลประเมิน: {cur.status === 'pass' ? 'ผ่าน' : cur.status === 'fail' ? `ไม่ผ่าน${(cur.reasons || []).length ? ` (${cur.reasons.map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ')})` : ''}` : cur.status === 'pending_review' ? 'รอ Approver ยืนยัน' : cur.status}</div>
     </div>
   ));
+  // The stored answers of an assessed item, shown read-only (same result panel as right after submit).
+  const doneAnswers = cur && !isAssessable(cur, mode) && cur.status !== 'not_done' ? normalizeAnswers(config, cur.answers || {}) : null;
 
   return (
     <>
@@ -141,8 +143,8 @@ export default function AssessBackfillPage() {
             {review && <div className="abf-note">ขอประเมินใหม่ — ผลจะรอการยืนยันจาก Approver</div>}
             <div className="abf-chips">
               {items.map((x) => (
-                <button key={x.id} type="button" className={`abf-chip${x.id === curId ? ' cur' : ''}${x.status !== 'not_done' ? ' done' : ''}`} onClick={() => select(x.id)}>
-                  {x.status !== 'not_done' ? '✓ ' : ''}{x.name}
+                <button key={x.id} type="button" className={`abf-chip${x.id === curId ? ' cur' : ''}${x.status === 'fail' ? ' fail' : x.status !== 'not_done' ? ' done' : ''}`} onClick={() => select(x.id)}>
+                  {x.status === 'fail' ? '✕ ' : x.status !== 'not_done' ? '✓ ' : ''}{x.name}
                 </button>
               ))}
               <span className="abf-cap">{doneCount} of {items.length} done</span>
@@ -175,6 +177,12 @@ export default function AssessBackfillPage() {
                   {data.dueDate && <span className="abf-due">Due {fmtDue(data.dueDate)}</span>}
                 </div>
                 {doneCard}
+                {!result && doneAnswers && Object.keys(doneAnswers).length > 0 && (
+                  <section className="fsec">
+                    <div className="fsec-h">Assessment result</div>
+                    <ScreeningSide config={config} answers={doneAnswers} questionIds={config.questions.map((q) => q.id)} blockKey="blocksDeploy" />
+                  </section>
+                )}
                 {result && (
                   <div className={`abf-note ${result.status === 'fail' ? 'bad' : 'ok'}`}>
                     {result.status === 'fail'
