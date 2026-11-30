@@ -2500,6 +2500,9 @@ async function bfNotify(agent, subject, to, lines) {
   try { await sendMail(db, { to, subject, text, title: subject, link, cardLines: lines, ctaLabel: 'เปิดรายการ' }); } catch (e) { console.error('assessment notify failed', agent.id); }
 }
 
+// The test site shares the bucket with production: keep its evidence under its own prefix.
+const EVIDENCE_ROOT = IS_TEST ? 'test/assessmentEvidence' : 'assessmentEvidence';
+
 // mode: 'backfill' (first assessment) · 'request' (creator asks to re-take a failed one) ·
 // 'reassess' (re-take after an approver allowed it; needs evidence; old result → /assessmentHistory).
 exports.backfillSubmit = onCall({ cors: true, timeoutSeconds: 120, secrets: [TEAMS_FLOW_URL] }, async (request) => {
@@ -2543,7 +2546,7 @@ exports.backfillSubmit = onCall({ cors: true, timeoutSeconds: 120, secrets: [TEA
   if (ev && ev.files.length) {
     try {
       for (const f of ev.files) {
-        const path = `assessmentEvidence/${agentId}/${histRef.id}/${f.name}`;
+        const path = `${EVIDENCE_ROOT}/${agentId}/${histRef.id}/${f.name}`;
         await bucket.file(path).save(f.buf, { contentType: f.contentType, resumable: false, metadata: { metadata: { agentId, historyId: histRef.id } } });
         uploaded.push({ name: f.name, contentType: f.contentType, size: f.buf.length, storagePath: path });
       }
@@ -2651,7 +2654,7 @@ exports.getAssessmentEvidence = onCall({ cors: true, timeoutSeconds: 60 }, async
   const denied = BF.canViewHistory({ id: h.agentId, ...(as.data() || { approveArea: h.approveArea }) }, user);
   if (denied) throw new HttpsError('permission-denied', denied);
   const path = (h.storagePaths || [])[index]; const meta = (h.files || [])[index];
-  if (!path || !meta || !path.startsWith(`assessmentEvidence/${h.agentId}/${historyId}/`)) throw new HttpsError('not-found', 'ไม่พบไฟล์');
+  if (!path || !meta || !path.startsWith(`${EVIDENCE_ROOT}/${h.agentId}/${historyId}/`)) throw new HttpsError('not-found', 'ไม่พบไฟล์');
   const [buf] = await getStorage(adminApp).bucket(BUCKET).file(path).download();
   return { name: meta.name, contentType: meta.contentType, data: buf.toString('base64') };
 });
