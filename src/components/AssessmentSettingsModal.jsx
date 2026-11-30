@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
-import { useScreeningConfig } from '../hooks/useScreeningConfig';
+import { useScreeningConfigState } from '../hooks/useScreeningConfig';
 import { countChanges, nextSelected } from '../lib/screeningConfigEdit';
 import { isBlocking } from '../lib/screening';
 import '../styles/Screening.css';
@@ -16,8 +16,23 @@ const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) ret
 const FIXES = [['none', 'None'], ['should', 'Suggestion']];   // Required is derived: an option that blocks
 const newOption = () => ({ id: uid('o'), th: '', en: '', score: 0, fix: 'none', blocksPre: false, blocksDeploy: false });
 
+// The editor must start from the SAVED questionnaire: the hook returns DEFAULT_CONFIG until the
+// Firestore snapshot arrives, and seeding the draft from that fallback showed the defaults after every
+// refresh and let a save overwrite earlier edits with them (bug found 2026-11-30). Wait for the doc.
 export default function AssessmentSettingsModal({ onClose }) {
-  const live = useScreeningConfig();
+  const { config, loaded } = useScreeningConfigState();
+  if (!loaded) {
+    return (
+      <div className="mov open"><div className="mbox" style={{ maxWidth: 360, textAlign: 'center' }}>
+        <button className="mclose" onClick={onClose}>✕</button>
+        <div style={{ padding: '18px 0', color: 'var(--mu)' }}>Loading settings…</div>
+      </div></div>
+    );
+  }
+  return <SettingsEditor live={config} onClose={onClose} />;
+}
+
+function SettingsEditor({ live, onClose }) {
   const [baseline, setBaseline] = useState(() => clone(live));
   const [draft, setDraft] = useState(() => clone(live));
   const [selId, setSelId] = useState(() => live.questions[0]?.id ?? null);
