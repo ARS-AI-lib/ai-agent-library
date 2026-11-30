@@ -8,6 +8,9 @@ import useMyRejected from '../hooks/useMyRejected';
 import { isAssessmentNotPassed } from '../lib/assessmentBackfill';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { toast } from '../lib/toast';
+import { ScreeningSide } from './ScreeningQuestions';
+import { useScreeningConfig } from '../hooks/useScreeningConfig';
+import { normalizeAnswers, optionOf, fixOf } from '../lib/screening';
 
 // V7 board 11 · My submissions. Read-only: every button opens the normal
 // Agent Detail modal, where the real actions (and their permission checks)
@@ -78,6 +81,8 @@ export default function MySubmissionsModal({ user, allAgents = [], pending = [],
 
   const notPassed = items.filter(({ a }) => a.approvalStatus === 'approved' && !a.archived && isAssessmentNotPassed(a));
   const [asmBusy, setAsmBusy] = useState('');
+  const [asmView, setAsmView] = useState(null);   // agent whose stored assessment result is shown
+  const config = useScreeningConfig();
   async function requestReassessment(a) {
     if (!window.confirm(`ส่งคำขอประเมินใหม่สำหรับ "${a.agentName}"? เมื่อ Approver อนุญาตแล้วจะทำแบบประเมินใหม่ได้`)) return;
     setAsmBusy(a.id);
@@ -125,7 +130,8 @@ export default function MySubmissionsModal({ user, allAgents = [], pending = [],
               const s = ASM_STEP[a.assessment.status];
               const reasons = (a.assessment.reasons || []).map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ');
               return (
-                <article key={a.id} className="v7-sub-card urgent">
+                <article key={a.id} className="v7-sub-card urgent" role="button" tabIndex={0} style={{ cursor: 'pointer' }} title="ดูผล Assessment"
+                  onClick={() => setAsmView(a)} onKeyDown={(e) => { if (e.key === 'Enter') setAsmView(a); }}>
                   <div className="v7-ac-top">
                     <span className="tier-badge" style={{ color: td.color, background: td.bg }} title={td.label}>{tier} {typeBadgeName(a)}</span>
                     <span className="v7-ac-scope">{a.owner || '—'}</span>
@@ -139,10 +145,10 @@ export default function MySubmissionsModal({ user, allAgents = [], pending = [],
                   <div className="v7-ac-foot">
                     <span>{normalizeProgress(a.devProgress)}%</span>
                     {a.assessment.status === 'fail' && (
-                      <button type="button" className="v7-sub-btn pri" disabled={asmBusy === a.id} onClick={() => requestReassessment(a)}>{asmBusy === a.id ? '…' : s.btn}</button>
+                      <button type="button" className="v7-sub-btn pri" disabled={asmBusy === a.id} onClick={(e) => { e.stopPropagation(); requestReassessment(a); }}>{asmBusy === a.id ? '…' : s.btn}</button>
                     )}
                     {a.assessment.status === 'reopened' && (
-                      <button type="button" className="v7-sub-btn pri" onClick={() => { window.location.href = `/assess?agent=${encodeURIComponent(a.id)}&review=1`; }}>{s.btn}</button>
+                      <button type="button" className="v7-sub-btn pri" onClick={(e) => { e.stopPropagation(); window.location.href = `/assess?agent=${encodeURIComponent(a.id)}&review=1`; }}>{s.btn}</button>
                     )}
                   </div>
                 </article>
@@ -195,6 +201,37 @@ export default function MySubmissionsModal({ user, allAgents = [], pending = [],
           </div>
         )}
       </div>
+      {asmView && (() => {
+        const ans = normalizeAnswers(config, asmView.screening?.answers || {});
+        const reasons = (asmView.assessment?.reasons || []).map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ');
+        return (
+          <div className="mov open" onClick={(e) => { e.stopPropagation(); if (e.target.classList.contains('mov')) setAsmView(null); }}>
+            <div className="mbox" role="dialog" aria-label="Assessment result" style={{ maxWidth: 560 }}>
+              <button className="mclose" onClick={() => setAsmView(null)} aria-label="Close">✕</button>
+              <h2 className="mtitle">Assessment result</h2>
+              <div className="msub"><strong style={{ color: 'var(--late)' }}>{asmView.agentName}</strong> · ไม่ผ่าน{reasons ? ` (${reasons})` : ''}</div>
+              {Object.keys(ans).length ? (
+                <>
+                  <ScreeningSide config={config} answers={ans} questionIds={config.questions.map((q) => q.id)} blockKey="blocksDeploy" />
+                  <ul className="asr-answers" style={{ marginTop: 12 }}>
+                    {config.questions.map((q) => {
+                      const o = optionOf(config, q.id, ans[q.id]);
+                      const f = fixOf(q, o);
+                      return (
+                        <li key={q.id}>
+                          <span className="as-code">{q.code}</span>
+                          <span className="asr-q">{q.th}</span>
+                          <span className={`asr-a ${f === 'none' ? '' : 'fix'}`} style={f === 'must' ? { color: 'var(--late)' } : undefined}>{o ? o.th : 'ยังไม่ตอบ'}{f === 'must' ? ' · Required' : f === 'should' ? ' · Suggestion' : ''}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              ) : <div className="v7-inbox-empty">ไม่พบคำตอบที่บันทึกไว้</div>}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
