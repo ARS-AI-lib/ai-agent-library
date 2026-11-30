@@ -1,4 +1,7 @@
-import { evaluate, optionOf, questionById, stageResults, meterPosition } from '../lib/screening';
+import { evaluate, optionOf, questionById, stageResults, meterPosition, isBlocking } from '../lib/screening';
+
+// The deploy gate also counts a registration blocker on a pre question (screening.isBlocking).
+const blocksAt = (q, o, key) => !!o && !!key && (key === 'blocksDeploy' ? isBlocking(q, o) : !!o[key]);
 import { CHECKLIST } from '../lib/deployChecklist';
 import '../styles/Screening.css';
 
@@ -21,7 +24,7 @@ export function ScreeningQuestions({ config, questionIds, answers, onChange, blo
             <div className="as-group-h">{g}<em>{done} / {inGroup.length} answered</em></div>
             {inGroup.map((q) => {
               const picked = optionOf(config, q.id, answers[q.id]);
-              const blocks = !!(reveal && picked && blockKey && picked[blockKey]);
+              const blocks = reveal && blocksAt(q, picked, blockKey);
               return (
                 <div key={q.id} className="as-q" data-q={q.id}>
                   <div className="as-qt">
@@ -34,7 +37,7 @@ export function ScreeningQuestions({ config, questionIds, answers, onChange, blo
                   <div className="as-opts" role="radiogroup" aria-label={q.code}>
                     {q.options.map((o) => {
                       const on = answers[q.id] === o.id;
-                      const bad = reveal && blockKey && o[blockKey];
+                      const bad = reveal && blocksAt(q, o, blockKey);
                       return (
                         <label key={o.id} className={`as-opt${on ? ' on' : ''}${bad ? ' bad' : ''}`}>
                           <input type="radio" name={`as-${q.id}`} checked={on} onChange={() => onChange(q.id, o.id)} />
@@ -83,7 +86,7 @@ export function ScreeningSide({ config, answers, questionIds, stage, blockKey })
   const ids = questionIds || config.questions.map((q) => q.id);
   const answered = ids.filter((id) => optionOf(config, id, answers[id])).length;
   const r = evaluate(config, answers, stage);
-  const blocking = ids.map((id) => questionById(config, id)).filter((q) => q && blockKey && optionOf(config, q.id, answers[q.id])?.[blockKey]);
+  const blocking = ids.map((id) => questionById(config, id)).filter((q) => q && blocksAt(q, optionOf(config, q.id, answers[q.id]), blockKey));
   const pos = meterPosition(r.total, config.thresholds);
   return (
     <aside className="as-side" aria-live="polite">

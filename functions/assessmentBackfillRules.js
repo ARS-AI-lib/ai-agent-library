@@ -12,6 +12,13 @@ const filled = (v) => String(v ?? '').trim() !== '';
 
 const optionOf = (q, id) => q.options.find((o) => o.id === id) || null;
 
+// Port of screening.fixOf (2026-11-30): Required = the option blocks; otherwise any fix = Suggestion.
+function fixOf(q, o) {
+  if (!o) return 'none';
+  if (o.blocksDeploy || (q.stage === 'pre' && o.blocksPre)) return 'must';
+  return o.fix && o.fix !== 'none' ? 'should' : 'none';
+}
+
 /** Port of screening.evaluate + per-option blocksPre||blocksDeploy. Unknown option id = unanswered. */
 function evaluateAnswers(config, answers) {
   let total = 0; let complete = true; const blocking = [];
@@ -173,8 +180,8 @@ function applySubmit(agent, input, now) {
   const qs = config.questions;
   const screening = {
     v: 2, answers: Object.fromEntries(qs.map((q) => [q.id, answers[q.id]])), level: v.level || '', total: v.total,
-    must: qs.filter((q) => optionOf(q, answers[q.id])?.fix === 'must').map((q) => q.id),
-    should: qs.filter((q) => optionOf(q, answers[q.id])?.fix === 'should').map((q) => q.id),
+    must: qs.filter((q) => fixOf(q, optionOf(q, answers[q.id])) === 'must').map((q) => q.id),
+    should: qs.filter((q) => fixOf(q, optionOf(q, answers[q.id])) === 'should').map((q) => q.id),
     preAt: agent.screening?.preAt || ts, deployAt: ts,
   };
   const patch = {

@@ -35,9 +35,9 @@ eq('level is null until every pre question is answered', S.evaluate(CFG, { ...PA
 
 // sheet 3 — should / must per question (config: C11 b/c are "must")
 eq('C6 b → should C6', items(ev({ C6: 'C6b' }), 'should'), ['C6']);
-eq('C7 b → should C7 + hit', [items(ev({ C7: 'C7b' }), 'should'), ev({ C7: 'C7b' }).hits.length], [['C7'], 1]);
+eq('C7 b (blocks) → Required C7 + hit', [items(ev({ C7: 'C7b' }), 'must'), ev({ C7: 'C7b' }).hits.length], [['C7'], 1]);
 eq('C8 b/c, C9 b → should', [items(ev({ C8: 'C8b' }), 'should'), items(ev({ C8: 'C8c' }), 'should'), items(ev({ C9: 'C9b' }), 'should')], [['C8'], ['C8'], ['C9']]);
-eq('C10 b/c/d → should C10', ['C10b', 'C10c', 'C10d'].map((o) => items(ev({ C10: o }), 'should')), [['C10'], ['C10'], ['C10']]);
+eq('C10 b/c/d (block deploy) → Required C10', ['C10b', 'C10c', 'C10d'].map((o) => items(ev({ C10: o }), 'must')), [['C10'], ['C10'], ['C10']]);
 eq('C11 b/c (failed / untested) → must C11', [items(ev({ C11: 'C11b' }), 'must'), items(ev({ C11: 'C11c' }), 'must')], [['C11'], ['C11']]);
 eq('C11 passed never flags', ev({ C11: 'C11a' }).must.length, 0);
 eq('hits: C1 e + C2 d', ev({ C1: 'C1e', C2: 'C2d' }).hits.length, 2);
@@ -49,6 +49,18 @@ eq('preGate: unanswered C5 → incomplete', S.preGate(CFG, { ...PASS, C5: undefi
 eq('preGate: C7 "มี" / "ยังไม่ได้ตรวจ" block', [S.preGate(CFG, { ...PASS, C7: 'C7b' }).blocked, S.preGate(CFG, { ...PASS, C7: 'C7c' }).blocked], [true, true]);
 eq('preGate: C6 not passed does NOT block', S.preGate(CFG, { ...PASS, C6: 'C6b' }).blocked, false);
 eq('pendingRecheck', S.pendingRecheck(CFG, { ...PASS, C6: 'C6b', C9: 'C9b' }), ['C6', 'C9']);
+{
+  const c = JSON.parse(JSON.stringify(CFG));
+  const c7 = c.questions.find((q) => q.id === 'C7').options.find((o) => o.id === 'C7b');
+  c7.blocksDeploy = false;   // registration blocker only
+  eq('deployGate: a pre registration blocker also blocks deploy', S.deployGate(c, { ...PASS, C7: 'C7b' }).blocked, true);
+  eq('fixOf: blocking option is Required', S.fixOf(c.questions.find((q) => q.id === 'C7'), c7), 'must');
+  const c6 = c.questions.find((q) => q.id === 'C6');
+  eq('fixOf: should stays Suggestion', S.fixOf(c6, c6.options[1]), 'should');
+  eq('fixOf: legacy must without block reads as Suggestion', S.fixOf(c6, { ...c6.options[1], fix: 'must' }), 'should');
+  const c10 = c.questions.find((q) => q.id === 'C10');
+  eq('fixOf: deploy question ignores blocksPre', S.fixOf(c10, { fix: 'none', blocksPre: true, blocksDeploy: false }), 'none');
+}
 {
   const off = JSON.parse(JSON.stringify(CFG));
   off.questions.find((q) => q.id === 'C6').options.find((o) => o.id === 'C6b').recheckAtDeploy = false;

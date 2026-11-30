@@ -16,7 +16,7 @@ function loadEsm(file, injected = {}) {
 }
 const scr = loadEsm('screening.js');
 const dec = loadEsm('declaration.js');
-const A = loadEsm('assessments.js', { DECL_FIELDS: dec.DECL_FIELDS, evaluate: scr.evaluate, optionOf: scr.optionOf, normalizeAnswers: scr.normalizeAnswers });
+const A = loadEsm('assessments.js', { DECL_FIELDS: dec.DECL_FIELDS, evaluate: scr.evaluate, optionOf: scr.optionOf, normalizeAnswers: scr.normalizeAnswers, fixOf: scr.fixOf });
 const APPLY = process.argv.includes('--apply');
 
 (async () => {

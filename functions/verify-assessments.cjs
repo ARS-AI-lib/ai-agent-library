@@ -9,7 +9,7 @@ function loadEsm(file, injected = {}) {
 }
 const scr = loadEsm('screening.js');
 const dec = loadEsm('declaration.js');
-const A = loadEsm('assessments.js', { DECL_FIELDS: dec.DECL_FIELDS, evaluate: scr.evaluate, optionOf: scr.optionOf, normalizeAnswers: scr.normalizeAnswers });
+const A = loadEsm('assessments.js', { DECL_FIELDS: dec.DECL_FIELDS, evaluate: scr.evaluate, optionOf: scr.optionOf, normalizeAnswers: scr.normalizeAnswers, fixOf: scr.fixOf });
 const CFG = scr.DEFAULT_CONFIG;
 let pass = 0; let fail = 0;
 const eq = (n, g, w) => { const ok = JSON.stringify(g) === JSON.stringify(w); ok ? pass++ : fail++; console.log(`${ok ? '✓' : '✗'} ${n}${ok ? '' : `\n    got  ${JSON.stringify(g)}\n    want ${JSON.stringify(w)}`}`); };

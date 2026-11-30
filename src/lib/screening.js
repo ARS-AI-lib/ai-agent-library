@@ -176,8 +176,9 @@ function evalQuestions(config, answers, qs, partial = false) {
   const should = [];
   qs.forEach((q) => {
     const o = chosen(config, answers, q);
-    if (!o || o.fix === 'none') return;
-    (o.fix === 'must' ? must : should).push({ item: q.code, id: q.id, why: q.advice ? [q.advice] : [] });
+    const f = fixOf(q, o);
+    if (f === 'none') return;
+    (f === 'must' ? must : should).push({ item: q.code, id: q.id, why: q.advice ? [q.advice] : [] });
   });
   return { total, level, hits, must, should };
 }
@@ -187,19 +188,36 @@ export function evaluate(config, answers, stage, opts = {}) {
   return evalQuestions(config, answers, stage ? questionsFor(config, stage) : config.questions, !!opts.partial);
 }
 
+// An option "blocks" when it stops the deploy request: blocksDeploy, or blocksPre on a pre-stage question
+// (registration is the earlier gate, so a registration blocker also blocks deploy — legacy items answer
+// pre questions at deploy). Required is derived from blocking, never set by hand (2026-11-30); a stored
+// fix 'must' without a block reads as Suggestion.
+export function isBlocking(q, o) {
+  return !!o && (!!o.blocksDeploy || (q.stage === 'pre' && !!o.blocksPre));
+}
+export function fixOf(q, o) {
+  if (!o) return 'none';
+  if (isBlocking(q, o)) return 'must';
+  return o.fix && o.fix !== 'none' ? 'should' : 'none';
+}
+
 function gate(config, answers, qs, flag) {
   const reasons = qs.filter((q) => chosen(config, answers, q)?.[flag]).map((q) => q.advice).filter(Boolean);
   const blocked = qs.some((q) => chosen(config, answers, q)?.[flag]);
   return { complete: answeredAll(config, answers, qs), blocked, reasons: blocked ? reasons : [] };
 }
 export const preGate = (config, answers) => gate(config, answers, questionsFor(config, 'pre'), 'blocksPre');
-export const deployGate = (config, answers) => gate(config, answers, config.questions, 'blocksDeploy');
+export function deployGate(config, answers) {
+  const qs = config.questions;
+  const hit = qs.filter((q) => isBlocking(q, chosen(config, answers, q)));
+  return { complete: answeredAll(config, answers, qs), blocked: hit.length > 0, reasons: hit.map((q) => q.advice).filter(Boolean) };
+}
 
 // Pre-stage questions answered with something that still needs fixing — asked again at deploy, unless
 // the option has `recheckAtDeploy: false` (Settings: "Allow re-answer at deploy" off; such an option
 // can never block the deploy, see screeningConfigRules).
 export function pendingRecheck(config, answers) {
-  return questionsFor(config, 'pre').filter((q) => { const o = chosen(config, answers, q); return o && o.fix !== 'none' && o.recheckAtDeploy !== false; }).map((q) => q.id);
+  return questionsFor(config, 'pre').filter((q) => { const o = chosen(config, answers, q); const f = fixOf(q, o); return f !== 'none' && (f === 'must' || o.recheckAtDeploy !== false); }).map((q) => q.id);
 }
 
 // Question ids the deploy dialog must show: everything when nothing was stored; otherwise the
@@ -234,7 +252,7 @@ export function stageResults(config, sc) {
   if (!sc.deployAt) return { pre, deploy: null };
   const rows = questionsFor(config, 'deploy').filter((q) => chosen(config, answers, q)).map((q) => {
     const o = chosen(config, answers, q);
-    return { id: q.id, code: q.code, answer: o.th, ok: o.fix === 'none' };
+    return { id: q.id, code: q.code, answer: o.th, ok: fixOf(q, o) === 'none' };
   });
   const all = evaluate(config, answers, undefined, { partial: true });
   return { pre, deploy: { rows, level: all.level, total: all.total, must: idsOf(all.must), should: idsOf(all.should) } };

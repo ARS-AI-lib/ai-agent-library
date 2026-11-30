@@ -2,7 +2,7 @@
 // deploy request ('deploy'), answers stored by option id + a snapshot of the declaration (D) fields.
 // Results are always RE-EVALUATED from the live config; archived years use their frozen config.
 import { DECL_FIELDS } from './declaration';
-import { evaluate, optionOf, normalizeAnswers } from './screening';
+import { evaluate, optionOf, normalizeAnswers, fixOf } from './screening';
 
 const BKK_MS = 7 * 3600 * 1000;
 const asDate = (v) => (v?.toDate ? v.toDate() : v instanceof Date ? v : new Date(v));
@@ -134,7 +134,7 @@ export function answerDetail(config, answers, q) {
   if (v === undefined || v === null || v === '') return { text: '', points: 0, status: 'unanswered' };
   const o = optionOf(config, q.id, v);
   if (!o) return { text: '(removed option)', points: 0, status: 'removed' };
-  return { text: o.th, points: o.score, status: o.fix === 'none' && !o.blocksPre && !o.blocksDeploy ? 'ok' : 'fix' };
+  return { text: o.th, points: o.score, status: fixOf(q, o) === 'none' ? 'ok' : 'fix' };
 }
 
 export function answerLabel(d) {

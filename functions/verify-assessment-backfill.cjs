@@ -144,7 +144,7 @@ eq('tally empty', R.tallyDeliveries([]), Z);
 // creator page helpers
 const CSVL = loadEsm('csv.js');
 const DL = loadEsm('declaration.js');
-const AS = loadEsm('assessments.js', { DECL_FIELDS: DL.DECL_FIELDS, evaluate: S.evaluate, optionOf: S.optionOf, normalizeAnswers: S.normalizeAnswers });
+const AS = loadEsm('assessments.js', { DECL_FIELDS: DL.DECL_FIELDS, evaluate: S.evaluate, optionOf: S.optionOf, normalizeAnswers: S.normalizeAnswers, fixOf: S.fixOf });
 const UT = loadEsm('agentUtils.js', { getType: T.getType, getTier: T.getTier });
 const B = loadEsm('assessmentBackfill.js', { csvCell: CSVL.csvCell, bangkokDay: AS.bangkokDay, normalizeProgress: UT.normalizeProgress });
 const it = (id, status) => ({ id, status });

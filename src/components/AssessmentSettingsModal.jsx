@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { useScreeningConfig } from '../hooks/useScreeningConfig';
 import { countChanges, nextSelected } from '../lib/screeningConfigEdit';
+import { isBlocking } from '../lib/screening';
 import '../styles/Screening.css';
 
 // Assessment Settings (2026-11-26) — committee/admin edit questions, options, scores, fix level and
@@ -12,7 +13,7 @@ import '../styles/Screening.css';
 const uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return arr; const a = [...arr]; [a[i], a[j]] = [a[j], a[i]]; return a; };
-const FIXES = [['none', 'None'], ['should', 'Suggestion'], ['must', 'Required']];
+const FIXES = [['none', 'None'], ['should', 'Suggestion']];   // Required is derived: an option that blocks
 const newOption = () => ({ id: uid('o'), th: '', en: '', score: 0, fix: 'none', blocksPre: false, blocksDeploy: false });
 
 export default function AssessmentSettingsModal({ onClose }) {
@@ -166,21 +167,32 @@ export default function AssessmentSettingsModal({ onClose }) {
                           <button type="button" onClick={() => patchO(oi, { score: Math.min(100, o.score + 1) })} aria-label="Increase score">+</button>
                         </span>
                       </label>
-                      <label>Fix level
-                        <span className="ast-fix" role="radiogroup" aria-label="Fix level">
-                          {FIXES.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={o.fix === v} className={o.fix === v ? 'on' : ''} onClick={() => patchO(oi, { fix: v })}>{l}</button>)}
-                        </span>
-                      </label>
-                      <label className="ast-sw-l"><button type="button" role="switch" aria-checked={o.blocksPre} className={`ast-sw${o.blocksPre ? ' on' : ''}`} onClick={() => patchO(oi, { blocksPre: !o.blocksPre })} />Blocks registration</label>
-                      {q.stage === 'pre' && o.fix !== 'none' && (
-                        <label className="ast-sw-l" title="Off: the respondent is not asked this question again when requesting deploy, so it can never block the request">
-                          <button type="button" role="switch" aria-checked={o.recheckAtDeploy !== false} className={`ast-sw${o.recheckAtDeploy !== false ? ' on' : ''}`}
-                            onClick={() => patchO(oi, o.recheckAtDeploy === false ? { recheckAtDeploy: true } : { recheckAtDeploy: false, blocksDeploy: false })} />Allow re-answer at deploy
-                        </label>
-                      )}
-                      {!(q.stage === 'pre' && o.fix !== 'none' && o.recheckAtDeploy === false) && (
-                        <label className="ast-sw-l"><button type="button" role="switch" aria-checked={o.blocksDeploy} className={`ast-sw${o.blocksDeploy ? ' on' : ''}`} onClick={() => patchO(oi, { blocksDeploy: !o.blocksDeploy })} />Blocks deploy</label>
-                      )}
+                      {(() => {
+                        const pre = q.stage === 'pre';
+                        const blocking = isBlocking(q, o);
+                        const sw = (on, label, onClick, title) => (
+                          <label className="ast-sw-l" title={title}><button type="button" role="switch" aria-checked={on} className={`ast-sw${on ? ' on' : ''}`} onClick={onClick} />{label}</label>
+                        );
+                        const fixNow = o.fix === 'must' ? 'should' : o.fix;   // legacy 'must' shows as Suggestion
+                        return (
+                          <>
+                            <label>Fix level
+                              {blocking ? (
+                                <span className="ast-fix"><button type="button" className="on" disabled title="An option that blocks is always Required">Required</button></span>
+                              ) : (
+                                <span className="ast-fix" role="radiogroup" aria-label="Fix level">
+                                  {FIXES.map(([v, l]) => <button key={v} type="button" role="radio" aria-checked={fixNow === v} className={fixNow === v ? 'on' : ''} onClick={() => patchO(oi, { fix: v })}>{l}</button>)}
+                                </span>
+                              )}
+                            </label>
+                            {pre && sw(o.blocksPre, 'Blocks registration', () => patchO(oi, o.blocksPre ? { blocksPre: false } : { blocksPre: true, blocksDeploy: false, recheckAtDeploy: true }), 'On: the item cannot be registered, and it blocks a deploy request too')}
+                            {pre && !o.blocksPre && fixNow === 'should' && !o.blocksDeploy && sw(o.recheckAtDeploy !== false, 'Allow re-answer at deploy',
+                              () => patchO(oi, o.recheckAtDeploy === false ? { recheckAtDeploy: true } : { recheckAtDeploy: false, blocksDeploy: false }),
+                              'Off: not asked again when requesting deploy, so it can never block the request')}
+                            {(!pre || (!o.blocksPre && o.recheckAtDeploy !== false)) && sw(o.blocksDeploy, 'Blocks deploy', () => patchO(oi, { blocksDeploy: !o.blocksDeploy }))}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 ))}
