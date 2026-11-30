@@ -103,9 +103,9 @@ export function ScreeningSide({ config, answers, questionIds, stage, blockKey })
       <div className="as-prog">{answered} of {ids.length} answered<div className="as-bar"><i style={{ width: `${ids.length ? (answered / ids.length) * 100 : 0}%` }} /></div></div>
       {(blocking.length > 0 || r.must.length > 0 || r.should.length > 0) && (
         <div className="as-list">
-          {blocking.map((q) => <div key={`b${q.id}`} className="as-li"><span className="as-pill must">Blocks</span>{q.code} {q.th.split(' ').slice(0, 6).join(' ')}</div>)}
+          {blocking.map((q) => <div key={`b${q.id}`} className="as-li"><span className="as-pill must">Blocks</span>{q.code} {q.th}</div>)}
           {r.must.filter((m) => !blocking.some((q) => q.id === m.id)).map((m) => <div key={`m${m.id}`} className="as-li"><span className="as-pill must">Required fix</span>{m.item}</div>)}
-          {r.should.map((m) => <div key={`s${m.id}`} className="as-li"><span className="as-pill should">Suggestion</span>{m.item} {(questionById(config, m.id).advice || '').slice(0, 60)}</div>)}
+          {r.should.map((m) => <div key={`s${m.id}`} className="as-li"><span className="as-pill should">Suggestion</span>{m.item} {questionById(config, m.id).advice || ''}</div>)}
         </div>
       )}
     </aside>

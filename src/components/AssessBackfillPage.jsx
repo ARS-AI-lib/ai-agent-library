@@ -96,12 +96,6 @@ export default function AssessBackfillPage() {
     return new Set(ids);
   }, [reassessing, cur?.id, config]);   // eslint-disable-line react-hooks/exhaustive-deps
   const declKeys = reassessing ? ['description', ...DECL_FIELDS.map((f) => f.key)] : (cur?.missingDecl || []);
-  async function requestReview(id) {
-    if (!window.confirm('ส่งคำขอประเมินใหม่? เมื่อ Approver อนุญาตแล้วจะทำแบบประเมินใหม่ได้')) return;
-    setBusy(true); setError('');
-    try { await call('backfillSubmit', { agentId: id, mode: 'request' }); await load(); }
-    catch (e) { setError(failMsg('ส่งคำขอประเมินใหม่', e)); } finally { setBusy(false); }
-  }
   function addFiles(list) {
     const next = [...files, ...list];
     const badType = next.find((f) => !EVIDENCE_EXT.includes((f.name.split('.').pop() || '').toLowerCase()));
@@ -176,7 +170,7 @@ export default function AssessBackfillPage() {
       ประเมินแล้วโดย {cur.doneBy || '—'} เมื่อ {fmtDate(cur.doneAt)}
       <div className="abf-meta">ผลประเมิน: {cur.status === 'pass' ? 'ผ่าน' : `ไม่ผ่าน${(cur.reasons || []).length ? ` (${cur.reasons.map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ')})` : ''}`}</div>
       {cur.status === 'fail' && (
-        <div style={{ marginTop: 8 }}><button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => requestReview(cur.id)}>Request re-assessment</button></div>
+        <div className="abf-meta" style={{ marginTop: 8 }}>ผลประเมินยังไม่ผ่าน — โปรดตรวจรายการที่ติด (Blocks) และคำแนะนำ (Suggestions) ด้านล่าง แล้วแก้ไข Agent/Skill ให้เรียบร้อยก่อน เมื่อแก้ไขแล้วจึงขอประเมินใหม่ได้จากเมนู My submissions</div>
       )}
       {cur.status === 'pending_review' && <div className="abf-meta" style={{ marginTop: 6 }}>ส่งคำขอประเมินใหม่แล้ว — รอ Approver อนุญาต</div>}
       {cur.status === 'reopened' && (
@@ -220,7 +214,7 @@ export default function AssessBackfillPage() {
                 {review ? 'ไม่มีรายการที่ได้รับอนุญาตให้ประเมินใหม่' : todoFirst.length === 0 ? 'ประเมินครบทุกรายการแล้ว' : ''}
                 {!review && failed.length > 0 && (
                   <div style={{ marginTop: todoFirst.length === 0 ? 8 : 0 }}>
-                    มี {failed.length} รายการที่ไม่ผ่าน — เปิดรายการแล้วกด Request re-assessment เพื่อขอประเมินใหม่
+                    มี {failed.length} รายการที่ไม่ผ่าน — ตรวจคำแนะนำและแก้ไขให้เรียบร้อยก่อน แล้วค่อยขอประเมินใหม่จากเมนู My submissions
                   </div>
                 )}
               </div>
