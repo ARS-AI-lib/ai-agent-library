@@ -86,7 +86,7 @@ async function connect(key, email) {
   await allowed('approver can approve once the assessment (deployAt) exists', fsdk.updateDoc(ref(approver, 'e5'), decide('approved')));
 
   // Declaration fields in detail edit (Task 10, 2026-11-27)
-  const five = { permittedDomains: 'DGL', prohibitedUses: 'ไม่มีข้อห้าม', tool: 'ไม่ใช้ tool', requiredSkills: 'ไม่ต้อง', llm: 'ยังไม่ได้ทดสอบ' };
+  const five = { permittedDomains: 'DGL', prohibitedUses: 'ไม่มีข้อห้าม', tool: 'ไม่ใช้ tool', requiredSkills: 'ไม่ต้อง', llm: 'ไม่เจาะจง' };
   const up = () => ({ updatedAt: fsdk.serverTimestamp() });
   await allowed('creator Tier B edit of all five declaration fields', fsdk.updateDoc(ref(creator, 'd1'), { ...five, ...up() }));
   await allowed('creator Tier B edit of tool alone', fsdk.updateDoc(ref(creator, 'd2'), { tool: 'n8n', ...up() }));

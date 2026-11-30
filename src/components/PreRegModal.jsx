@@ -136,6 +136,7 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
   const [screeningAnswers, setScreeningAnswers] = useState({});
   const [assessOpen, setAssessOpen] = useState(false);
   const [assessResultOpen, setAssessResultOpen] = useState(false);   // result popup after Continue
+  const [assessLocked, setAssessLocked] = useState(false);            // first answers stand once the result was shown
   // Opt-in (default on) to REQUEST the AI-suggested link; a person still confirms it.
   const [requestLink, setRequestLink] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
@@ -1205,7 +1206,7 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
             <div className="fsticky">
               <span className="fmeta">Required fields: {reqStatus.done} of {reqStatus.total}</span>
               <div className="fbtns">
-                <button className="btn btn-secondary" onClick={() => { setForm(EMPTY_FORM); setScreeningAnswers({}); setAssessOpen(false); analysisCacheRef.current.clear(); }}>Clear</button>
+                <button className="btn btn-secondary" onClick={() => { setForm(EMPTY_FORM); setScreeningAnswers({}); setAssessLocked(false); setAssessOpen(false); analysisCacheRef.current.clear(); }}>Clear</button>
                 <button className="btn btn-primary" onClick={goAssess}>Next: Assessment →</button>
               </div>
             </div>
@@ -1225,13 +1226,14 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
               questionIds={questionsFor(screeningConfig, 'pre').map((q) => q.id)}
               answers={screeningAnswers}
               blockKey="blocksPre"
+              locked={assessLocked}
               onChange={(code, v) => setScreeningAnswers((prev) => ({ ...prev, [code]: v }))}
             />
             <div className="btn-group" style={{ marginTop: 14 }}>
               <button className="btn btn-secondary" onClick={() => setTab('form')}>← Back to Form</button>
               <button
                 className="btn btn-primary"
-                onClick={() => setAssessResultOpen(true)}
+                onClick={() => { setAssessLocked(true); setAssessResultOpen(true); }}
                 disabled={!preAssess.complete}
                 title={!preAssess.complete ? 'ตอบ C1–C9 ให้ครบก่อน' : undefined}
               >
@@ -1247,7 +1249,9 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
                 blockKey="blocksPre"
                 blocked={preAssess.blocked}
                 reasons={preAssess.reasons}
+                final
                 onClose={() => setAssessResultOpen(false)}
+                onFinish={() => { setAssessResultOpen(false); handleClose(); }}
                 onContinue={() => { setAssessResultOpen(false); runCheck(); }}
                 continueLabel="Continue to Duplicate Check"
               />
@@ -1276,7 +1280,7 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
               <>
                 <div className={`msg ${aiResult.overall_risk === 'high' ? 'error' : aiResult.overall_risk === 'medium' ? 'warn' : 'success'}`}
                      style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
-                  <div>ระดับความเสี่ยงโดยรวม: <strong style={{ textTransform: 'uppercase' }}>{aiResult.overall_risk}</strong></div>
+                  <div>ระดับความซ้ำซ้อน: <strong style={{ textTransform: 'uppercase' }}>{aiResult.overall_risk}</strong></div>
                   {aiResult.summary && <div style={{ fontSize: 12 }}>{aiResult.summary}</div>}
                   {aiStats && (
                     <div style={{ fontSize: 11.5, color: 'var(--tx2)', display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 2 }}>

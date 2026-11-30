@@ -79,7 +79,7 @@ export const DEFAULT_CONFIG = {
     id: "C6", code: "C6", stage: 'pre', group: "เงื่อนไขการใช้งาน",
     th: "Agent/Skill ผูกกับโมเดลเฉพาะไหม และโมเดลนั้นผ่านการประเมินของธนาคารแล้วหรือยัง",
     en: "Is the Agent/Skill tied to a specific model, and has that model passed the bank's assessment?",
-    advice: "ใช้เฉพาะโมเดลที่ผ่านการประเมินของธนาคาร และระบุโมเดลไว้ในช่อง Models Tested",
+    advice: "ใช้เฉพาะโมเดลที่ผ่านการประเมินของธนาคาร และระบุโมเดลไว้ในช่อง Models",
     options: [
       { id: "C6a", th: "ใช้เฉพาะโมเดลที่ผ่านการประเมินแล้ว", en: "Only models that passed the bank's assessment", score: 0, fix: 'none', blocksPre: false, blocksDeploy: false },
       { id: "C6b", th: "โมเดลยังไม่ผ่านการประเมิน หรือไม่ได้กำหนด", en: "Model not yet assessed, or not specified", score: 0, fix: 'should', blocksPre: false, blocksDeploy: false },

@@ -8,7 +8,7 @@ export const DECL_FIELDS = [
   { key: 'prohibitedUses', required: true, none: 'ไม่มีข้อห้าม', label: 'Prohibited Uses', hint: 'ข้อห้าม: ห้ามนำ Agent/Skill นี้ไปใช้ทำอะไร', placeholder: 'เช่น ห้ามใช้ตอบคำถามลูกค้า ห้ามใช้ตัดสินใจแทนคน' },
   { key: 'tool', required: true, none: 'ไม่ใช้ tool', label: 'Permitted Tools', hint: 'ประเภท tool ที่อนุญาตให้เรียกใช้ เช่น ค้นหาข้อมูลจาก internet, เขียน/อ่านไฟล์', placeholder: 'เช่น JIRA API, n8n' },
   { key: 'requiredSkills', required: true, none: 'ไม่ต้อง', label: 'Required Skills', hint: 'ต้องใช้ร่วมกับ skill อื่นหรือไม่ ถ้าใช่ระบุชื่อ (ถ้าไม่ต้อง ให้ติ๊กช่อง "ไม่ต้อง")', placeholder: 'เช่น ไม่ต้อง หรือ Skill A, Skill B' },
-  { key: 'llm', required: true, none: 'ยังไม่ได้ทดสอบ', label: 'Models Tested', hint: 'โมเดลที่ทดสอบแล้ว เช่น Gemini-3.8-flash-lite, Claude Opus 5.5', placeholder: 'เช่น Gemini 3 Flash' },
+  { key: 'llm', required: true, none: 'ไม่เจาะจง', label: 'Models', hint: 'โมเดลที่ใช้งาน เช่น Gemini-3.8-flash-lite, Claude Opus 5.5', placeholder: 'เช่น Gemini 3 Flash' },
 ];
 
 const filled = (v) => String(v ?? '').trim() !== '';
@@ -16,7 +16,9 @@ const filled = (v) => String(v ?? '').trim() !== '';
 // True when `value` is exactly the field's "none" phrase (the checkbox on the form). 2026-11-27.
 export function isNoneValue(key, value) {
   const f = DECL_FIELDS.find((x) => x.key === key);
-  return !!f && String(value ?? '').trim() === f.none;
+  const v = String(value ?? '').trim();
+  // 'ยังไม่ได้ทดสอบ' was the Models "none" phrase before 2026-11-30 — stored values still count as ticked.
+  return !!f && (v === f.none || (key === 'llm' && v === 'ยังไม่ได้ทดสอบ'));
 }
 
 // DeclField checkbox (F6): initial state comes from the stored value once; afterwards only an

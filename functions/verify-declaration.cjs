@@ -7,7 +7,7 @@ const D = new Function(`${code}\n;return { ${[...new Set(decls)].join(', ')} };`
 let fail = 0;
 const eq = (n, g, w) => { const ok = JSON.stringify(g) === JSON.stringify(w); if (!ok) fail++; console.log(`${ok ? '✓' : '✗'} ${n}${ok ? '' : ` got ${JSON.stringify(g)} want ${JSON.stringify(w)}`}`); };
 const ALL = ['permittedDomains', 'prohibitedUses', 'tool', 'requiredSkills', 'llm'];
-const NONE = { permittedDomains: 'ไม่จำกัด domain', prohibitedUses: 'ไม่มีข้อห้าม', tool: 'ไม่ใช้ tool', requiredSkills: 'ไม่ต้อง', llm: 'ยังไม่ได้ทดสอบ' };
+const NONE = { permittedDomains: 'ไม่จำกัด domain', prohibitedUses: 'ไม่มีข้อห้าม', tool: 'ไม่ใช้ tool', requiredSkills: 'ไม่ต้อง', llm: 'ไม่เจาะจง' };
 eq('all five fields required', D.DECL_FIELDS.every((f) => f.required) && D.DECL_FIELDS.map((f) => f.key), ALL);
 eq('none phrases exact', Object.fromEntries(D.DECL_FIELDS.map((f) => [f.key, f.none])), NONE);
 for (const k of ALL) {
@@ -25,6 +25,7 @@ eq('declarationPatch fills only missing, all five', D.declarationPatch({ tool: '
 eq('declarationPatch never writes undefined', Object.values(D.declarationPatch({}, {})).includes(undefined), false);
 // F6: checkbox is decided by an explicit tick, not by typing
 eq('initialNoneChecked exact phrase', D.initialNoneChecked('requiredSkills', 'ไม่ต้อง'), true);
+eq('Models none phrase is ไม่เจาะจง; the old phrase still reads as ticked', [D.initialNoneChecked('llm', 'ไม่เจาะจง'), D.initialNoneChecked('llm', 'ยังไม่ได้ทดสอบ'), D.initialNoneChecked('tool', 'ยังไม่ได้ทดสอบ')], [true, true, false]);
 eq('initialNoneChecked typing prefix', D.initialNoneChecked('requiredSkills', 'ไม่ต้องใช้ skill'), false);
 eq('initialNoneChecked empty', D.initialNoneChecked('tool', ''), false);
 eq('toggle on sets phrase', D.valueAfterToggle('requiredSkills', true, 'abc'), 'ไม่ต้อง');
