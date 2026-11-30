@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from './PageHeader';
 import DeclField from './DeclField';
-import { ScreeningQuestions } from './ScreeningQuestions';
+import { ScreeningQuestions, ScreeningSide } from './ScreeningQuestions';
 import { useAuth } from '../hooks/useAuth';
 import { useScreeningConfig } from '../hooks/useScreeningConfig';
 import { getFunctions, httpsCallable } from '../lib/callable';
@@ -89,7 +89,7 @@ export default function AssessBackfillPage() {
     busyRef.current = true; setBusy(true);
     try {
       const r = await call('backfillSubmit', { agentId: cur.id, answers, decl, mode });
-      setResult({ id: cur.id, status: r.status, level: r.level });
+      setResult({ id: cur.id, status: r.status, level: r.level, reasons: r.reasons || [], answers: { ...answers } });
       const d = await load();
       if (!d) setError('ส่งผลประเมินแล้ว แต่โหลดรายการใหม่ไม่สำเร็จ — โปรดรีเฟรชหน้า');
     } catch (e) {
@@ -178,9 +178,17 @@ export default function AssessBackfillPage() {
                 {result && (
                   <div className={`abf-note ${result.status === 'fail' ? 'bad' : 'ok'}`}>
                     {result.status === 'fail'
-                      ? 'ผลประเมินไม่ผ่าน — ระบบแจ้งผู้เกี่ยวข้องแล้ว กรุณาแก้ไขและขอประเมินใหม่'
-                      : 'ส่งผลประเมินเรียบร้อย — ผ่านเกณฑ์'}
+                      ? `ผลประเมินไม่ผ่าน${result.reasons?.length ? ` (${result.reasons.map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ')})` : ''} — ระบบแจ้งผู้เกี่ยวข้องแล้ว กรุณาแก้ไขและขอประเมินใหม่`
+                      : result.status === 'pending_review'
+                        ? 'ส่งคำขอประเมินใหม่แล้ว — รอ Approver ยืนยัน'
+                        : 'ส่งผลประเมินเรียบร้อย — ผ่านเกณฑ์'}
                   </div>
+                )}
+                {result?.answers && (
+                  <section className="fsec">
+                    <div className="fsec-h">Assessment result</div>
+                    <ScreeningSide config={config} answers={result.answers} questionIds={config.questions.map((q) => q.id)} blockKey="blocksDeploy" />
+                  </section>
                 )}
                 {!result && isAssessable(cur, mode) && (
                   <>
