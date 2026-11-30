@@ -118,6 +118,8 @@ eq('non-creator → permission-denied', thr(() => run(ag2, { user: { email: 'z@a
 const failAg = { ...ag2, assessment: { status: 'fail', firstAssessedAt: 'FIRST' }, screening: { v: 2, answers: { ...PASS, C7: 'C7b' }, deployAt: 1 } };
 const rv = run(failAg, { mode: 'review' });
 eq('review keeps screening untouched', [rv.status, Object.keys(rv.patch), rv.patch.assessment.status, rv.records.length], ['pending_review', ['assessment'], 'pending_review', 0]);
+eq('review with still-failing answers is refused (nothing for an approver to accept)', thr(() => run(failAg, { mode: 'review', answers: { ...PASS, C7: 'C7b' } })), 'failed-precondition');
+eq('review with passing answers is accepted', run(failAg, { mode: 'review', answers: { ...PASS } }).status, 'pending_review');
 eq('review on non-fail → failed-precondition', thr(() => run(ag2, { mode: 'review' })), 'failed-precondition');
 eq('fail verdict status', run(ag2, { answers: { ...PASS, C7: 'C7b' } }).status, 'fail');
 // re-run keeps firstAssessedAt (status fail → backfill rejected, so use review path carrying it)

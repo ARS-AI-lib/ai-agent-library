@@ -776,7 +776,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
             </div>
             <div className="queue-actions">
               <button className="btn-sm rej" disabled={busyId === r.id} onClick={() => setAsmReject({ id: r.id, reason: '', err: '' })}>Reject</button>
-              <button className="btn-sm appr" disabled={busyId === r.id} onClick={() => decideReview(r.id, 'accept')}>
+              <button className="btn-sm appr" disabled={busyId === r.id || r.verdict !== 'pass'} title={r.verdict !== 'pass' ? 'ผลประเมินใหม่ยังไม่ผ่าน ยืนยันไม่ได้ — กด Reject' : undefined} onClick={() => decideReview(r.id, 'accept')}>
                 {busyId === r.id ? '…' : 'Accept'}
               </button>
             </div>

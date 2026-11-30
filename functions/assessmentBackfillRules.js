@@ -167,6 +167,10 @@ function applySubmit(agent, input, now) {
   if (mode === 'review') {
     if (status0 !== 'fail') throw err('failed-precondition', 'ขอทบทวนได้เฉพาะรายการที่ไม่ผ่าน');
     if (!evaluateAnswers(config, answers).complete) throw err('failed-precondition', 'กรุณาตอบให้ครบทุกข้อ');
+    // A re-assessment request is only worth an approver's time when the new answers pass (2026-11-30) —
+    // otherwise Accept could never succeed (applyDecision refuses a failing verdict).
+    const nv = backfillVerdict({ config, answers, tier });
+    if (!nv.pass) throw err('failed-precondition', `ผลประเมินใหม่ยังไม่ผ่าน (${nv.reasons.join(', ')}) ส่งคำขอไม่ได้ — แก้คำตอบข้อที่ติดเงื่อนไขก่อน`);
     return {
       status: 'pending_review', records: [],
       patch: { assessment: { ...(agent.assessment || {}), status: 'pending_review', firstAssessedAt: agent.assessment?.firstAssessedAt || ts, lastAssessedAt: ts, lastBy: user.email } },
