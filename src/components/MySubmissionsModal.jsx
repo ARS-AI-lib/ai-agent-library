@@ -38,7 +38,11 @@ const ASM_STEP = {
 };
 
 function bucket(a, step) {
-  if (step.tone === 'act' || step.tone === 'bad') return 'needs';
+  if (step.tone === 'act') return 'needs';
+  // Rejected/withdrawn needs no action, so it is NOT "needs you". It gets its
+  // own bucket that matches no tab, so it only shows under "All" (removing it
+  // from 'needs' alone would misfile it into "In progress" below).
+  if (step.tone === 'bad') return 'rejected';
   if (a.approvalStatus === 'pending' || step.tone === 'wait') return 'review';
   if (step.tone === 'ok') return 'ready';
   return 'progress';
