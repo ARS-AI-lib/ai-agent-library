@@ -1744,3 +1744,43 @@ Spec `docs/superpowers/specs/2026-11-27-assessment-backfill-design.md`. ขอ�
 - CSV export (`agentCsv` ใน `src/lib/assessments.js`) เพิ่ม 3 คอลัมน์ท้าย "Suggested fixes": **Ever re-assessed** (Yes/No) · **Previous fail point(s)** (reason code เช่น `C7, High`) · **Last re-assessed** — รับ `reassessed` map เป็น param ที่ 3 (default `{}` ไม่พังของเดิม)
 - ไม่แตะ `firestore.rules` (`/assessmentHistory` ยัง deny ทั้งหมด อ่านผ่าน callable เท่านั้น) → deploy แค่ scoped functions (`listReassessedAgentIds`) + hosting
 - Verify: `node functions/verify-assessments.cjs` (เพิ่ม 2 เคสของ `agentCsv` 3 คอลัมน์ใหม่)
+
+---
+
+## 43. My Submissions = creator filter + FeatureXray data fix (2026-11-30)
+
+### อาการ: รายการที่ "ฉันแค่ reject" โผล่ใน My Submissions
+"FeatureXray" (rejected) ยังขึ้นใน My Submissions ทั้งที่ผู้ใช้แค่กด reject ไม่ได้เป็น creator
+**My submissions หมายถึง "งานที่ฉันเป็น creator"** ไม่ใช่ "งานที่ `createdBy == ฉัน`"
+
+**ต้นเหตุ:** `useMyRejected.js` query `where('createdBy','==',uid)` (query เดียวกับ `PendingApprovalModal`)
+แต่ **`createdBy` เชื่อไม่ได้** — uid สังเคราะห์จาก bulk import / ชี้ไปที่คน reject หรือ admin ก็ได้
+→ รายการที่ถูก reject จึงหลุดเข้ามาในลิสต์
+
+**แก้ 2 ชั้น:**
+- `MySubmissionsModal.jsx` กรอง rejected ด้วย `isMyAgent(a, user)` (เทียบ `creatorEmails` แบบ case-insensitive)
+  แทนการเชื่อผล query · comment หัวไฟล์อธิบายว่า **ทำไม `createdBy` ใช้ไม่ได้**
+- `bucket()` คืน `'rejected'` เมื่อ `step.tone === 'bad'` → ไม่ตรง tab ไหนเลย จึงเห็น **เฉพาะใน "All"**
+  (ตัดออกจาก 'needs' เฉยๆ จะทำให้ตกไปกอง "In progress" — ต้องมี bucket ที่ไม่ตรง tab)
+- commits: `94f6545` (rejected → All เท่านั้น) · `22347a6` (กรองด้วย creator ไม่ใช่ createdBy)
+
+### FeatureXray = ข้อมูลผิด แก้ที่ data layer (ไม่แตะโค้ด)
+หลังกรองแล้วยังเห็น เพราะ `tinnapat.p@arise.tech` อยู่ใน `creatorEmails` คู่กับ creator จริง
+(`sasakorn.l@infinitaskt.com`) และ "Tinnapat Pongtongmuang" อยู่ใน `creator` display → `isMyAgent()` = TRUE
+ผู้ใช้ไม่ใช่ creator ของรายการนี้ → **ข้อมูลผิด** แก้โดยลบทั้ง 2 ค่าออกจาก doc `ZSG95BVdaIIKmWCX4BoL`
+(named DB `ai-agent-lib`):
+- `functions/fix-featurexray-creator.cjs` — dry-run by default, `--apply` เขียน · แตะแค่ `creator` + `creatorEmails`
+  (createdBy/rejectedBy/updatedAt ไม่ขยับ) · **ปฏิเสธ write ถ้าจะทำให้ `creatorEmails` ว่าง** (จะ orphan creator จริง) ·
+  idempotent · ปริ้นต์ read-only scan ของ doc อื่นที่ถือ email นี้ · **รัน `--apply` แล้ว — แก้ 1 doc**
+- `functions/diag-featurexray.cjs` — diagnostic read-only ปริ้นต์ field ดิบ + verdict (data pollution vs stale bundle)
+- **ทำไมแก้ที่ data ไม่ใช่เพิ่ม filter:** `rejectedBy`/`rejectionReason` **ไม่มี** ใน doc นี้ → จะใช้ `rejectedBy===uid`
+  เป็นเกณฑ์ตัดออกไม่ได้ (มันถูกประทับตอน creator ถอนเองด้วย) · ลบ email ทำให้ `isMyAgent()` = false → รายการหลุดเองโดยไม่ต้องแก้โค้ด
+
+### Key files
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `src/hooks/useMyRejected.js` | listener `createdBy==uid` (My Submissions + Inbox ใช้ร่วมกัน) — **caller ต้องกรอง `isMyAgent` ซ้ำเอง** |
+| `src/components/MySubmissionsModal.jsx` | กรอง creator จริง + bucket rejected→'rejected' |
+| `functions/fix-featurexray-creator.cjs` | one-off data fix (dry-run default, ต้องมี ADC, รันจาก Terminal ผู้ใช้) — ทำแล้ว |
+| `functions/diag-featurexray.cjs` | one-off diagnostic (read-only) |
+| `functions/fix-sdlc-mapping.cjs` | one-off แก้ `sdlcProcessMapping` 9 ตัว + rewrite description tm-* 9 ตัว (dry-run default, การ์ดชื่อก่อนเขียน) |
