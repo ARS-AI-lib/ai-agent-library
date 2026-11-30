@@ -4,6 +4,8 @@
 .abf-chip { border: 1px solid var(--bd, #e5e7eb); background: transparent; color: inherit; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
 .abf-chip.done { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--sf)); border-color: color-mix(in srgb, var(--ok) 35%, var(--sf)); }
 .abf-chip.cur { border-color: var(--accent); background: var(--accent-tint, rgba(0, 78, 133, .08)); font-weight: 600; }
+.abf-files { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 4px; font-size: 12.5px; }
+.abf-files li { display: flex; align-items: center; gap: 8px; }
 .abf-chip.fail { color: var(--late); background: color-mix(in srgb, var(--late) 10%, var(--sf)); border-color: color-mix(in srgb, var(--late) 35%, var(--sf)); }
 .abf-chip.fail.cur { background: color-mix(in srgb, var(--late) 16%, var(--sf)); border-color: var(--accent); }
 .abf-chip.done.cur { background: color-mix(in srgb, var(--ok) 18%, var(--sf)); border-color: var(--accent); }

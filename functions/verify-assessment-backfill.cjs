@@ -116,25 +116,51 @@ eq('second submit → already-exists', thr(() => run({ ...ag2, assessment: { sta
 eq('incomplete → failed-precondition', thr(() => run(ag2, { answers: { C1: 'C1a' } })), 'failed-precondition');
 eq('non-creator → permission-denied', thr(() => run(ag2, { user: { email: 'z@arise.tech', uid: 'z' } })), 'permission-denied');
 const failAg = { ...ag2, assessment: { status: 'fail', firstAssessedAt: 'FIRST' }, screening: { v: 2, answers: { ...PASS, C7: 'C7b' }, deployAt: 1 } };
-const rv = run(failAg, { mode: 'review' });
-eq('review keeps screening untouched', [rv.status, Object.keys(rv.patch), rv.patch.assessment.status, rv.records.length], ['pending_review', ['assessment'], 'pending_review', 0]);
-eq('review with still-failing answers is refused (nothing for an approver to accept)', thr(() => run(failAg, { mode: 'review', answers: { ...PASS, C7: 'C7b' } })), 'failed-precondition');
-eq('review with passing answers is accepted', run(failAg, { mode: 'review', answers: { ...PASS } }).status, 'pending_review');
-eq('review on non-fail → failed-precondition', thr(() => run(ag2, { mode: 'review' })), 'failed-precondition');
+// Re-assessment (2026-11-30): request → approver allows ('reopened') → creator re-takes with evidence.
+eq('request on fail → pending_review + review doc', (() => { const q = R.applyRequest(failAg, user, CFG); return [q.patch.assessment.status, q.review.kind, q.review.status, q.review.requestedBy, q.patch.assessment.firstAssessedAt]; })(), ['pending_review', 'request', 'pending', 'c@arise.tech', 'FIRST']);
+eq('request twice → already-exists', thr(() => R.applyRequest({ ...failAg, assessment: { status: 'pending_review' } }, user, CFG)), 'already-exists');
+eq('request on pass / not_done → failed-precondition', [thr(() => R.applyRequest({ ...ag2, assessment: { status: 'pass' } }, user, CFG)), thr(() => R.applyRequest(ag2, user, CFG))], ['failed-precondition', 'failed-precondition']);
+eq('request by non-creator → permission-denied', thr(() => R.applyRequest(failAg, { email: 'z@arise.tech', uid: 'z' }, CFG)), 'permission-denied');
+eq('review mode no longer exists for submit (only backfill/reassess)', thr(() => run(failAg, { mode: 'review' })), 'already-exists');
 eq('fail verdict status', run(ag2, { answers: { ...PASS, C7: 'C7b' } }).status, 'fail');
-// re-run keeps firstAssessedAt (status fail → backfill rejected, so use review path carrying it)
-eq('firstAssessedAt kept', rv.patch.assessment.firstAssessedAt, 'FIRST');
-// applyDecision (review accept/reject)
 const pend = { ...failAg, assessment: { status: 'pending_review', firstAssessedAt: 'FIRST', reasons: ['C7'] } };
-const rvw = { answers: PASS, decl, requestedBy: 'c@arise.tech', requestedByUid: 'uc' };
-const dec = (d, reason, agent = pend) => R.applyDecision(agent, rvw, { decision: d, reason, config: CFG, now: NOW });
-const acc = dec('accept');
-eq('accept → pass, screening v2, firstAssessedAt kept', [acc.status, acc.patch.assessment.status, acc.patch.assessment.firstAssessedAt, acc.patch.screening.v, acc.records.length], ['pass', 'pass', 'FIRST', 2, 2]);
+const rvw = { kind: 'request', requestedBy: 'c@arise.tech', requestedByUid: 'uc' };
+const dec = (d, reason, agent = pend, extra = {}) => R.applyDecision(agent, rvw, { decision: d, reason, ...extra });
+const acc = dec('accept', '', pend, { deciderUid: 'ua' });
+eq('accept → reopened, nothing else changes', [acc.status, acc.patch.assessment.status, acc.patch.assessment.firstAssessedAt, Object.keys(acc.patch), acc.records.length], ['reopened', 'reopened', 'FIRST', ['assessment'], 0]);
 eq('reject short reason → invalid-argument', thr(() => dec('reject', 'no')), 'invalid-argument');
 const rej = dec('reject', 'ข้อมูลไม่เพียงพอ');
-eq('reject → fail, no screening change', [rej.status, Object.keys(rej.patch), rej.patch.assessment.status, rej.records.length], ['fail', ['assessment'], 'fail', 0]);
-eq('accept failing verdict → failed-precondition', thr(() => R.applyDecision(pend, { ...rvw, answers: { ...PASS, C7: 'C7b' } }, { decision: 'accept', config: CFG, now: NOW })), 'failed-precondition');
+eq('reject → fail', [rej.status, rej.patch.assessment.status, rej.records.length], ['fail', 'fail', 0]);
 eq('decide when not pending_review → failed-precondition', thr(() => dec('accept', '', failAg)), 'failed-precondition');
+eq('requester cannot allow own request (non-admin)', thr(() => dec('accept', '', pend, { deciderUid: 'uc' })), 'permission-denied');
+eq('admin may allow own request', dec('accept', '', pend, { deciderUid: 'uc', deciderIsAdmin: true }).status, 'reopened');
+// reassess submit
+const open = { ...failAg, assessment: { status: 'reopened', firstAssessedAt: 'FIRST', lastAssessedAt: 'OLD', reasons: ['C7'] }, screening: { v: 2, answers: { ...PASS, C7: 'C7b' }, level: 'Medium', total: 9, deployAt: 1 }, tool: 'T0', permittedDomains: 'D0', prohibitedUses: 'P0', requiredSkills: 'R0', llm: 'L0' };
+const fullDecl = { description: 'new desc', permittedDomains: 'D1', prohibitedUses: 'P0', tool: 'T1', requiredSkills: 'R0', llm: 'L0' };
+const ra = run(open, { mode: 'reassess', decl: fullDecl, explanation: 'ลบข้อมูลจริงออกจาก prompt แล้ว ตรวจซ้ำครบ' });
+eq('reassess pass → pass, firstAssessedAt kept, records written', [ra.status, ra.patch.assessment.status, ra.patch.assessment.firstAssessedAt, ra.records.length], ['pass', 'pass', 'FIRST', 2]);
+eq('reassess overwrites changed decl fields only', Object.keys(ra.patch).filter((k) => ['description', 'permittedDomains', 'prohibitedUses', 'tool', 'requiredSkills', 'llm'].includes(k)).sort(), ['description', 'permittedDomains', 'tool']);
+eq('reassess history keeps the old failing result', [ra.history.previous.status, ra.history.previous.answers.C7, ra.history.previous.reasons, ra.history.previous.decl.tool, ra.history.previous.assessedAt, ra.history.next.status, ra.history.next.decl.tool, ra.history.explanation.length > 0], ['fail', 'C7b', ['C7'], 'T0', 'OLD', 'pass', 'T1', true]);
+eq('reassess still failing → fail (history kept)', (() => { const x = run(open, { mode: 'reassess', decl: fullDecl, answers: { ...PASS, C7: 'C7b' } }); return [x.status, !!x.history]; })(), ['fail', true]);
+eq('reassess without approval → failed-precondition', [thr(() => run(failAg, { mode: 'reassess', decl: fullDecl })), thr(() => run(pend, { mode: 'reassess', decl: fullDecl }))], ['failed-precondition', 'failed-precondition']);
+eq('reassess by non-creator → permission-denied', thr(() => run(open, { mode: 'reassess', decl: fullDecl, user: { email: 'z@arise.tech', uid: 'z' } })), 'permission-denied');
+eq('backfill result has no history', run(ag2).history, undefined);
+// evidence
+const b64 = (bytes) => Buffer.from(bytes).toString('base64');
+const PNG = b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+const PDF = b64(Buffer.from('%PDF-1.4 x'));
+const EXPL = 'ลบข้อมูลลูกค้าจริงออกจาก prompt แล้ว';
+const evThr = (x) => { try { R.validateEvidence(x); return null; } catch (e) { return e.code; } };
+eq('evidence: explanation required (>= 20 chars)', [evThr({ explanation: 'สั้น' }), evThr({ explanation: '' }), evThr({ explanation: EXPL })], ['invalid-argument', 'invalid-argument', null]);
+eq('evidence: png/pdf/txt accepted, names deduped + stripped', R.validateEvidence({ explanation: EXPL, files: [{ name: '../a.png', data: PNG }, { name: 'a.png', data: PNG }, { name: 'r.pdf', data: PDF }, { name: 'n.txt', data: b64(Buffer.from('ok')) }] }).files.map((f) => [f.name, f.contentType]), [['a.png', 'image/png'], ['a (2).png', 'image/png'], ['r.pdf', 'application/pdf'], ['n.txt', 'text/plain']]);
+eq('evidence: renamed exe / wrong type / binary txt refused', [evThr({ explanation: EXPL, files: [{ name: 'x.png', data: b64(Buffer.from('MZ..')) }] }), evThr({ explanation: EXPL, files: [{ name: 'x.zip', data: b64(Buffer.from('PK')) }] }), evThr({ explanation: EXPL, files: [{ name: 'x.txt', data: b64([0x41, 0, 0x42]) }] })], ['invalid-argument', 'invalid-argument', 'invalid-argument']);
+eq('evidence: more than 5 MB in total refused', evThr({ explanation: EXPL, files: [{ name: 'a.txt', data: b64(Buffer.alloc(3 * 1024 * 1024, 65)) }, { name: 'b.txt', data: b64(Buffer.alloc(3 * 1024 * 1024, 65)) }] }), 'invalid-argument');
+eq('evidence: more than 10 files refused', evThr({ explanation: EXPL, files: Array.from({ length: 11 }, (_, i) => ({ name: `f${i}.txt`, data: b64(Buffer.from('a')) })) }), 'invalid-argument');
+// history visibility
+const hAg = { ...ag2, approveArea: ['QA'] };
+eq('history visible to admin, committee, area approver, creator; not others', [
+  R.canViewHistory(hAg, { role: 'admin' }), R.canViewHistory(hAg, { role: 'committee' }), R.canViewHistory(hAg, { role: 'approver', approveAreas: ['QA'] }),
+  R.canViewHistory(hAg, { role: 'user', email: 'c@arise.tech', uid: 'uc' }) ].every((x) => x === null) && R.canViewHistory(hAg, { role: 'approver', approveAreas: ['Security'] }) !== null && R.canViewHistory(hAg, { role: 'user', email: 'z@arise.tech' }) !== null, true);
 // tallyDeliveries — inputs are the real sendMail statuses (mailer.js): sent, held, dry-run, skipped-domain, disabled, error
 const Z = { sent: 0, held: 0, skipped: 0, dryRun: 0, disabled: 0, failed: 0 };
 [['sent', 'sent'], ['held', 'held'], ['skipped-domain', 'skipped'], ['dry-run', 'dryRun'], ['disabled', 'disabled'], ['error', 'failed'], ['weird', 'failed']]
@@ -154,11 +180,11 @@ const L = [it('a', 'not_done'), it('b', 'pass'), it('c', 'not_done'), it('d', 'n
 eq('nextItem after a → c', B.nextItem(L, 'a', 'backfill'), 'c');
 eq('nextItem wraps to earlier', B.nextItem(L, 'd', 'backfill'), 'a');
 eq('nextItem none left', B.nextItem([it('a', 'pass')], 'a', 'backfill'), null);
-eq('nextItem review picks fail only', B.nextItem([it('a', 'fail'), it('b', 'not_done'), it('c', 'fail')], 'a', 'review'), 'c');
+eq('nextItem review picks reopened only', B.nextItem([it('a', 'reopened'), it('b', 'fail'), it('c', 'reopened')], 'a', 'review'), 'c');
 eq('nextItem current excluded', B.nextItem([it('a', 'not_done')], 'a', 'backfill'), null);
 eq('assessable backfill', B.isAssessable(it('x', 'not_done'), 'backfill'), true);
 eq('assessable backfill done', B.isAssessable(it('x', 'pass'), 'backfill'), false);
-eq('assessable review fail', B.isAssessable(it('x', 'fail'), 'review'), true);
+eq('assessable review = reopened only', [B.isAssessable(it('x', 'reopened'), 'review'), B.isAssessable(it('x', 'fail'), 'review'), B.isAssessable(it('x', 'pending_review'), 'review')], [true, false, false]);
 eq('assessable review not_done', B.isAssessable(it('x', 'not_done'), 'review'), false);
 eq('nextItem empty', B.nextItem([], 'a', 'backfill'), null);
 eq('nextItem unknown current', B.nextItem(L, 'zzz', 'backfill'), 'a');
@@ -177,7 +203,7 @@ eq('escapeRe', new RegExp(B.escapeRe('A (b)+?')).test('A (b)+?'), true);
   const row = (o) => ({ id: 'a', name: 'N', tier: 'T1', phase: 'Pilot', owner: 'O', creators: [], status: 'not_done', level: '', reasons: [], firstAssessedAt: null, lastAssessedAt: null, ...o });
   const lines = (rows, due) => B.backfillCsv(rows, due).split('\r\n');
   eq('csv header', lines([], '2026-12-01')[0], HEAD);
-  eq('csv status labels', ['pass', 'fail', 'pending_review', 'not_done'].map((s) => lines([row({ status: s })], 'd')[1].split(',')[5]), ['Pass', 'Not pass', 'Not pass (review pending)', 'Not done']);
+  eq('csv status labels', ['pass', 'fail', 'pending_review', 'not_done'].map((s) => lines([row({ status: s })], 'd')[1].split(',')[5]), ['Pass', 'Not pass', 'Not pass (re-assessment requested)', 'Not done']);
   eq('csv creators joined', lines([row({ creators: ['a@x.com', 'b@x.com'] })], 'd')[1].split(',')[4], 'a@x.com; b@x.com');
   eq('csv escaping', lines([row({ name: 'A, "B"' })], 'd')[1].startsWith('"A, ""B""",'), true);
   eq('csv newline', B.backfillCsv([row({ name: 'A\nB' })], 'd').includes('"A\nB"'), true);
@@ -221,8 +247,9 @@ eq('escapeRe', new RegExp(B.escapeRe('A (b)+?')).test('A (b)+?'), true);
   eq('sanitize decl null -> empty', R.sanitizeSubmitInput({ answers: {}, decl: null }, CFG).decl, {});
   const user = { email: 'c@arise.tech', uid: 'u1' };
   const ag = { id: 'a1', agentName: 'A', approvalStatus: 'approved', devProgress: 100, creatorEmails: ['c@arise.tech'], assessment: { status: 'fail' } };
-  eq('review incomplete rejected', thrown(() => R.applySubmit(ag, { answers: { C1: 'C1a' }, decl: {}, mode: 'review', config: CFG, user }, NOW)), 'failed-precondition');
-  eq('review complete ok', R.applySubmit(ag, { answers: PASS, decl: {}, mode: 'review', config: CFG, user }, NOW).status, 'pending_review');
+  const reo = { ...ag, assessment: { status: 'reopened' }, description: 'd', permittedDomains: 'x', prohibitedUses: 'x', tool: 'x', requiredSkills: 'x', llm: 'x' };
+  eq('reassess incomplete rejected', thrown(() => R.applySubmit(reo, { answers: { C1: 'C1a' }, decl: {}, mode: 'reassess', config: CFG, user }, NOW)), 'failed-precondition');
+  eq('reassess complete ok', R.applySubmit(reo, { answers: PASS, decl: {}, mode: 'reassess', config: CFG, user }, NOW).status, 'pass');
   const nd = { ...ag, aiAgent: false, skillMd: true, assessment: undefined };
   eq('backfill out of scope', thrown(() => R.applySubmit({ ...nd, devProgress: 50 }, { answers: PASS, decl: {}, mode: 'backfill', config: CFG, user, all: [{ ...nd, devProgress: 50 }] }, NOW)), 'failed-precondition');
   eq('backfill in scope ok', R.applySubmit(nd, { answers: PASS, decl: {}, mode: 'backfill', config: CFG, user, all: [nd] }, NOW).status, 'pass');
@@ -233,9 +260,9 @@ eq('escapeRe', new RegExp(B.escapeRe('A (b)+?')).test('A (b)+?'), true);
   const rv = { answers: PASS, decl: {}, requestedBy: 'c@arise.tech', requestedByUid: 'u1' };
   eq('self accept refused', thrown(() => R.applyDecision(pr, rv, { decision: 'accept', config: CFG, now: NOW, deciderUid: 'u1' })), 'permission-denied');
   eq('self reject refused', thrown(() => R.applyDecision(pr, rv, { decision: 'reject', reason: 'because', config: CFG, now: NOW, deciderUid: 'u1' })), 'permission-denied');
-  eq('admin may accept their OWN request', R.applyDecision(pr, rv, { decision: 'accept', config: CFG, now: NOW, deciderUid: 'u1', deciderIsAdmin: true }).status, 'pass');
+  eq('admin may accept their OWN request', R.applyDecision(pr, rv, { decision: 'accept', config: CFG, now: NOW, deciderUid: 'u1', deciderIsAdmin: true }).status, 'reopened');
   eq('admin flag does not help another requester check (approver self still refused)', thrown(() => R.applyDecision(pr, rv, { decision: 'accept', config: CFG, now: NOW, deciderUid: 'u1', deciderIsAdmin: false })), 'permission-denied');
-  eq('other accept ok', R.applyDecision(pr, rv, { decision: 'accept', config: CFG, now: NOW, deciderUid: 'u2' }).status, 'pass');
+  eq('other accept ok', R.applyDecision(pr, rv, { decision: 'accept', config: CFG, now: NOW, deciderUid: 'u2' }).status, 'reopened');
   eq('stop below limit', R.shouldStopSending(3299999, 3300000), false);
   eq('stop at limit', R.shouldStopSending(3300000, 3300000), true);
   eq('summary truncated', R.summarizeSend({ inbox: 0, sent: 10, remaining: 5 }), 'Teams/Email: ส่งแล้ว 10 · ยังไม่ได้ส่งถึง 5 คน (หมดเวลาต่อครั้ง) กด Send อีกครั้งเพื่อส่งต่อ (ส่งเฉพาะคนที่ยังมีรายการ not done; คนที่ได้รับแล้วจะได้รับเตือนซ้ำ)');

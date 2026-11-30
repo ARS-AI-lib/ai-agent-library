@@ -662,7 +662,7 @@ const RATE_LIMITS = {
   manageScreeningConfig: 60,
   archiveAssessmentYear: 30,
   listArchivedAssessments: 60,
-  backfillList: 30, backfillSend: 10, backfillMyItems: 60, backfillSubmit: 30, decideReassessment: 30,
+  backfillList: 30, backfillSend: 10, backfillMyItems: 60, backfillSubmit: 30, decideReassessment: 30, listAssessmentHistory: 60, getAssessmentEvidence: 60,
 };
 
 async function enforceRateLimit(uid, fnName) {
@@ -2487,6 +2487,7 @@ exports.backfillMyItems = onCall({ cors: true, timeoutSeconds: 60 }, async (requ
     id: a.id, name: a.agentName || '', tier: BF.getTier(a), phase: BF.normalizeProgress(a.devProgress) >= 100 ? 'Ready to Use' : 'Pilot',
     status: BF.backfillStatus(a, config), doneBy: a.assessment?.lastBy || '', doneAt: bfMillis(a.assessment?.lastAssessedAt),
     answers: a.screening?.answers || {}, reasons: a.assessment?.reasons || [],   // shown read-only on an assessed item
+    decl: Object.fromEntries(['description', 'permittedDomains', 'prohibitedUses', 'tool', 'requiredSkills', 'llm'].map((k) => [k, String(a[k] ?? '')])),   // prefill for a re-assessment
     missingDecl: ['description', 'permittedDomains', 'prohibitedUses', 'tool', 'requiredSkills', 'llm'].filter((k) => String(a[k] ?? '').trim() === ''),
   }));
   return { items, dueDate: camp.exists ? camp.data().dueDate || null : null };
@@ -2499,31 +2500,67 @@ async function bfNotify(agent, subject, to, lines) {
   try { await sendMail(db, { to, subject, text, title: subject, link, cardLines: lines, ctaLabel: 'เปิดรายการ' }); } catch (e) { console.error('assessment notify failed', agent.id); }
 }
 
-exports.backfillSubmit = onCall({ cors: true, timeoutSeconds: 60, secrets: [TEAMS_FLOW_URL] }, async (request) => {
+// mode: 'backfill' (first assessment) · 'request' (creator asks to re-take a failed one) ·
+// 'reassess' (re-take after an approver allowed it; needs evidence; old result → /assessmentHistory).
+exports.backfillSubmit = onCall({ cors: true, timeoutSeconds: 120, secrets: [TEAMS_FLOW_URL] }, async (request) => {
   const { user } = await bfPrep(request, 'backfillSubmit', null);
-  const { agentId, answers, decl, mode } = request.data || {};
+  const { agentId, answers, decl, mode, evidence } = request.data || {};
   if (!agentId || typeof agentId !== 'string') throw new HttpsError('invalid-argument', 'agentId required');
-  if (!['backfill', 'review'].includes(mode)) throw new HttpsError('invalid-argument', 'mode ไม่ถูกต้อง');
+  if (!['backfill', 'request', 'reassess'].includes(mode)) throw new HttpsError('invalid-argument', 'mode ไม่ถูกต้อง');
   const config = await bfConfig();
-  let clean;
-  try { clean = BF.sanitizeSubmitInput({ answers, decl }, config); } catch (e) { throw bfToHttps(e); }
-  const allAgents = await bfAgents();
   const ref = db.collection('agents').doc(agentId);
+
+  if (mode === 'request') {
+    let agentNow;
+    try {
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) throw { code: 'not-found', message: 'ไม่พบรายการ' };
+        const agent = { id: snap.id, ...snap.data() };
+        const res = BF.applyRequest(agent, user, config);
+        tx.set(db.collection('assessmentReviews').doc(), { ...res.review, createdAt: FieldValue.serverTimestamp() });
+        tx.update(ref, { ...res.patch, updatedAt: FieldValue.serverTimestamp() });
+        agentNow = agent;
+      });
+    } catch (e) { throw bfToHttps(e); }
+    try {
+      const rec = BF.notPassRecipients({ ...agentNow, creatorEmails: [] }, await bfUsers(), await loadConfig(db));
+      await bfNotify(agentNow, `Agent/Skill "${agentNow.agentName}" ขอประเมินใหม่ — รอการอนุญาต`, rec, [`ผู้ขอ: ${user.email}`]);
+    } catch (e) { console.error('assessment notify failed', agentId); }
+    return { status: 'pending_review' };
+  }
+
+  let clean; let ev = null;
+  try {
+    clean = BF.sanitizeSubmitInput({ answers, decl }, config);
+    if (mode === 'reassess') ev = BF.validateEvidence(evidence || {});
+  } catch (e) { throw bfToHttps(e); }
+  const allAgents = await bfAgents();
+  const histRef = mode === 'reassess' ? db.collection('assessmentHistory').doc() : null;
+  // Evidence files go up first under the history id; removed again if the write below fails.
+  const bucket = getStorage(adminApp).bucket(BUCKET);
+  const uploaded = [];
+  if (ev && ev.files.length) {
+    try {
+      for (const f of ev.files) {
+        const path = `assessmentEvidence/${agentId}/${histRef.id}/${f.name}`;
+        await bucket.file(path).save(f.buf, { contentType: f.contentType, resumable: false, metadata: { metadata: { agentId, historyId: histRef.id } } });
+        uploaded.push({ name: f.name, contentType: f.contentType, size: f.buf.length, storagePath: path });
+      }
+    } catch (e) {
+      console.error('evidence upload failed', agentId, e.message);
+      await Promise.all(uploaded.map((u) => bucket.file(u.storagePath).delete().catch((x) => console.error('evidence cleanup failed', u.storagePath, x.message))));
+      throw new HttpsError('internal', 'อัปโหลดไฟล์หลักฐานไม่สำเร็จ ลองใหม่อีกครั้ง');
+    }
+  }
   let out; let agentNow; let verdict;
   try {
     out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) throw { code: 'not-found', message: 'ไม่พบรายการ' };
       const agent = { id: snap.id, ...snap.data() };
-      const res = BF.applySubmit(agent, { answers: clean.answers, decl: clean.decl, mode, config, user, all: allAgents.map((a) => (a.id === agent.id ? agent : a)) }, new Date());
+      const res = BF.applySubmit(agent, { answers: clean.answers, decl: clean.decl, mode, config, user, explanation: ev?.explanation, all: allAgents.map((a) => (a.id === agent.id ? agent : a)) }, new Date());
       verdict = BF.backfillVerdict({ config, answers: clean.answers, tier: BF.getTier(agent) });
-      if (mode === 'review') {
-        tx.set(db.collection('assessmentReviews').doc(), {
-          agentId, agentName: agent.agentName || '', approveArea: agent.approveArea || [], answers: clean.answers, decl: clean.decl,
-          verdict: verdict.pass ? 'pass' : 'fail', previous: { status: agent.assessment?.status || '', reasons: agent.assessment?.reasons || [] },
-          requestedBy: user.email, requestedByUid: user.uid, createdAt: FieldValue.serverTimestamp(), status: 'pending',
-        });
-      }
       const patch = { ...res.patch, updatedAt: FieldValue.serverTimestamp() };
       if (patch.screening) { patch.screening = { ...patch.screening, preAt: patch.screening.preAt || FieldValue.serverTimestamp(), deployAt: FieldValue.serverTimestamp() }; }
       if (patch.assessment) {
@@ -2532,19 +2569,23 @@ exports.backfillSubmit = onCall({ cors: true, timeoutSeconds: 60, secrets: [TEAM
       }
       tx.update(ref, patch);
       res.records.forEach((r) => tx.set(db.collection('assessments').doc(), { ...r, createdAt: FieldValue.serverTimestamp() }));
+      if (histRef && res.history) tx.set(histRef, { ...res.history, files: uploaded.map(({ name, contentType, size }) => ({ name, contentType, size })), storagePaths: uploaded.map((u) => u.storagePath), createdAt: FieldValue.serverTimestamp() });
       agentNow = agent;
       return res;
     });
-  } catch (e) { throw bfToHttps(e); }
+  } catch (e) {
+    await Promise.all(uploaded.map((u) => bucket.file(u.storagePath).delete().catch((x) => console.error('evidence cleanup failed', u.storagePath, x.message))));
+    throw bfToHttps(e);
+  }
   const reasons = out.patch.assessment?.reasons || [];
   try {
-    if (mode === 'backfill' && out.status === 'fail') {
+    const name = agentNow.agentName;
+    if (out.status === 'fail') {
       const rec = BF.notPassRecipients(agentNow, await bfUsers(), await loadConfig(db));
-      await bfNotify(agentNow, `Agent/Skill "${agentNow.agentName}" ไม่ผ่าน Assessment — กรุณาแก้ไขโดยด่วน`, rec, [`เหตุผล: ${reasons.join(', ') || '-'}`]);
-    }
-    if (mode === 'review') {
-      const rec = BF.notPassRecipients({ ...agentNow, creatorEmails: [] }, await bfUsers(), await loadConfig(db));
-      await bfNotify(agentNow, `Agent/Skill "${agentNow.agentName}" ขอประเมินใหม่ — รอการยืนยัน`, rec, [`ผู้ขอ: ${user.email}`]);
+      await bfNotify(agentNow, `Agent/Skill "${name}" ไม่ผ่าน Assessment${mode === 'reassess' ? ' (ประเมินใหม่)' : ''} — กรุณาแก้ไขโดยด่วน`, rec, [`เหตุผล: ${reasons.join(', ') || '-'}`]);
+    } else if (mode === 'reassess') {
+      const rec = BF.notPassRecipients(agentNow, await bfUsers(), await loadConfig(db));
+      await bfNotify(agentNow, `Agent/Skill "${name}" ผ่าน Assessment หลังประเมินใหม่`, rec, [`ประเมินใหม่โดย: ${user.email}`]);
     }
   } catch (e) { console.error('assessment notify failed', agentId); }
   return { status: out.status, level: verdict?.level || '', reasons };
@@ -2554,7 +2595,6 @@ exports.decideReassessment = onCall({ cors: true, timeoutSeconds: 60, secrets: [
   const { user } = await bfPrep(request, 'decideReassessment', ['admin', 'approver']);
   const { reviewId, decision, reason } = request.data || {};
   if (!reviewId || typeof reviewId !== 'string') throw new HttpsError('invalid-argument', 'reviewId required');
-  const config = await bfConfig();
   const rref = db.collection('assessmentReviews').doc(reviewId);
   let agentNow; let status;
   try {
@@ -2567,24 +2607,53 @@ exports.decideReassessment = onCall({ cors: true, timeoutSeconds: 60, secrets: [
       const agent = { id: as.id, ...as.data() };
       const denied = BF.canDecideReview(agent, user);
       if (denied) throw { code: 'permission-denied', message: denied };
-      const res = BF.applyDecision(agent, review, { decision, reason, config, now: new Date(), deciderUid: user.uid, deciderIsAdmin: user.role === 'admin' });
-      const patch = { ...res.patch, updatedAt: FieldValue.serverTimestamp() };
-      if (patch.screening) patch.screening = { ...patch.screening, deployAt: FieldValue.serverTimestamp() };
-      if (patch.assessment) patch.assessment = { ...patch.assessment, lastAssessedAt: FieldValue.serverTimestamp() };
-      tx.update(as.ref, patch);
-      res.records.forEach((r) => tx.set(db.collection('assessments').doc(), { ...r, createdAt: FieldValue.serverTimestamp() }));
+      const res = BF.applyDecision(agent, review, { decision, reason, deciderUid: user.uid, deciderIsAdmin: user.role === 'admin' });
+      tx.update(as.ref, { ...res.patch, updatedAt: FieldValue.serverTimestamp() });
       tx.update(rref, { status: decision === 'accept' ? 'accepted' : 'rejected', decidedBy: user.email, decidedAt: FieldValue.serverTimestamp(), decisionReason: String(reason || '') });
       agentNow = agent; status = res.status;
     });
   } catch (e) { throw bfToHttps(e); }
   try {
-    const users = await bfUsers();
-    const cfg = await loadConfig(db);
     const creators = (agentNow.creatorEmails || []).map((e) => String(e).toLowerCase());
-    const to = decision === 'accept' ? BF.notPassRecipients(agentNow, users, cfg) : creators;
-    await bfNotify(agentNow, `Agent/Skill "${agentNow.agentName}" ผลการขอประเมินใหม่: ${decision === 'accept' ? 'ผ่าน' : 'ไม่ผ่าน'}`, to, [decision === 'reject' ? `เหตุผล: ${reason}` : 'ยืนยันผลประเมินใหม่แล้ว']);
+    const link = `${BF_APP_URL}/assess?agent=${encodeURIComponent(agentNow.id)}&review=1`;
+    await bfNotify(agentNow,
+      decision === 'accept' ? `Agent/Skill "${agentNow.agentName}" ได้รับอนุญาตให้ประเมินใหม่แล้ว` : `Agent/Skill "${agentNow.agentName}" คำขอประเมินใหม่ไม่ได้รับอนุญาต`,
+      creators, decision === 'accept' ? [`ทำแบบประเมินใหม่ได้ที่ [Assessment](${link})`] : [`เหตุผล: ${reason}`]);
   } catch (e) { console.error('assessment notify failed', reviewId); }
   return { ok: true, status };
+});
+
+// Re-assessment history of one agent (old failing result → new result + evidence). Server-only collection.
+exports.listAssessmentHistory = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
+  const { user } = await bfPrep(request, 'listAssessmentHistory', null);
+  const { agentId } = request.data || {};
+  if (!agentId || typeof agentId !== 'string') throw new HttpsError('invalid-argument', 'agentId required');
+  const as = await db.collection('agents').doc(agentId).get();
+  if (!as.exists) throw new HttpsError('not-found', 'ไม่พบรายการ');
+  const denied = BF.canViewHistory({ id: as.id, ...as.data() }, user);
+  if (denied) throw new HttpsError('permission-denied', denied);
+  const snap = await db.collection('assessmentHistory').where('agentId', '==', agentId).get();
+  const items = snap.docs.map((d) => {
+    const h = d.data();
+    return { id: d.id, previous: { ...h.previous, assessedAt: h.previous?.assessedAt?.toMillis?.() || null }, next: h.next, explanation: h.explanation, files: h.files || [], by: h.by, createdAt: h.createdAt?.toMillis?.() || null };
+  }).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
+  return { items };
+});
+
+exports.getAssessmentEvidence = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
+  const { user } = await bfPrep(request, 'getAssessmentEvidence', null);
+  const { historyId, index } = request.data || {};
+  if (!historyId || typeof historyId !== 'string' || !Number.isInteger(index)) throw new HttpsError('invalid-argument', 'historyId/index required');
+  const hs = await db.collection('assessmentHistory').doc(historyId).get();
+  if (!hs.exists) throw new HttpsError('not-found', 'ไม่พบประวัติ');
+  const h = hs.data();
+  const as = await db.collection('agents').doc(h.agentId).get();
+  const denied = BF.canViewHistory({ id: h.agentId, ...(as.data() || { approveArea: h.approveArea }) }, user);
+  if (denied) throw new HttpsError('permission-denied', denied);
+  const path = (h.storagePaths || [])[index]; const meta = (h.files || [])[index];
+  if (!path || !meta || !path.startsWith(`assessmentEvidence/${h.agentId}/${historyId}/`)) throw new HttpsError('not-found', 'ไม่พบไฟล์');
+  const [buf] = await getStorage(adminApp).bucket(BUCKET).file(path).download();
+  return { name: meta.name, contentType: meta.contentType, data: buf.toString('base64') };
 });
 
 if (IS_TEST) {

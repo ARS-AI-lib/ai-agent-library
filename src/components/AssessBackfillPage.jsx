@@ -8,7 +8,7 @@ import { getFunctions, httpsCallable } from '../lib/callable';
 import { DECL_FIELDS } from '../lib/declaration';
 import { goToField } from '../lib/formFocus';
 import { nextItem, isAssessable, declErrorFields } from '../lib/assessmentBackfill';
-import { optionOf, normalizeAnswers } from '../lib/screening';
+import { optionOf, normalizeAnswers, fixOf } from '../lib/screening';
 import { failMsg } from '../lib/copy';
 import '../styles/UsageReport.css';
 import '../styles/Screening.css';
@@ -17,8 +17,19 @@ import '../styles/AssessBackfill.css';
 /**
  * Creator assessment page (/assess, 2026-11-27). Lists the caller's items that still need the
  * screening assessment; one form per item (missing declaration fields + all C questions), then
- * "Submit and next". ?agent=<id> preselects, ?review=1 = re-assessment of failed items.
+ * "Submit and next". ?agent=<id> preselects, ?review=1 = re-assessment of an item an approver re-opened
+ * (2026-11-30: the old answers are pre-filled, every D and C answer is editable, the options that failed
+ * last time are red, and the submit needs an explanation + optional evidence files).
  */
+const EVIDENCE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'pdf', 'txt'];
+const EVIDENCE_MAX = 5 * 1024 * 1024;
+const toBase64 = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(',')[1] || '');
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(file);
+});
+const kb = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const call = (name, payload) => httpsCallable(getFunctions(undefined, 'asia-southeast1'), name)(payload).then((r) => r.data);
 const FIELDS = [...DECL_FIELDS.map((f) => [f.key, f.label]), ['description', 'Description']];
 const fmtDate = (ms) => (ms ? new Date(ms).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' }) : '—');
@@ -40,6 +51,8 @@ export default function AssessBackfillPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);   // { id, status } after a submit
   const [started, setStarted] = useState(false);
+  const [explain, setExplain] = useState('');
+  const [files, setFiles] = useState([]);      // File[] (evidence, re-assessment only)
 
   const load = async () => {
     try { const d = await call('backfillMyItems', {}); setData(d); return d; }
@@ -67,13 +80,42 @@ export default function AssessBackfillPage() {
 
   const cur = items.find((x) => x.id === curId) || null;
   const sync = (id) => { try { const u = new URL(window.location.href); if (id) u.searchParams.set('agent', id); else u.searchParams.delete('agent'); window.history.replaceState(null, '', u); } catch { /* ignore */ } };
-  const select = (id) => { sync(id); setCurId(id); setAnswers({}); setDecl({}); setError(''); setDeclErr(''); setResult(null); };
+  const select = (id) => { sync(id); setCurId(id); setAnswers({}); setDecl({}); setError(''); setDeclErr(''); setResult(null); setExplain(''); setFiles([]); };
+  // Re-assessment: start from the previous answers (D + C) — every one stays editable.
+  const reassessing = review && cur && isAssessable(cur, 'review');
+  useEffect(() => {
+    if (!reassessing) return;
+    setAnswers(normalizeAnswers(config, cur.answers || {}));
+    setDecl({ ...(cur.decl || {}) });
+  }, [cur?.id, reassessing]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Options chosen last time that needed fixing (Suggestion or Required) — shown red.
+  const flagged = useMemo(() => {
+    if (!reassessing) return null;
+    const prev = normalizeAnswers(config, cur.answers || {});
+    const ids = config.questions.map((q) => { const o = optionOf(config, q.id, prev[q.id]); return o && fixOf(q, o) !== 'none' ? o.id : null; }).filter(Boolean);
+    return new Set(ids);
+  }, [reassessing, cur?.id, config]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const declKeys = reassessing ? ['description', ...DECL_FIELDS.map((f) => f.key)] : (cur?.missingDecl || []);
+  async function requestReview(id) {
+    if (!window.confirm('ส่งคำขอประเมินใหม่? เมื่อ Approver อนุญาตแล้วจะทำแบบประเมินใหม่ได้')) return;
+    setBusy(true); setError('');
+    try { await call('backfillSubmit', { agentId: id, mode: 'request' }); await load(); }
+    catch (e) { setError(failMsg('ส่งคำขอประเมินใหม่', e)); } finally { setBusy(false); }
+  }
+  function addFiles(list) {
+    const next = [...files, ...list];
+    const badType = next.find((f) => !EVIDENCE_EXT.includes((f.name.split('.').pop() || '').toLowerCase()));
+    if (badType) { setError(`ไฟล์ ${badType.name}: รองรับเฉพาะรูปภาพ (png, jpg, gif, webp), txt และ pdf`); return; }
+    if (next.reduce((n, f) => n + f.size, 0) > EVIDENCE_MAX) { setError('ไฟล์รวมกันต้องไม่เกิน 5 MB'); return; }
+    if (next.length > 10) { setError('แนบไฟล์ได้ไม่เกิน 10 ไฟล์'); return; }
+    setError(''); setFiles(next);
+  }
   const doneCount = items.filter((x) => x.status !== 'not_done').length;
 
   async function submit() {
     if (busyRef.current) return;
     setError(''); setDeclErr('');
-    const missing = (cur.missingDecl || []).find((k) => !String(decl[k] ?? '').trim());
+    const missing = declKeys.find((k) => !String(decl[k] ?? '').trim());
     if (missing) {
       const label = FIELDS.find(([k]) => k === missing)?.[1] || missing;
       const none = DECL_FIELDS.find((f) => f.key === missing)?.none;
@@ -86,9 +128,15 @@ export default function AssessBackfillPage() {
       setTimeout(() => { const el = document.querySelector(`.abf-wrap [data-q="${unanswered.id}"]`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.querySelector('input[type=radio]')?.focus({ preventScroll: true }); }, 0);
       return;
     }
+    if (reassessing && explain.trim().length < 20) {
+      setError('อธิบายสิ่งที่แก้ไขอย่างน้อย 20 ตัวอักษร');
+      setTimeout(() => document.querySelector('.abf-wrap [data-evidence]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+      return;
+    }
     busyRef.current = true; setBusy(true);
     try {
-      const r = await call('backfillSubmit', { agentId: cur.id, answers, decl, mode });
+      const evidence = reassessing ? { explanation: explain.trim(), files: await Promise.all(files.map(async (f) => ({ name: f.name, data: await toBase64(f) }))) } : undefined;
+      const r = await call('backfillSubmit', { agentId: cur.id, answers, decl, mode: reassessing ? 'reassess' : mode, evidence });
       setResult({ id: cur.id, status: r.status, level: r.level, reasons: r.reasons || [], answers: { ...answers } });
       const d = await load();
       if (!d) setError('ส่งผลประเมินแล้ว แต่โหลดรายการใหม่ไม่สำเร็จ — โปรดรีเฟรชหน้า');
@@ -99,7 +147,7 @@ export default function AssessBackfillPage() {
   }
   function goNext() {
     const id = nextItem(items, result.id, mode);
-    sync(id); setResult(null); setAnswers({}); setDecl({}); setCurId(id);
+    sync(id); setResult(null); setAnswers({}); setDecl({}); setExplain(''); setFiles([]); setCurId(id);
   }
 
   if (loading) return <div className="tl-center"><div className="spin" /><span>กำลังโหลด…</span></div>;
@@ -126,7 +174,17 @@ export default function AssessBackfillPage() {
   ) : (
     <div className="abf-note">
       ประเมินแล้วโดย {cur.doneBy || '—'} เมื่อ {fmtDate(cur.doneAt)}
-      <div className="abf-meta">ผลประเมิน: {cur.status === 'pass' ? 'ผ่าน' : cur.status === 'fail' ? `ไม่ผ่าน${(cur.reasons || []).length ? ` (${cur.reasons.map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ')})` : ''}` : cur.status === 'pending_review' ? 'รอ Approver ยืนยัน' : cur.status}</div>
+      <div className="abf-meta">ผลประเมิน: {cur.status === 'pass' ? 'ผ่าน' : `ไม่ผ่าน${(cur.reasons || []).length ? ` (${cur.reasons.map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ')})` : ''}`}</div>
+      {cur.status === 'fail' && (
+        <div style={{ marginTop: 8 }}><button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => requestReview(cur.id)}>Request re-assessment</button></div>
+      )}
+      {cur.status === 'pending_review' && <div className="abf-meta" style={{ marginTop: 6 }}>ส่งคำขอประเมินใหม่แล้ว — รอ Approver อนุญาต</div>}
+      {cur.status === 'reopened' && (
+        <div style={{ marginTop: 8 }}>
+          <span className="abf-meta">Approver อนุญาตแล้ว — ทำแบบประเมินใหม่ได้</span>
+          <div style={{ marginTop: 8 }}><button className="btn btn-primary btn-sm" onClick={() => { window.location.href = `/assess?agent=${encodeURIComponent(cur.id)}&review=1`; }}>Re-assess now</button></div>
+        </div>
+      )}
     </div>
   ));
   // The stored answers of an assessed item, shown read-only (same result panel as right after submit).
@@ -140,11 +198,11 @@ export default function AssessBackfillPage() {
         {!data && !error && <div className="tl-center"><div className="spin" /></div>}
         {data && (
           <>
-            {review && <div className="abf-note">ขอประเมินใหม่ — ผลจะรอการยืนยันจาก Approver</div>}
+            {review && <div className="abf-note">ประเมินใหม่ — คำตอบเดิมถูกเติมไว้ให้แล้ว แก้ได้ทุกข้อ ตัวเลือกสีแดงคือข้อที่ไม่ผ่านหรือต้องแก้ในครั้งก่อน ผลจะตัดสินทันทีเมื่อกด Submit</div>}
             <div className="abf-chips">
               {items.map((x) => (
-                <button key={x.id} type="button" className={`abf-chip${x.id === curId ? ' cur' : ''}${x.status === 'fail' ? ' fail' : x.status !== 'not_done' ? ' done' : ''}`} onClick={() => select(x.id)}>
-                  {x.status === 'fail' ? '✕ ' : x.status !== 'not_done' ? '✓ ' : ''}{x.name}
+                <button key={x.id} type="button" className={`abf-chip${x.id === curId ? ' cur' : ''}${['fail', 'pending_review', 'reopened'].includes(x.status) ? ' fail' : x.status !== 'not_done' ? ' done' : ''}`} onClick={() => select(x.id)}>
+                  {['fail', 'pending_review', 'reopened'].includes(x.status) ? '✕ ' : x.status !== 'not_done' ? '✓ ' : ''}{x.name}
                 </button>
               ))}
               <span className="abf-cap">{doneCount} of {items.length} done</span>
@@ -153,17 +211,16 @@ export default function AssessBackfillPage() {
             {items.length === 0 && <div className="empty-state">ไม่มีรายการที่ต้องประเมิน</div>}
             {allDone && !result && review && todoFirst.length > 0 && (
               <div className="abf-note ok">
-                ส่งคำขอประเมินใหม่แล้ว — รอ Approver ยืนยัน · ยังมี {todoFirst.length} รายการที่ยังไม่ได้ประเมิน
+                ไม่มีรายการที่ได้รับอนุญาตให้ประเมินใหม่ · ยังมี {todoFirst.length} รายการที่ยังไม่ได้ประเมิน
                 <div style={{ marginTop: 8 }}><button className="btn btn-primary btn-sm" onClick={() => { window.location.href = '/assess'; }}>ทำรายการที่เหลือ ({todoFirst.length})</button></div>
               </div>
             )}
             {allDone && !result && !(review && todoFirst.length > 0) && (
               <div className="abf-note ok">
-                {todoFirst.length === 0 ? 'ประเมินครบทุกรายการแล้ว' : ''}
+                {review ? 'ไม่มีรายการที่ได้รับอนุญาตให้ประเมินใหม่' : todoFirst.length === 0 ? 'ประเมินครบทุกรายการแล้ว' : ''}
                 {!review && failed.length > 0 && (
                   <div style={{ marginTop: todoFirst.length === 0 ? 8 : 0 }}>
-                    มี {failed.length} รายการที่ไม่ผ่าน — ขอประเมินใหม่ได้
-                    <div style={{ marginTop: 8 }}><button className="btn btn-secondary btn-sm" onClick={() => { window.location.href = '/assess?review=1'; }}>ขอประเมินใหม่ ({failed.length})</button></div>
+                    มี {failed.length} รายการที่ไม่ผ่าน — เปิดรายการแล้วกด Request re-assessment เพื่อขอประเมินใหม่
                   </div>
                 )}
               </div>
@@ -187,9 +244,7 @@ export default function AssessBackfillPage() {
                   <div className={`abf-note ${result.status === 'fail' ? 'bad' : 'ok'}`}>
                     {result.status === 'fail'
                       ? `ผลประเมินไม่ผ่าน${result.reasons?.length ? ` (${result.reasons.map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ')})` : ''} — ระบบแจ้งผู้เกี่ยวข้องแล้ว กรุณาแก้ไขและขอประเมินใหม่`
-                      : result.status === 'pending_review'
-                        ? 'ส่งคำขอประเมินใหม่แล้ว — รอ Approver ยืนยัน'
-                        : 'ส่งผลประเมินเรียบร้อย — ผ่านเกณฑ์'}
+                      : 'ส่งผลประเมินเรียบร้อย — ผ่านเกณฑ์'}
                   </div>
                 )}
                 {result?.answers && (
@@ -201,11 +256,11 @@ export default function AssessBackfillPage() {
                 {!result && isAssessable(cur, mode) && (
                   <>
                     {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}
-                    {(cur.missingDecl || []).length > 0 && (
+                    {declKeys.length > 0 && (
                       <section className="fsec">
                         <div className="fsec-h">1. Declaration</div>
                         <div className="fgrid">
-                          {cur.missingDecl.map((k) => {
+                          {declKeys.map((k) => {
                             if (k === 'description') return (
                               <div key={k} className="fg full">
                                 <label>Description <span className="req">*</span></label>
@@ -219,11 +274,34 @@ export default function AssessBackfillPage() {
                       </section>
                     )}
                     <section className="fsec">
-                      <div className="fsec-h">{(cur.missingDecl || []).length ? '2. ' : ''}Assessment · C1–C11</div>
+                      <div className="fsec-h">{declKeys.length ? '2. ' : ''}Assessment · C1–C11</div>
                       <div>
-                        <ScreeningQuestions config={config} questionIds={config.questions.map((q) => q.id)} answers={answers} onChange={(qid, oid) => setAnswers((a) => ({ ...a, [qid]: oid }))} blockKey="blocksDeploy" />
+                        <ScreeningQuestions config={config} questionIds={config.questions.map((q) => q.id)} answers={answers} onChange={(qid, oid) => setAnswers((a) => ({ ...a, [qid]: oid }))} blockKey="blocksDeploy" flagged={flagged} />
                       </div>
                     </section>
+                    {reassessing && (
+                      <section className="fsec" data-evidence>
+                        <div className="fsec-h">3. Evidence of changes</div>
+                        <div className="fg full">
+                          <label>What did you change? <span className="req">*</span></label>
+                          <textarea rows={4} value={explain} onChange={(e) => setExplain(e.target.value)} placeholder="อธิบายว่าแก้ไขอะไรไปบ้าง เช่น ลบข้อมูลลูกค้าจริงออกจาก prompt แล้ว และทดสอบ prompt injection ผ่านแล้ว" />
+                          <div className="fhelp">อย่างน้อย 20 ตัวอักษร</div>
+                        </div>
+                        <div className="fg full">
+                          <label>Attach files</label>
+                          <input type="file" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt" onChange={(e) => { addFiles([...e.target.files]); e.target.value = ''; }} />
+                          <div className="fhelp">รูปภาพ (png, jpg, gif, webp), txt หรือ pdf — รวมไม่เกิน 5 MB · ไม่บังคับ</div>
+                          {files.length > 0 && (
+                            <ul className="abf-files">
+                              {files.map((f, i) => (
+                                <li key={`${f.name}${i}`}>{f.name} · {kb(f.size)} <button type="button" className="btn-sm" onClick={() => setFiles((l) => l.filter((_, j) => j !== i))} aria-label={`Remove ${f.name}`}>✕</button></li>
+                              ))}
+                              <li className="abf-meta">รวม {kb(files.reduce((n, f) => n + f.size, 0))} / 5 MB</li>
+                            </ul>
+                          )}
+                        </div>
+                      </section>
+                    )}
                     <div className="fsticky">
                       <div className="fmeta">{doneCount} of {items.length} done</div>
                       <div className="fbtns"><button className="btn btn-primary" disabled={busy} onClick={submit}>{busy ? 'Submitting…' : 'Submit and next →'}</button></div>

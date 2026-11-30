@@ -528,6 +528,11 @@ service cloud.firestore {
         || (isSignedIn() && resource.data.get('requestedByUid', '') == request.auth.uid);
       allow write: if false;
     }
+    // Re-assessment history (2026-11-30): the failing result that a re-take replaced + evidence metadata.
+    // Callables only (listAssessmentHistory / getAssessmentEvidence check who may see it).
+    match /assessmentHistory/{id} {
+      allow read, write: if false;
+    }
     // Frozen yearly archive — callables (Admin SDK) only.
     match /assessmentArchive/{document=**} {
       allow read, write: if false;

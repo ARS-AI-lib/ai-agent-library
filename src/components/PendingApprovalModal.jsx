@@ -770,20 +770,20 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 10px' }}>
                   <span>Requested by: <strong style={{ color: 'var(--tx2)', fontWeight: 600 }}>{r.requestedBy || '—'}</strong></span>
                   <span>Previous: <strong style={{ color: 'var(--tx2)', fontWeight: 600 }}>Not pass{(r.previous?.reasons || []).length ? ` (${r.previous.reasons.join(', ')})` : ''}</strong></span>
-                  <span>New answers: <strong style={{ color: r.verdict === 'pass' ? 'var(--ok, #1e8e3e)' : 'var(--late)', fontWeight: 600 }}>{r.verdict === 'pass' ? 'Pass' : 'Not pass'}</strong></span>
+                  <span>Request: <strong style={{ color: 'var(--tx2)', fontWeight: 600 }}>re-take the assessment</strong></span>
                 </div>
               </div>
             </div>
             <div className="queue-actions">
               <button className="btn-sm rej" disabled={busyId === r.id} onClick={() => setAsmReject({ id: r.id, reason: '', err: '' })}>Reject</button>
-              <button className="btn-sm appr" disabled={busyId === r.id || r.verdict !== 'pass'} title={r.verdict !== 'pass' ? 'ผลประเมินใหม่ยังไม่ผ่าน ยืนยันไม่ได้ — กด Reject' : undefined} onClick={() => decideReview(r.id, 'accept')}>
-                {busyId === r.id ? '…' : 'Accept'}
+              <button className="btn-sm appr" disabled={busyId === r.id} title="อนุญาตให้ Creator ทำแบบประเมินใหม่ (ผลตัดสินจากคำตอบใหม่ทันที)" onClick={() => decideReview(r.id, 'accept')}>
+                {busyId === r.id ? '…' : 'Allow re-assessment'}
               </button>
             </div>
             {asmReject?.id === r.id && (
               <div className="abf-reject" style={{ flexBasis: '100%', marginTop: 8 }}>
                 <div className="fg">
-                  <label>Reason for not confirming *</label>
+                  <label>Reason for not allowing *</label>
                   <textarea rows={2} value={asmReject.reason} onChange={(e) => setAsmReject({ ...asmReject, reason: e.target.value, err: '' })} placeholder="อธิบายเหตุผลให้ผู้ส่ง (อย่างน้อย 5 ตัวอักษร)" />
                   {asmReject.err && <div className="msg error">{asmReject.err}</div>}
                 </div>

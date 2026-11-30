@@ -2,8 +2,8 @@ import { csvCell } from './csv';
 import { bangkokDay } from './assessments';
 import { normalizeProgress } from './agentUtils';
 
-// Creator /assess page helpers (2026-11-27). mode: 'backfill' (not_done items) | 'review' (fail items).
-export const isAssessable = (item, mode) => item.status === (mode === 'review' ? 'fail' : 'not_done');
+// Creator /assess page helpers (2026-11-27). mode: 'backfill' (not_done items) | 'review' (re-take allowed by an approver).
+export const isAssessable = (item, mode) => item.status === (mode === 'review' ? 'reopened' : 'not_done');
 
 // Next assessable item after `currentId` (wraps round the list), or null when none is left.
 export function nextItem(items, currentId, mode) {
@@ -19,7 +19,7 @@ export const escapeRe = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const declErrorFields = (labels) => labels.map((l) => [l, new RegExp(`^ใส่ ${escapeRe(l)}(?: |$)`)]);
 
 // Admin page (/assessment-backfill) helpers.
-export const STATUS_LABEL = { pass: 'Pass', fail: 'Not pass', pending_review: 'Not pass (review pending)', not_done: 'Not done' };
+export const STATUS_LABEL = { pass: 'Pass', fail: 'Not pass', pending_review: 'Not pass (re-assessment requested)', reopened: 'Not pass (re-assessment open)', not_done: 'Not done' };
 const CSV_HEADERS = ['Agent/Skill', 'Tier', 'Phase', 'Owner', 'Creators', 'Status', 'Level', 'Reasons', 'First assessed', 'Last assessed', 'Due date'];
 // Formula-injection guard (same rule as agentCsv in assessments.js).
 const safeCell = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
@@ -40,13 +40,13 @@ export function summarize(rows) {
 }
 
 // Status filter predicate: 'fail' (labelled "Not pass") also covers pending_review rows.
-export const matchesStatus = (status, filter) => filter === 'all' || status === filter || (filter === 'fail' && status === 'pending_review');
+export const matchesStatus = (status, filter) => filter === 'all' || status === filter || (filter === 'fail' && (status === 'pending_review' || status === 'reopened'));
 
 // Library risk warning (2026-11-27): a Ready-to-Use item whose assessment did not pass.
 export const ASSESSMENT_WARNING = 'รายการนี้ยังไม่ผ่าน assessment อาจมีความเสี่ยงจากการใช้งาน';
 export function assessmentWarning(agent) {
   const st = agent?.assessment?.status;
-  return normalizeProgress(agent?.devProgress) >= 100 && (st === 'fail' || st === 'pending_review') ? ASSESSMENT_WARNING : null;
+  return normalizeProgress(agent?.devProgress) >= 100 && (st === 'fail' || st === 'pending_review' || st === 'reopened') ? ASSESSMENT_WARNING : null;
 }
 
 // Bulk send is paced 10 s per creator (user order 2026-11-27); estimate shown before confirming.

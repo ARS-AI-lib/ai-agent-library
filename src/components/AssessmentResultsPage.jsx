@@ -71,6 +71,63 @@ function AgentDetail({ config, row }) {
           </ul>
         </div>
       ))}
+      {(row.agentId || row.id) && <ReassessHistory config={config} agentId={row.agentId || row.id} />}
+    </div>
+  );
+}
+
+// Re-assessments of this Agent/Skill (2026-11-30): the failing result that was replaced, the new result,
+// what the creator said they changed and the evidence files. Server-only data, read through callables.
+const fmtDay = (ms) => (ms ? new Date(ms).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' }) : '—');
+const resultText = (x) => `${x?.status === 'pass' ? 'Pass' : 'Not pass'}${x?.level ? ` · ${x.level}` : ''}${x?.total != null ? ` · ${x.total} pts` : ''}${(x?.reasons || []).length ? ` (${x.reasons.join(', ')})` : ''}`;
+function ReassessHistory({ config, agentId }) {
+  const [items, setItems] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let off = false;
+    httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'listAssessmentHistory')({ agentId })
+      .then((r) => { if (!off) setItems(r.data.items || []); })
+      .catch((e) => { if (!off) { setItems([]); setErr(/permission/.test(e?.code || '') ? '' : failMsg('โหลดประวัติการประเมินใหม่', e)); } });
+    return () => { off = true; };
+  }, [agentId]);
+  async function download(hid, i) {
+    try {
+      const { data } = await httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'getAssessmentEvidence')({ historyId: hid, index: i });
+      const bytes = Uint8Array.from(atob(data.data), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: data.contentType }));
+      const a = document.createElement('a'); a.href = url; a.download = data.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setErr(failMsg('ดาวน์โหลดไฟล์', e)); }
+  }
+  if (!items || (!items.length && !err)) return null;
+  const optText = (q, id) => q.options.find((o) => o.id === id)?.th || '—';
+  return (
+    <div>
+      <div className="asr-sec">Re-assessment history<span>{items.length} ครั้ง</span></div>
+      {err && <div className="msg error">{err}</div>}
+      {items.map((h) => {
+        const changed = config.questions.filter((q) => (h.previous?.answers || {})[q.id] !== (h.next?.answers || {})[q.id]);
+        return (
+          <div key={h.id} className="asr-hist">
+            <div className="asr-hist-h">{fmtDay(h.createdAt)} · {h.by || '—'}</div>
+            <div><span className="asr-muted">Before:</span> {resultText(h.previous)} <span className="asr-muted">· assessed {fmtDay(h.previous?.assessedAt)}</span></div>
+            <div><span className="asr-muted">After:</span> <strong className={h.next?.status === 'pass' ? 'asr-a asr-pass' : 'asr-a fix'}>{resultText(h.next)}</strong></div>
+            {changed.length > 0 && (
+              <ul className="asr-answers">
+                {changed.map((q) => (
+                  <li key={q.id}><span className="as-code">{q.code}</span><span className="asr-q">{optText(q, h.previous?.answers?.[q.id])}</span><span className="asr-a">→ {optText(q, h.next?.answers?.[q.id])}</span></li>
+                ))}
+              </ul>
+            )}
+            <div className="asr-hist-x"><span className="asr-muted">What changed:</span> {h.explanation}</div>
+            {(h.files || []).length > 0 && (
+              <div className="asr-hist-files">
+                {h.files.map((f, i) => <button key={`${f.name}${i}`} type="button" className="btn-sm" onClick={() => download(h.id, i)}>⬇ {f.name}</button>)}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

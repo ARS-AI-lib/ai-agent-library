@@ -164,19 +164,15 @@ function applySubmit(agent, input, now) {
   }
   const status0 = backfillStatus(agent, config);
   const ts = now;
-  if (mode === 'review') {
-    if (status0 !== 'fail') throw err('failed-precondition', 'ขอทบทวนได้เฉพาะรายการที่ไม่ผ่าน');
-    if (!evaluateAnswers(config, answers).complete) throw err('failed-precondition', 'กรุณาตอบให้ครบทุกข้อ');
-    // A re-assessment request is only worth an approver's time when the new answers pass (2026-11-30) —
-    // otherwise Accept could never succeed (applyDecision refuses a failing verdict).
-    const nv = backfillVerdict({ config, answers, tier });
-    if (!nv.pass) throw err('failed-precondition', `ผลประเมินใหม่ยังไม่ผ่าน (${nv.reasons.join(', ')}) ส่งคำขอไม่ได้ — แก้คำตอบข้อที่ติดเงื่อนไขก่อน`);
-    return {
-      status: 'pending_review', records: [],
-      patch: { assessment: { ...(agent.assessment || {}), status: 'pending_review', firstAssessedAt: agent.assessment?.firstAssessedAt || ts, lastAssessedAt: ts, lastBy: user.email } },
-    };
-  }
-  if (status0 !== 'not_done') throw err('already-exists', 'รายการนี้ประเมินแล้ว');
+  // Re-assessment (2026-11-30): the creator asked, an approver allowed it ('reopened'), and now the creator
+  // answers D + C again with evidence. The verdict is decided right away; the old failing result goes to
+  // /assessmentHistory (built by the caller from `history`).
+  const reassess = mode === 'reassess';
+  if (reassess) {
+    if (status0 !== 'reopened') throw err('failed-precondition', 'ยังไม่ได้รับอนุญาตให้ประเมินใหม่');
+    const missing = DECL_KEYS.find((k) => !filled(decl?.[k]) && !filled(agent[k]));
+    if (missing) throw err('failed-precondition', `กรุณากรอก ${missing}`);
+  } else if (status0 !== 'not_done') throw err('already-exists', 'รายการนี้ประเมินแล้ว');
   const ev = evaluateAnswers(config, answers);
   if (!ev.complete) throw err('failed-precondition', 'กรุณาตอบให้ครบทุกข้อ');
   const v = backfillVerdict({ config, answers, tier });
@@ -192,7 +188,11 @@ function applySubmit(agent, input, now) {
     screening,
     assessment: { status, firstAssessedAt: agent.assessment?.firstAssessedAt || ts, lastAssessedAt: ts, lastBy: user.email, reasons: v.reasons },
   };
-  DECL_KEYS.forEach((k) => { if (!filled(agent[k]) && filled(decl?.[k])) patch[k] = String(decl[k]).trim(); });
+  // First assessment fills only empty declaration fields; a re-assessment may change every field.
+  DECL_KEYS.forEach((k) => {
+    if (!filled(decl?.[k])) return;
+    if (reassess ? String(decl[k]).trim() !== String(agent[k] ?? '').trim() : !filled(agent[k])) patch[k] = String(decl[k]).trim();
+  });
   const merged = { ...agent, ...patch };
   const snap = Object.fromEntries(DECL_KEYS.map((k) => [k, String(merged[k] ?? '').trim()]));
   const rec = (stage, a) => ({
@@ -202,27 +202,108 @@ function applySubmit(agent, input, now) {
   });
   const preIds = new Set(qs.filter((q) => q.stage === 'pre').map((q) => q.id));
   const pre = Object.fromEntries(Object.entries(screening.answers).filter(([k]) => preIds.has(k)));
-  return { status, patch, records: [rec('pre', pre), rec('deploy', { ...screening.answers })] };
+  const out = { status, patch, records: [rec('pre', pre), rec('deploy', { ...screening.answers })] };
+  if (reassess) {
+    const oldSnap = Object.fromEntries(DECL_KEYS.map((k) => [k, String(agent[k] ?? '').trim()]));
+    out.history = {
+      agentId: agent.id || '', agentName: agent.agentName || '', owner: agent.owner || '',
+      approveArea: Array.isArray(agent.approveArea) ? [...agent.approveArea] : [],
+      previous: {
+        answers: { ...(agent.screening?.answers || {}) }, decl: oldSnap, status: 'fail',
+        reasons: agent.assessment?.reasons || [], level: agent.screening?.level || '', total: agent.screening?.total ?? null,
+        assessedAt: agent.assessment?.lastAssessedAt || null,
+      },
+      next: { answers: { ...screening.answers }, decl: snap, status, reasons: v.reasons, level: v.level || '', total: v.total },
+      explanation: String(input.explanation || '').trim(), by: user.email || '', byUid: user.uid || '',
+    };
+  }
+  return out;
 }
 
-/** Review decision (pure). Accept re-derives the verdict from the stored answers; a fail verdict cannot be accepted. */
-// Self-confirmation: a requester may not confirm their own re-assessment — EXCEPT an admin (user ruling 2026-11-27:
+/** Creator asks to re-take a failed assessment (2026-11-30). An approver must allow it first. */
+function applyRequest(agent, user, config) {
+  const denied = canSubmit(agent, user);
+  if (denied) throw err('permission-denied', denied);
+  const st = backfillStatus(agent, config);
+  if (st === 'pending_review') throw err('already-exists', 'ส่งคำขอไปแล้ว รอ Approver อนุญาต');
+  if (st !== 'fail') throw err('failed-precondition', 'ขอประเมินใหม่ได้เฉพาะรายการที่ไม่ผ่าน');
+  return {
+    patch: { assessment: { ...(agent.assessment || {}), status: 'pending_review' } },
+    review: {
+      kind: 'request', agentId: agent.id || '', agentName: agent.agentName || '',
+      approveArea: Array.isArray(agent.approveArea) ? [...agent.approveArea] : [],
+      previous: { status: 'fail', reasons: agent.assessment?.reasons || [] },
+      requestedBy: user.email || '', requestedByUid: user.uid || '', status: 'pending',
+    },
+  };
+}
+
+/** Re-assessment request decision (pure, 2026-11-30): accept = allow the creator to re-take ('reopened'),
+ * reject = stays 'fail'. The verdict is decided later, when the creator submits the new answers. */
+// Self-confirmation: a requester may not decide their own request — EXCEPT an admin (user ruling 2026-11-27:
 // small teams with a single admin would otherwise be stuck). An approver who requested stays blocked.
-function applyDecision(agent, review, { decision, reason, config, now, deciderUid, deciderIsAdmin = false }) {
+function applyDecision(agent, review, { decision, reason, deciderUid, deciderIsAdmin = false }) {
   if (!deciderIsAdmin && deciderUid && review?.requestedByUid && review.requestedByUid === deciderUid) {
     throw err('permission-denied', 'ผู้ขอไม่สามารถยืนยันคำขอของตัวเองได้ ต้องให้ผู้อื่นยืนยัน');
   }
   if (agent?.assessment?.status !== 'pending_review') throw err('failed-precondition', 'รายการนี้ไม่ได้รอการยืนยัน');
-  const by = review?.requestedBy || '';
   if (decision === 'reject') {
     if (String(reason || '').trim().length < 5) throw err('invalid-argument', 'กรุณาระบุเหตุผลอย่างน้อย 5 ตัวอักษร');
-    return { status: 'fail', records: [], patch: { assessment: { ...agent.assessment, status: 'fail', lastBy: by } } };
+    return { status: 'fail', records: [], patch: { assessment: { ...agent.assessment, status: 'fail' } } };
   }
   if (decision !== 'accept') throw err('invalid-argument', 'decision ไม่ถูกต้อง');
-  const v = backfillVerdict({ config, answers: review.answers || {}, tier: getTier(agent) });
-  if (!v.pass) throw err('failed-precondition', 'ผลประเมินยังไม่ผ่าน ยืนยันไม่ได้');
-  const base = { ...agent, assessment: { firstAssessedAt: agent.assessment.firstAssessedAt }, screening: agent.screening ? { ...agent.screening, deployAt: null } : agent.screening };
-  return applySubmit(base, { answers: review.answers, decl: review.decl, mode: 'backfill', config, user: { email: by, uid: review.requestedByUid || '' } }, now);
+  return { status: 'reopened', records: [], patch: { assessment: { ...agent.assessment, status: 'reopened' } } };
+}
+
+// Evidence for a re-assessment: explanation (required) + optional files, images / txt / pdf, 5 MB in total.
+const EVIDENCE_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain' };
+const EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
+const EVIDENCE_MAX_FILES = 10;
+function magicOk(ext, buf) {
+  const head = (n) => buf.subarray(0, n);
+  if (ext === 'png') return buf.length > 8 && head(4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  if (ext === 'jpg' || ext === 'jpeg') return buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (ext === 'gif') return buf.length > 6 && head(4).toString('latin1') === 'GIF8';
+  if (ext === 'webp') return buf.length > 12 && head(4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP';
+  if (ext === 'pdf') return buf.length > 4 && head(4).toString('latin1') === '%PDF';
+  if (ext === 'txt') return !buf.includes(0);
+  return false;
+}
+const safeFileName = (n) => String(n || '').split(/[\\/]/).pop().replace(/[^\w.\-ก-๙ ]/g, '_').replace(/^\.+/, '').slice(0, 120) || 'file';
+/** Validate + decode evidence. Returns { explanation, files:[{ name, contentType, buf }] }. Throws invalid-argument. */
+function validateEvidence({ explanation, files }) {
+  const bad = (m) => err('invalid-argument', m);
+  const text = typeof explanation === 'string' ? explanation.trim() : '';
+  if (text.length < 20) throw bad('อธิบายสิ่งที่แก้ไขอย่างน้อย 20 ตัวอักษร');
+  if (text.length > 4000) throw bad('คำอธิบายยาวเกิน 4000 ตัวอักษร');
+  const list = files == null ? [] : files;
+  if (!Array.isArray(list)) throw bad('files ไม่ถูกต้อง');
+  if (list.length > EVIDENCE_MAX_FILES) throw bad(`แนบไฟล์ได้ไม่เกิน ${EVIDENCE_MAX_FILES} ไฟล์`);
+  let total = 0; const used = new Set();
+  const out = list.map((f) => {
+    if (!f || typeof f.name !== 'string' || typeof f.data !== 'string') throw bad('files ไม่ถูกต้อง');
+    let name = safeFileName(f.name);
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    if (!EVIDENCE_TYPES[ext] || !name.includes('.')) throw bad(`ไฟล์ ${name}: รองรับเฉพาะรูปภาพ (png, jpg, gif, webp), txt และ pdf`);
+    const buf = Buffer.from(f.data, 'base64');
+    total += buf.length;
+    if (total > EVIDENCE_MAX_BYTES) throw bad('ไฟล์รวมกันต้องไม่เกิน 5 MB');
+    if (!buf.length || !magicOk(ext, buf)) throw bad(`ไฟล์ ${name} ไม่ตรงกับชนิดไฟล์`);
+    let i = 2; const base = name.replace(/\.[^.]+$/, '');
+    while (used.has(name.toLowerCase())) name = `${base} (${i++}).${ext}`;
+    used.add(name.toLowerCase());
+    return { name, contentType: EVIDENCE_TYPES[ext], buf };
+  });
+  return { explanation: text, files: out };
+}
+
+/** Who may read the re-assessment history / evidence of an agent: admin, committee, approver of its area, its creator. */
+function canViewHistory(agent, user) {
+  if (user?.role === 'admin' || user?.role === 'committee') return null;
+  if (isCreator(agent, user)) return null;
+  const areas = Array.isArray(agent?.approveArea) ? agent.approveArea : [];
+  if (user?.role === 'approver' && (user.approveAreas || []).some((a) => areas.includes(a))) return null;
+  return 'ไม่มีสิทธิ์ดูประวัติการประเมินใหม่ของรายการนี้';
 }
 
 /** Count real outcomes of a send loop. Each result is a sendMail result ({status}) or {error:true}. */
@@ -294,6 +375,7 @@ function summarizeSend({ inbox = 0, sent = 0, held = 0, skipped = 0, dryRun = 0,
 const shouldStopSending = (elapsedMs, limitMs) => elapsedMs >= limitMs;
 
 module.exports = {
+  applyRequest, validateEvidence, canViewHistory, EVIDENCE_MAX_BYTES,
   defaultMessageParts, validateMessage, validateAgentIds, selectRows,
   shouldStopSending,
   validateDueDate, sanitizeSubmitInput, summarizeSend,

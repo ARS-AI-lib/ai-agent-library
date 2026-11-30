@@ -1,6 +1,7 @@
 import { goToField } from '../lib/formFocus';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '../lib/toast';
+import { getFunctions, httpsCallable } from '../lib/callable';
 import { addDoc, collection, doc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { getType, getTier, TIER_DEF, isInternalOrExternal } from '../lib/tier';
@@ -177,6 +178,16 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
   const endpointHref = safeEndpointUrl(agent.endpoint);
   const riskWarning = assessmentWarning(agent);
   const asmStatus = agent.assessment?.status;
+  const [asmBusy, setAsmBusy] = useState(false);
+  // Re-assessment (2026-11-30): ask first; an approver allows it, then the creator re-takes it on /assess.
+  async function requestReassessment() {
+    if (!window.confirm('ส่งคำขอประเมินใหม่? เมื่อ Approver อนุญาตแล้วจะทำแบบประเมินใหม่ได้')) return;
+    setAsmBusy(true);
+    try {
+      await httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'backfillSubmit')({ agentId: agent.id, mode: 'request' });
+      toast('ส่งคำขอประเมินใหม่แล้ว — รอ Approver อนุญาต');
+    } catch (e) { toast(`ส่งคำขอไม่สำเร็จ: ${e.message || e}`); } finally { setAsmBusy(false); }
+  }
   const isCreatorOfItem = isMyAgent(agent, user) || !!(agent.createdBy && agent.createdBy === user?.uid);
   const useCaseNames = agentUseCaseNames(agent);
   const process = Array.isArray(agent.sdlcProcessMapping) ? agent.sdlcProcessMapping.join(', ') : agent.sdlcProcessMapping;
@@ -875,11 +886,17 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
           {isCreatorOfItem && asmStatus === 'fail' && (
             <div className="mrow">
               <span className="mk">Assessment</span>
-              <button type="button" className="btn-sm" onClick={() => { window.location.href = `/assess?agent=${encodeURIComponent(agent.id)}&review=1`; }}>Request re-assessment</button>
+              <button type="button" className="btn-sm" disabled={asmBusy} onClick={requestReassessment}>{asmBusy ? '…' : 'Request re-assessment'}</button>
             </div>
           )}
           {isCreatorOfItem && asmStatus === 'pending_review' && (
-            <div className="mrow"><span className="mk">Assessment</span><span style={{ color: 'var(--mu)', fontSize: 11 }}>รอ Approver ยืนยันผลประเมินใหม่</span></div>
+            <div className="mrow"><span className="mk">Assessment</span><span style={{ color: 'var(--mu)', fontSize: 11 }}>ส่งคำขอประเมินใหม่แล้ว — รอ Approver อนุญาต</span></div>
+          )}
+          {isCreatorOfItem && asmStatus === 'reopened' && (
+            <div className="mrow">
+              <span className="mk">Assessment</span>
+              <button type="button" className="btn-sm" onClick={() => { window.location.href = `/assess?agent=${encodeURIComponent(agent.id)}&review=1`; }}>Re-assess now</button>
+            </div>
           )}
           <div className="mrow"><span className="mk">Ability</span><span>{ability || '—'}</span></div>
           {isWorkflow(agent) && (

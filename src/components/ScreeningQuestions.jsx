@@ -11,7 +11,7 @@ import '../styles/Screening.css';
 // reveal=false (default): the tiles show NO points and NO blocking hints while answering — the score,
 // recommendations and blockers are shown only in ScreeningResultModal after the respondent presses Continue,
 // so nobody can tune answers against a live score (2026-11-27).
-export function ScreeningQuestions({ config, questionIds, answers, onChange, blockKey, reveal = false, locked = false }) {
+export function ScreeningQuestions({ config, questionIds, answers, onChange, blockKey, reveal = false, locked = false, flagged = null }) {
   const qs = config.questions.filter((q) => questionIds.includes(q.id));
   const groups = [...new Set(qs.map((q) => q.group))];
   return (
@@ -37,7 +37,7 @@ export function ScreeningQuestions({ config, questionIds, answers, onChange, blo
                   <div className="as-opts" role="radiogroup" aria-label={q.code}>
                     {q.options.map((o) => {
                       const on = answers[q.id] === o.id;
-                      const bad = reveal && blocksAt(q, o, blockKey);
+                      const bad = (reveal && blocksAt(q, o, blockKey)) || (flagged ? flagged.has(o.id) : false);   // flagged = options that failed last time
                       return (
                         <label key={o.id} className={`as-opt${on ? ' on' : ''}${bad ? ' bad' : ''}${locked ? ' locked' : ''}`}>
                           <input type="radio" name={`as-${q.id}`} checked={on} disabled={locked} onChange={() => onChange(q.id, o.id)} />
