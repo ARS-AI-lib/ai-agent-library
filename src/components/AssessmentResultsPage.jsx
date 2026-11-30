@@ -37,7 +37,7 @@ export function IssuesLegend() {
   return (
     <div className="asr-legend">
       <span className="asr-chip req">Required fix</span> ต้องแก้ก่อนนำไปใช้งาน
-      <span className="asr-chip rec">Recommended</span> ควรแก้ แต่ไม่บล็อก
+      <span className="asr-chip rec">Suggestion</span> ควรแก้ แต่ไม่บล็อก
       <span className="asr-muted">· ชี้ที่ป้ายเพื่อดูคำถามและวิธีแก้</span>
     </div>
   );
@@ -95,7 +95,7 @@ export function RecordsTable({ config, records, groupOwner }) {
           <td className="usage-mono asr-center asr-total">{r.total}</td>
           <td className="asr-center">
             {r.must.map((c) => <span key={`m${c}`} className="asr-chip req" title={issueTitle(config, c)}>{c} · Required fix</span>)}
-            {r.should.map((c) => <span key={`s${c}`} className="asr-chip rec" title={issueTitle(config, c)}>{c} · Recommended</span>)}
+            {r.should.map((c) => <span key={`s${c}`} className="asr-chip rec" title={issueTitle(config, c)}>{c} · Suggestion</span>)}
             {!r.must.length && !r.should.length && <span className="asr-muted">None</span>}
           </td>
           <td className="usage-dim">{(r.approveArea || []).join(', ') || '—'}</td>

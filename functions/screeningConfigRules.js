@@ -34,6 +34,8 @@ function validateScreeningConfig(cfg) {
       if (!Number.isInteger(o.score) || o.score < 0 || o.score > 100) return `คำถาม ${q.code}: คะแนนต้องเป็นจำนวนเต็ม 0–100`;
       if (!FIXES.includes(o.fix)) return `คำถาม ${q.code}: fix ต้องเป็น none / should / must`;
       if (typeof o.blocksPre !== 'boolean' || typeof o.blocksDeploy !== 'boolean') return `คำถาม ${q.code}: ค่าบล็อกต้องเป็น true/false`;
+      if (o.recheckAtDeploy !== undefined && typeof o.recheckAtDeploy !== 'boolean') return `คำถาม ${q.code}: recheckAtDeploy ต้องเป็น true/false`;
+      if (o.recheckAtDeploy === false && o.blocksDeploy) return `คำถาม ${q.code}: ตัวเลือกที่ห้ามแก้ผลตอน deploy ต้องไม่บล็อก deploy`;
     }
   }
   return null;

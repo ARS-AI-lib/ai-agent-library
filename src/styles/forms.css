@@ -21,6 +21,7 @@
 .mform .fg label .req { margin-left: -2px; }
 .fopt { font-weight: 600; font-size: 10.5px; color: var(--tint-fg); background: var(--tint); border: 1px solid var(--tint-bd); border-radius: 99px; padding: 0 8px; line-height: 18px; }
 .fhelp { font-size: 11.5px; color: var(--mu); margin-top: 5px; line-height: 1.5; }
+.fg[data-fg-err]::before { content: attr(data-fg-err); display: block; color: var(--late, #c0392b); font-size: 11.5px; font-weight: 500; line-height: 1.4; margin-bottom: 4px; }
 .fcount { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--mu2); font-family: 'IBM Plex Mono', monospace; }
 
 /* ── Type cards (replace the toggle2 for the 4 registration types) ── */

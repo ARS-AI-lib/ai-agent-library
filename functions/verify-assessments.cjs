@@ -74,7 +74,7 @@ eq('answerDetail unanswered', A.answerDetail(CFG, b1.answers, q('C10')), { text:
 eq('answerDetail removed option', A.answerDetail(CFG, { C11: 'C11x' }, q('C11')).status, 'removed');
 eq('answerLabel', [A.answerLabel(A.answerDetail(CFG, a1.answers, q('C4'))), A.answerLabel(A.answerDetail(CFG, a1.answers, q('C11'))), A.answerLabel(A.answerDetail(CFG, b1.answers, q('C10')))], [`${q('C4').options[3].th} (8)`, `${q('C11').options[2].th} (6 · ยังไม่ผ่าน)`, '(ยังไม่ตอบ)']);
 const ac = A.agentCsv(CFG, rows);
-eq('agentCsv headers', ac.headers.slice(0, 9), ['Date', 'Owner', 'Agent/Skill', 'Level', 'Pre-assessment score', 'Deploy request score', 'Total score', 'Required fixes', 'Recommended fixes']);
+eq('agentCsv headers', ac.headers.slice(0, 9), ['Date', 'Owner', 'Agent/Skill', 'Level', 'Pre-assessment score', 'Deploy request score', 'Total score', 'Required fixes', 'Suggested fixes']);
 eq('agentCsv C cell carries the label', ac.rows.find((r) => r[2] === 'Flow')[ac.headers.indexOf('C4')], `${q('C4').options[3].th} (8)`);
 // ── Task 9: preAnswered from answers, clipText, full description in CSV
 eq('preAnswered: pre record with pre answers', [a1.preAnswered, a1.hasPre], [true, true]);

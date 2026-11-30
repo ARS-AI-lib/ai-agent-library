@@ -12,7 +12,7 @@ import '../styles/Screening.css';
 const uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const move = (arr, i, d) => { const j = i + d; if (j < 0 || j >= arr.length) return arr; const a = [...arr]; [a[i], a[j]] = [a[j], a[i]]; return a; };
-const FIXES = [['none', 'None'], ['should', 'Recommended'], ['must', 'Required']];
+const FIXES = [['none', 'None'], ['should', 'Suggestion'], ['must', 'Required']];
 const newOption = () => ({ id: uid('o'), th: '', en: '', score: 0, fix: 'none', blocksPre: false, blocksDeploy: false });
 
 export default function AssessmentSettingsModal({ onClose }) {
@@ -172,7 +172,15 @@ export default function AssessmentSettingsModal({ onClose }) {
                         </span>
                       </label>
                       <label className="ast-sw-l"><button type="button" role="switch" aria-checked={o.blocksPre} className={`ast-sw${o.blocksPre ? ' on' : ''}`} onClick={() => patchO(oi, { blocksPre: !o.blocksPre })} />Blocks registration</label>
-                      <label className="ast-sw-l"><button type="button" role="switch" aria-checked={o.blocksDeploy} className={`ast-sw${o.blocksDeploy ? ' on' : ''}`} onClick={() => patchO(oi, { blocksDeploy: !o.blocksDeploy })} />Blocks deploy</label>
+                      {q.stage === 'pre' && o.fix !== 'none' && (
+                        <label className="ast-sw-l" title="Off: the respondent is not asked this question again when requesting deploy, so it can never block the request">
+                          <button type="button" role="switch" aria-checked={o.recheckAtDeploy !== false} className={`ast-sw${o.recheckAtDeploy !== false ? ' on' : ''}`}
+                            onClick={() => patchO(oi, o.recheckAtDeploy === false ? { recheckAtDeploy: true } : { recheckAtDeploy: false, blocksDeploy: false })} />Allow re-answer at deploy
+                        </label>
+                      )}
+                      {!(q.stage === 'pre' && o.fix !== 'none' && o.recheckAtDeploy === false) && (
+                        <label className="ast-sw-l"><button type="button" role="switch" aria-checked={o.blocksDeploy} className={`ast-sw${o.blocksDeploy ? ' on' : ''}`} onClick={() => patchO(oi, { blocksDeploy: !o.blocksDeploy })} />Blocks deploy</label>
+                      )}
                     </div>
                   </div>
                 ))}

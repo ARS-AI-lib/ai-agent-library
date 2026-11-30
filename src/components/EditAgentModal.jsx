@@ -12,7 +12,7 @@ import TagMultiSelect from './TagMultiSelect';
 import AgentMultiSelect from './AgentMultiSelect';
 import ComboInput from './ComboInput';
 import CreatorPicker from './CreatorPicker';
-import { goToField, goToSkillRowError } from '../lib/formFocus';
+import { goToField, goToSkillRowError, showFieldErrors } from '../lib/formFocus';
 import SkillRow, { emptySkillRow, validateSkillRows } from './SkillRow';
 import { isInternalToolName } from '../lib/internalTool';
 import useCloseGuard from '../hooks/useCloseGuard';
@@ -291,6 +291,11 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
     setError(msg);
     if (!goToSkillRowError('.mbox', msg)) goToField('.mbox', msg, EDIT_FIELDS);
   }
+  // Flag every failing field at once (small red text above each); only unmatched messages use the banner.
+  function failAll(errs) {
+    const unmapped = showFieldErrors('.mbox', errs, EDIT_FIELDS);
+    setError(unmapped[0] || '');
+  }
 
   async function handleSave() {
     if (canSeeOwner && form.owner.trim() !== (agent.owner || '') && !isValidTeamName(form.owner)) {
@@ -300,7 +305,7 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
     // Validate the Tier A required set only when the user can actually edit it
     // (a pure approver-role edits SDLC only and leaves Tier A untouched).
     if (canEditTierA) {
-      const missing = [
+      const errs = [
         [!form.agentName.trim(), 'ใส่ชื่อ Agent/Skill'],
         [!form.description.trim(), 'ใส่ Description'],
         [!form.input.trim(), 'ใส่ Input'],
@@ -308,16 +313,12 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
         [form.coreAbility.size === 0, 'เลือก Core Ability อย่างน้อย 1 อย่าง'],
         [form.relatedRole.size === 0, 'เลือก Related Role อย่างน้อย 1 อย่าง'],
         [!form.reusable, 'เลือก Reusable'],
-      ].find(([bad]) => bad);
-      if (missing) { fail(missing[1]); return; }
+      ].filter(([bad]) => bad).map(([, m]) => m);
       // Declaration (always required since 2026-11-27): text or the field's "none" phrase. Older
       // items that predate these fields are forced to fill them here.
-      const dMissing = declFields.find((f) => !String(form[f.key] ?? '').trim());
-      if (dMissing) { fail(`ใส่ ${dMissing.label} (หรือติ๊ก "${dMissing.none}")`); return; }
-      if (form.reusable === 'Reusable with Conditions' && !form.reuseCondition.trim()) {
-        fail('ใส่ Reuse Conditions');
-        return;
-      }
+      declFields.filter((f) => !String(form[f.key] ?? '').trim()).forEach((f) => errs.push(`ใส่ ${f.label} (หรือติ๊ก "${f.none}")`));
+      if (form.reusable === 'Reusable with Conditions' && !form.reuseCondition.trim()) errs.push('ใส่ Reuse Conditions');
+      if (errs.length) { failAll(errs); return; }
     }
     if (!canEditTierA && canEditRTU && !form.description.trim()) {
       fail('ใส่ Description');

@@ -96,7 +96,7 @@ export function ScreeningSide({ config, answers, questionIds, stage, blockKey })
         <div className="as-list">
           {blocking.map((q) => <div key={`b${q.id}`} className="as-li"><span className="as-pill must">Blocks</span>{q.code} {q.th.split(' ').slice(0, 6).join(' ')}</div>)}
           {r.must.filter((m) => !blocking.some((q) => q.id === m.id)).map((m) => <div key={`m${m.id}`} className="as-li"><span className="as-pill must">Required fix</span>{m.item}</div>)}
-          {r.should.map((m) => <div key={`s${m.id}`} className="as-li"><span className="as-pill should">Recommended</span>{m.item} {(questionById(config, m.id).advice || '').slice(0, 60)}</div>)}
+          {r.should.map((m) => <div key={`s${m.id}`} className="as-li"><span className="as-pill should">Suggestion</span>{m.item} {(questionById(config, m.id).advice || '').slice(0, 60)}</div>)}
         </div>
       )}
     </aside>
@@ -114,7 +114,7 @@ export function ScreeningSummary({ agent, config }) {
   const fixes = (res) => (
     <>
       {res.must?.length > 0 && <span className="scr-sum-must"> · Required fix {res.must.map(code).join(', ')}</span>}
-      {res.should?.length > 0 && <span> · Recommended {res.should.map(code).join(', ')}</span>}
+      {res.should?.length > 0 && <span> · Suggestion {res.should.map(code).join(', ')}</span>}
     </>
   );
   return (

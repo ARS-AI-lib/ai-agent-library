@@ -23,6 +23,9 @@ eq('score -1 / 101 / 2.5 → error', [bad((c) => { c.questions[0].options[0].sco
 eq('bad stage → error', bad((c) => { c.questions[0].stage = 'later'; }), true);
 eq('bad fix value → error', bad((c) => { c.questions[0].options[0].fix = 'maybe'; }), true);
 eq('non-boolean block flag → error', bad((c) => { c.questions[0].options[0].blocksPre = 'yes'; }), true);
+eq('recheckAtDeploy non-boolean → error', bad((c) => { c.questions[0].options[0].recheckAtDeploy = 'no'; }), true);
+eq('recheckAtDeploy=false + blocksDeploy → error', bad((c) => { const o = c.questions[0].options[0]; o.recheckAtDeploy = false; o.blocksDeploy = true; }), true);
+eq('recheckAtDeploy=false without blocking is valid', bad((c) => { c.questions[0].options[0].recheckAtDeploy = false; }), false);
 eq('thresholds md >= hi → error', bad((c) => { c.thresholds = { md: 10, hi: 10 }; }), true);
 eq('duplicate question code → error', bad((c) => { c.questions[1].code = c.questions[0].code; }), true);
 eq('empty Thai text → error', bad((c) => { c.questions[0].th = '  '; }), true);

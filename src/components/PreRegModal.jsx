@@ -26,7 +26,7 @@ import TagMultiSelect from './TagMultiSelect';
 import AgentMultiSelect from './AgentMultiSelect';
 import CreatorPicker from './CreatorPicker';
 import AgentDetailModal from './AgentDetailModal';
-import { goToField, goToSkillRowError } from '../lib/formFocus';
+import { goToSkillRowError, showFieldErrors } from '../lib/formFocus';
 import SkillRow, { emptySkillRow, validateSkillRows } from './SkillRow';
 import Hint from './Hint';
 
@@ -270,46 +270,47 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
   const workflowTakenIds = isWf ? lib.filter((a) => isWorkflow(a) || isPairedSubSkill(a, lib)).map((a) => a.id) : [];
   const requiredSkillsValue = isWf ? workflowRequiredSkills(form.agentName, form.skills.map(skillRowName)) : form.requiredSkills;
 
-  function validate() {
-    if (!form.agentName.trim()) return 'ใส่ชื่อ Agent/Skill';
-    if (!form.description.trim()) return 'ใส่ Description';
+  // Every failing check, in field order, so the form can flag all fields at once.
+  function collectErrors() {
+    const errs = [];
+    if (!form.agentName.trim()) errs.push('ใส่ชื่อ Agent/Skill');
     // Quality gate (deliberately NOT surfaced on the field itself — enforced
     // only after the user hits submit, so it reads as a nudge to elaborate
     // rather than an upfront hurdle): Description & Business Value must be
     // substantial enough to be useful for dedup/review.
-    if (form.description.trim().length < MIN_DETAIL_LEN) {
-      return `Description สั้นเกินไป — ช่วยขยายความให้ครบถ้วน (อย่างน้อย ${MIN_DETAIL_LEN} ตัวอักษร, ตอนนี้ ${form.description.trim().length})`;
+    if (!form.description.trim()) errs.push('ใส่ Description');
+    else if (form.description.trim().length < MIN_DETAIL_LEN) {
+      errs.push(`Description สั้นเกินไป — ช่วยขยายความให้ครบถ้วน (อย่างน้อย ${MIN_DETAIL_LEN} ตัวอักษร, ตอนนี้ ${form.description.trim().length})`);
     }
-    if (form.coreAbility.size === 0) return 'เลือก Core Ability อย่างน้อย 1 อย่าง';
-    if (form.relatedRole.size === 0) return 'เลือก Related Role อย่างน้อย 1 อย่าง';
-    if (!form.input.trim()) return 'ใส่ Input';
-    if (!form.output.trim()) return 'ใส่ Output';
-    if (!form.businessValue.trim()) return 'ใส่ Business Value';
-    if (form.businessValue.trim().length < MIN_DETAIL_LEN) {
-      return `Business Value สั้นเกินไป — ช่วยอธิบายคุณค่าทางธุรกิจให้ชัด (อย่างน้อย ${MIN_DETAIL_LEN} ตัวอักษร, ตอนนี้ ${form.businessValue.trim().length})`;
+    if (form.coreAbility.size === 0) errs.push('เลือก Core Ability อย่างน้อย 1 อย่าง');
+    if (form.relatedRole.size === 0) errs.push('เลือก Related Role อย่างน้อย 1 อย่าง');
+    if (!form.input.trim()) errs.push('ใส่ Input');
+    if (!form.output.trim()) errs.push('ใส่ Output');
+    if (!form.businessValue.trim()) errs.push('ใส่ Business Value');
+    else if (form.businessValue.trim().length < MIN_DETAIL_LEN) {
+      errs.push(`Business Value สั้นเกินไป — ช่วยอธิบายคุณค่าทางธุรกิจให้ชัด (อย่างน้อย ${MIN_DETAIL_LEN} ตัวอักษร, ตอนนี้ ${form.businessValue.trim().length})`);
     }
     if (isWf) {
       const wn = form.workflowName.trim();
-      if (!wn) return 'ใส่ Workflow Name';
-      if (wn.toLowerCase() === form.agentName.trim().toLowerCase()) return 'Workflow Name ต้องต่างจากชื่อ Starter skill';
-      if (lib.some((a) => String(a.agentName || '').trim().toLowerCase() === wn.toLowerCase())) return 'ชื่อ Workflow ซ้ำกับรายการที่มีอยู่แล้วใน library';
-      if (form.skills.length < 1) return 'Workflow ต้องมี skill เพิ่มอีกอย่างน้อย 1 ตัวนอกจาก Starter skill';
+      if (!wn) errs.push('ใส่ Workflow Name');
+      else if (wn.toLowerCase() === form.agentName.trim().toLowerCase()) errs.push('Workflow Name ต้องต่างจากชื่อ Starter skill');
+      else if (lib.some((a) => String(a.agentName || '').trim().toLowerCase() === wn.toLowerCase())) errs.push('ชื่อ Workflow ซ้ำกับรายการที่มีอยู่แล้วใน library');
+      if (form.skills.length < 1) errs.push('Workflow ต้องมี skill เพิ่มอีกอย่างน้อย 1 ตัวนอกจาก Starter skill');
     }
     if (hasPairedSkills) {
       const skErr = validateSkillRows(form.skills, allAgents);
-      if (skErr) return skErr;
+      if (skErr) errs.push(skErr);
     }
     const dv = { permittedDomains: form.permittedDomains, prohibitedUses: form.prohibitedUses, tool: form.tool, requiredSkills: requiredSkillsValue, llm: form.llm };
-    for (const f of DECL_FIELDS) if (!String(dv[f.key] ?? '').trim()) return `ใส่ ${f.label} (หรือติ๊ก "${f.none}")`;
-    if (!form.owner.trim()) return 'ใส่ Owner team';
-    if (!isValidTeamName(form.owner)) return 'ชื่อ Owner team ต้องมีอย่างน้อย 2 ตัวอักษร';
-    if (!form.reusable) return 'เลือก Reusable';
-    if (form.reusable === 'Reusable with Conditions' && !form.reuseCondition.trim()) {
-      return 'ใส่ Reuse Conditions';
-    }
-    if (form.hml && !form.humanJob.trim()) return 'ใส่ Human Job (เมื่อเปิด HML)';
-    return '';
+    for (const f of DECL_FIELDS) if (!String(dv[f.key] ?? '').trim()) errs.push(`ใส่ ${f.label} (หรือติ๊ก "${f.none}")`);
+    if (!form.owner.trim()) errs.push('ใส่ Owner team');
+    else if (!isValidTeamName(form.owner)) errs.push('ชื่อ Owner team ต้องมีอย่างน้อย 2 ตัวอักษร');
+    if (!form.reusable) errs.push('เลือก Reusable');
+    if (form.reusable === 'Reusable with Conditions' && !form.reuseCondition.trim()) errs.push('ใส่ Reuse Conditions');
+    if (form.hml && !form.humanJob.trim()) errs.push('ใส่ Human Job (เมื่อเปิด HML)');
+    return errs;
   }
+  const validate = () => collectErrors()[0] || '';
 
   // Validation failed → show the message AND take the user to that field
   // (shared standard: src/lib/formFocus.js).
@@ -330,24 +331,28 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
   ];
   // Which declaration field the current validation message is about (drives the red border).
   const declErr = DECL_FIELDS.find((f) => validationMsg.startsWith(`ใส่ ${f.label} `))?.key || '';
-  function goToError(err) {
-    if (goToSkillRowError('.mbox.mform', err)) return;
-    goToField('.mbox.mform', err, ERROR_FIELDS);
+  // Flag every failing field (small red text above it); anything that matches no field stays in the banner.
+  function reportErrors(errs) {
+    const rows = errs.filter((e) => /^Skill #\d+/.test(e));
+    const fieldErrs = errs.filter((e) => !rows.includes(e));
+    const unmapped = showFieldErrors('.mbox.mform', fieldErrs, ERROR_FIELDS);
+    setValidationMsg(unmapped[0] || rows[0] || '');
+    if (rows.length && unmapped.length === fieldErrs.length) goToSkillRowError('.mbox.mform', rows[0]);   // nothing else to flag: go to the skill row
   }
 
   // Step 1 → 2: validate the form, then the screening assessment (pre-assessment).
   // The duplicate check only starts from the Assessment step (runCheck below).
   function goAssess() {
-    const err = validate();
-    if (err) { setValidationMsg(err); goToError(err); return; }
+    const errs = collectErrors();
+    if (errs.length) { reportErrors(errs); return; }
     setValidationMsg('');
     setAssessOpen(true);
     setTab('assess');
   }
 
   async function runCheck() {
-    const err = validate();
-    if (err) { setValidationMsg(err); goToError(err); return; }
+    const errs = collectErrors();
+    if (errs.length) { reportErrors(errs); return; }
     setValidationMsg('');
 
     const draft = {

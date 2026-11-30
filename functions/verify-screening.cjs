@@ -49,6 +49,12 @@ eq('preGate: unanswered C5 → incomplete', S.preGate(CFG, { ...PASS, C5: undefi
 eq('preGate: C7 "มี" / "ยังไม่ได้ตรวจ" block', [S.preGate(CFG, { ...PASS, C7: 'C7b' }).blocked, S.preGate(CFG, { ...PASS, C7: 'C7c' }).blocked], [true, true]);
 eq('preGate: C6 not passed does NOT block', S.preGate(CFG, { ...PASS, C6: 'C6b' }).blocked, false);
 eq('pendingRecheck', S.pendingRecheck(CFG, { ...PASS, C6: 'C6b', C9: 'C9b' }), ['C6', 'C9']);
+{
+  const off = JSON.parse(JSON.stringify(CFG));
+  off.questions.find((q) => q.id === 'C6').options.find((o) => o.id === 'C6b').recheckAtDeploy = false;
+  eq('pendingRecheck: option with recheckAtDeploy=false is not asked again', S.pendingRecheck(off, { ...PASS, C6: 'C6b', C9: 'C9b' }), ['C9']);
+  eq('questionsToAsk: recheck off → only deploy questions', S.questionsToAsk(off, { ...PASS, C6: 'C6b' }, true), ['C10', 'C11']);
+}
 eq('deployGate on empty answers: incomplete, no throw', S.deployGate(CFG, {}).complete, false);
 eq('deployGate all pass', S.deployGate(CFG, { ...PASS }), { complete: true, blocked: false, reasons: [] });
 eq('deployGate: C10 partial → blocked', S.deployGate(CFG, { ...PASS, C10: 'C10b' }).blocked, true);

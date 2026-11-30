@@ -195,9 +195,11 @@ function gate(config, answers, qs, flag) {
 export const preGate = (config, answers) => gate(config, answers, questionsFor(config, 'pre'), 'blocksPre');
 export const deployGate = (config, answers) => gate(config, answers, config.questions, 'blocksDeploy');
 
-// Pre-stage questions answered with something that still needs fixing — asked again at deploy.
+// Pre-stage questions answered with something that still needs fixing — asked again at deploy, unless
+// the option has `recheckAtDeploy: false` (Settings: "Allow re-answer at deploy" off; such an option
+// can never block the deploy, see screeningConfigRules).
 export function pendingRecheck(config, answers) {
-  return questionsFor(config, 'pre').filter((q) => { const o = chosen(config, answers, q); return o && o.fix !== 'none'; }).map((q) => q.id);
+  return questionsFor(config, 'pre').filter((q) => { const o = chosen(config, answers, q); return o && o.fix !== 'none' && o.recheckAtDeploy !== false; }).map((q) => q.id);
 }
 
 // Question ids the deploy dialog must show: everything when nothing was stored; otherwise the
