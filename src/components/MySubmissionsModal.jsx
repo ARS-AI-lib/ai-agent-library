@@ -19,7 +19,10 @@ import { normalizeAnswers, optionOf, fixOf } from '../lib/screening';
 // Sources, all already loaded or already allowed by the rules:
 //  - approved (incl. archived) → allAgents, filtered by isMyAgent (creatorEmails)
 //  - pending                   → pending, same filter
-//  - rejected                  → the same createdBy==uid query PendingApprovalModal uses
+//  - rejected                  → the same createdBy==uid query PendingApprovalModal uses,
+//                                ALSO filtered by isMyAgent: createdBy is unreliable (it can
+//                                point at a rejecter/admin, not the creator), so a doc you
+//                                only rejected must not show up as your submission.
 
 const TABS = [
   ['all', 'All'],
@@ -76,7 +79,9 @@ export default function MySubmissionsModal({ user, allAgents = [], pending = [],
     // Order matters: later sets win. The pending listener can briefly still
     // hold an item that was just approved, so the approved copy goes last.
     [...pending, ...allAgents].filter((a) => isMyAgent(a, user)).forEach((a) => byId.set(a.id, a));
-    rejected.forEach((a) => byId.set(a.id, a));
+    // createdBy is unreliable (it can name the rejecter, not the creator), so the
+    // rejected listener can hand us items we never created — filter by real creator.
+    rejected.filter((a) => isMyAgent(a, user)).forEach((a) => byId.set(a.id, a));
     const rank = { act: 0, bad: 1, wait: 2, mute: 3, ok: 4 };
     return [...byId.values()]
       .map((a) => { const step = nextStep(a); return { a, step, b: bucket(a, step) }; })
