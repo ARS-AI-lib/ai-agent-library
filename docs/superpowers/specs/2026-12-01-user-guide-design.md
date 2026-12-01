@@ -17,7 +17,7 @@ Date: 2026-12-01 · Status: approved by user 2026-12-01
 
 - ไม่สอนงานของ approver/staff/committee/admin (คิวอนุมัติ, Dashboard, Timeline, Usage, Assessment Results/Settings, Role Group, ประกาศ, Archive, Workshop) — ใส่บรรทัดเดียว "ต้องการสิทธิ์เพิ่ม ติดต่อ admin"
 - ไม่ทำ Assessment ย้อนหลัง (`/assess` backfill campaign)
-- ไม่ฝังเป็นหน้า Help ในแอป (ต้อง deploy production ทุกครั้งที่แก้)
+- ไม่ฝังเนื้อหาคู่มือเป็นหน้าในแอป — ตัวคู่มืออยู่นอกแอป (Artifact); แอปมีแค่เมนูลิงก์ไปคู่มือ (ดูหัวข้อ Menu)
 
 ## Anti-goals
 
@@ -81,7 +81,7 @@ Date: 2026-12-01 · Status: approved by user 2026-12-01
 ## Constraints
 
 - ห้ามรัน deploy ใดๆ; ห้ามเขียน production Firestore — ทุกสคริปต์ต้องปฏิเสธถ้าไม่ได้ชี้ emulator
-- ห้ามแก้ไฟล์แอปใน `src/` (ไม่อยู่ใน scope)
+- แก้ `src/` ได้เฉพาะงาน Menu ด้านล่าง (`Nav.jsx`, `App.jsx`, ลบ `GlossaryModal.jsx`) — ผู้ใช้สั่ง 2026-12-01; ถ้า deploy ต้องถามก่อนเสมอ
 - เครื่องไม่มี sudo; Java อยู่ที่ `~/.local/jdk-21*`
 
 ## Left to the builder
@@ -90,3 +90,10 @@ Date: 2026-12-01 · Status: approved by user 2026-12-01
 - รายการ screenshot ที่แน่นอนต่อหัวข้อ และตำแหน่งหมายเลข
 - วิธีฝังภาพ (data URI vs Artifact `files`) และการบีบอัดภาพ
 - ถ้อยคำในคู่มือ (ต้องเช็คเงื่อนไขกับโค้ด)
+
+## Menu + Glossary merge (added 2026-12-01, user request)
+
+- ☰ menu หมวด Help: แทนที่รายการ "Glossary" ด้วย **User Guide** เปิดลิงก์คู่มือในแท็บใหม่ (`window.open(url,'_blank','noopener,noreferrer')`); ลบ `GlossaryModal.jsx` + state `showGlossary` + prop `onOpenGlossary`
+- เก็บ `src/lib/glossary.js` ไว้ (ใช้กับ hover `<Term>` ด้วย) — แต่เนื้อหา 16 คำในนั้นต้องไปอยู่เป็นหัวข้อ **Glossary** ในคู่มือ (ทุก `GLOSSARY[].k` ต้องปรากฏในหน้า — verify script ตรวจ)
+- URL คู่มือเป็นค่าคงที่เดียวใน `src/lib/guide.js` (`GUIDE_URL`)
+- ⚠️ Artifact เป็น private — ผู้ใช้อื่นเปิดลิงก์ไม่ได้จนกว่าเจ้าของจะตั้ง Share เอง (Claude ตั้งให้ไม่ได้) และ **ห้าม deploy จนกว่าผู้ใช้ตัดสินเรื่องที่โฮสต์คู่มือ** (artifact ที่แชร์ vs. เสิร์ฟเป็นหน้าในแอปหลัง SSO)

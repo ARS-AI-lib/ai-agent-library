@@ -14,7 +14,7 @@
 
 - ห้าม deploy อะไรทั้งสิ้น ห้ามเขียน production Firestore — ทุกสคริปต์เขียนต้อง throw ถ้า `FIRESTORE_EMULATOR_HOST` ไม่ใช่ `127.0.0.1|localhost:<port>` (ใช้ guard เดียวกับ `functions/seed-emulator.cjs`)
 - ⛔ ห้ามใช้ `.emulator-seed/ai-agent-lib.json` หรือ `seed-emulator.cjs export` (ข้อมูล production มี PII)
-- ห้ามแก้ไฟล์ใน `src/`
+- แก้ `src/` เฉพาะ Task 5 (`Nav.jsx`, `App.jsx`, `src/lib/guide.js` ใหม่, ลบ `GlossaryModal.jsx`)
 - ข้อมูลตัวอย่าง: ชื่อคน/ทีมสมมติทั้งหมด อีเมลสมมติใช้โดเมน `@arise.tech` ขึ้นต้น `emu.` เท่านั้น (เช่น `emu.user@arise.tech`, `emu.approver@arise.tech`)
 - config สร้างจากโค้ด: `DEFAULT_CONFIG` (`src/lib/screening.js`), `AREA_ORDER`/`CATEGORY_AREA` (`src/lib/approveAreas.js`), `PROCESS_CATALOG` (`sdlc-migrate.cjs`); field `owner` ของ SDLC = ว่าง
 - Vertex จริงบน `wolfy-481609` เรียกได้ (ผู้ใช้อนุญาต 2026-12-01) ด้วยข้อมูลสมมติเท่านั้น
@@ -123,3 +123,23 @@
 - [ ] **Step 5:** ตรวจด้วยตาครั้งเดียว: `preview_start` url file ของ index.html ที่ 1440 (light), 390 (mobile), dark → callout ตรงจุดทั้งสองความกว้าง แก้หนึ่งรอบถ้าจำเป็น
 - [ ] **Step 6:** Publish: `Artifact` publish `file_path=docs/user-guide/index.html`, `url=https://claude.ai/artifact/XZGhZ41wgrMzqCh6dF6u8Q`, `files` = map `img/<id>.png` ทุกตัว (read artifact ก่อนตามกติกา); ยืนยัน result ไม่มี error
 - [ ] **Step 7:** Commit `docs(guide): user guide page` (index.html, verify script, ลบร่างเดิม)
+
+### Task 5: เมนู User Guide แทน Glossary
+
+**Files:**
+- Create: `src/lib/guide.js` (`export const GUIDE_URL = 'https://claude.ai/artifact/XZGhZ41wgrMzqCh6dF6u8Q'`)
+- Modify: `src/components/Nav.jsx` (บรรทัด ~51 prop `onOpenGlossary`, ~232-236 หมวด Help), `src/App.jsx` (import + `showGlossary` state + prop + render, บรรทัด ~33/214/563/695)
+- Delete: `src/components/GlossaryModal.jsx`
+- Modify: `docs/user-guide/index.html` (เพิ่มหัวข้อ `glossary` จาก `GLOSSARY` ใน `src/lib/glossary.js`), `scripts/verify-user-guide.cjs`
+- Test: `scripts/verify-user-guide.cjs --menu` + `npm run build`
+
+**Interfaces:**
+- Consumes: `GLOSSARY: {k,v}[]` จาก `src/lib/glossary.js`; Artifact URL จาก Task 4
+- Produces: `GUIDE_URL: string`; Nav prop ใหม่ `onOpenGuide?: () => void` แทน `onOpenGlossary`
+
+- [ ] **Step 1: Write failing test** `--menu`: (a) `src/lib/guide.js` export `GUIDE_URL` ที่ขึ้นต้น `https://claude.ai/artifact/`; (b) `Nav.jsx` มี label `User Guide` และไม่มี `Glossary`; (c) `src/` ไม่มี `GlossaryModal` เหลือเลย; (d) ทุก `GLOSSARY[].k` (โหลดผ่าน `loadEsm`) ปรากฏในข้อความของ section `#glossary` ใน `index.html`
+- [ ] **Step 2:** run → FAIL
+- [ ] **Step 3:** แก้ Nav/App ตามไฟล์ข้างบน (เมนูเปิด `GUIDE_URL` แท็บใหม่) + เพิ่ม section Glossary ในคู่มือ
+- [ ] **Step 4:** run `--menu` → PASS และ `npm run build` ผ่าน
+- [ ] **Step 5:** ตรวจในแอป dev ว่า ☰ → Help → User Guide เปิดแท็บใหม่ และไม่มี Glossary
+- [ ] **Step 6:** Commit `feat(guide): User Guide menu replaces Glossary` — **ไม่ deploy** (ถามผู้ใช้ก่อน)
