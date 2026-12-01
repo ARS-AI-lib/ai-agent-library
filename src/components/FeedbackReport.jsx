@@ -1,0 +1,122 @@
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { getFunctions, httpsCallable } from '../lib/callable';
+import { AREA_ORDER } from '../lib/approveAreas';
+import { fmtDate } from '../lib/agentUtils';
+import { filterFeedback, feedbackRows, groupFeedbackRows } from '../lib/feedbackReport';
+import { failMsg } from '../lib/copy';
+import '../styles/UsageReport.css';
+import '../styles/Screening.css';
+
+/**
+ * Feedback tab of "Usage & Feedback" (2026-12-01) — Admin + Committee only.
+ * Shows WHO rated/commented. Everywhere else ratings stay anonymous; the names come only from
+ * the `feedbackReport` callable, which re-checks the role server-side.
+ */
+const stars = (n) => '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
+const COLS = 6;
+
+export default function FeedbackReport() {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState('');
+  const [owner, setOwner] = useState('');
+  const [area, setArea] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [groupOwner, setGroupOwner] = useState(false);
+  const [open, setOpen] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'feedbackReport')({})
+      .then(({ data }) => { if (alive) setItems(data?.items || []); })
+      .catch((e) => { if (alive) setError(failMsg('โหลดข้อมูล feedback', e)); });
+    return () => { alive = false; };
+  }, []);
+
+  const owners = useMemo(() => [...new Set((items || []).map((x) => x.owner).filter(Boolean))].sort(), [items]);
+  const rows = useMemo(() => feedbackRows(filterFeedback(items || [], { owner, area, from, to })), [items, owner, area, from, to]);
+  const groups = groupOwner ? groupFeedbackRows(rows) : [{ owner: null, rows }];
+
+  const Row = ({ r }) => {
+    const isOpen = open === r.agentId;
+    return (
+      <Fragment>
+        <tr className={`asr-row${isOpen ? ' open' : ''}`} onClick={() => setOpen(isOpen ? null : r.agentId)} aria-expanded={isOpen}>
+          <td className="usage-strong"><span className="asr-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>{r.agentName}</td>
+          <td>{r.owner || '—'}</td>
+          <td className="usage-dim">{r.area || '—'}</td>
+          <td className="usage-mono" title="จำนวนคะแนนแยกตามดาว">
+            {r.ratingCount} · {[5, 4, 3, 2, 1].filter((s) => r.dist[s]).map((s) => `${s}★×${r.dist[s]}`).join(' ')}
+          </td>
+          <td className="usage-mono">{r.commentCount}</td>
+          <td className="usage-mono">{r.lastAt ? fmtDate(new Date(r.lastAt)) : '—'}</td>
+        </tr>
+        {isOpen && (
+          <tr>
+            <td colSpan={COLS} className="asr-detail-cell">
+              <div className="asr-detail">
+                <div className="asr-sec">Ratings & comments<span>{r.ratingCount} ratings · {r.commentCount} comments</span></div>
+                {r.entries.map((e) => (
+                  <div key={e.uid} className="asr-hist">
+                    <div className="asr-hist-h">
+                      {e.name || '(unknown user)'} <span className="asr-muted">· {e.email || e.uid}</span>
+                      <span className="asr-muted"> · {e.updatedAt ? fmtDate(new Date(e.updatedAt)) : '—'}</span>
+                    </div>
+                    <div><span style={{ color: 'var(--warn)' }}>{stars(e.rating)}</span> <span className="asr-muted">({e.rating}/5)</span></div>
+                    {String(e.comment || '').trim() && <div className="asr-hist-x">{e.comment}</div>}
+                  </div>
+                ))}
+              </div>
+            </td>
+          </tr>
+        )}
+      </Fragment>
+    );
+  };
+
+  return (
+    <div>
+      <div className="usage-filters">
+        <label>Owner
+          <select value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">All owners</option>
+            {owners.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+        </label>
+        <label>Area
+          <select value={area} onChange={(e) => setArea(e.target.value)}>
+            <option value="">All areas</option>
+            {AREA_ORDER.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </label>
+        <label>From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label>To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <button type="button" className={`usage-toggle${groupOwner ? ' on' : ''}`} onClick={() => setGroupOwner((v) => !v)}>Group by Owner</button>
+        {(owner || area || from || to) && (
+          <button type="button" className="usage-clear" onClick={() => { setOwner(''); setArea(''); setFrom(''); setTo(''); }}>Clear filters</button>
+        )}
+      </div>
+
+      {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}
+      {items === null && !error && <div className="tl-center"><div className="spin" /><span>กำลังโหลด feedback…</span></div>}
+      {items !== null && (
+        <>
+          <div className="usage-count">{rows.length} Agent/Skill · {rows.reduce((n, r) => n + r.ratingCount, 0)} ratings</div>
+          {rows.length === 0 ? <div className="empty-state">ยังไม่มี feedback ตามเงื่อนไขนี้</div> : (
+            <div className="usage-scroll">
+              <table className="usage-table">
+                <thead><tr><th>Agent/Skill Name</th><th>Owner</th><th>Area</th><th>Ratings</th><th>Comments</th><th>Last feedback</th></tr></thead>
+                {groups.map((g) => (
+                  <tbody key={g.owner ?? 'all'}>
+                    {g.owner !== null && <tr className="usage-group"><td colSpan={COLS}>{g.owner}<span className="usage-badge">{g.rows.length}</span></td></tr>}
+                    {g.rows.map((r) => <Row key={r.agentId} r={r} />)}
+                  </tbody>
+                ))}
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

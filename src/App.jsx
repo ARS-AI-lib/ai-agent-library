@@ -41,7 +41,7 @@ import RoleGroupManagerModal from './components/RoleGroupManagerModal';
 import AssessmentMenuModal from './components/AssessmentMenuModal';
 import AssessmentSettingsModal from './components/AssessmentSettingsModal';
 import ReportModal from './components/ReportModal';
-import UsageReportPage from './components/UsageReportPage';
+import UsageFeedbackPanel from './components/UsageFeedbackPanel';
 import AssessmentResultsPage from './components/AssessmentResultsPage';
 import UploadEndpointFileModal from './components/UploadEndpointFileModal';
 import EditAgentModal from './components/EditAgentModal';
@@ -776,7 +776,7 @@ export default function App() {
         />
       )}
       {showUsage && (
-        <ReportModal label="Agent/Skill Usage" onClose={() => setShowUsage(false)}><UsageReportPage embedded /></ReportModal>
+        <ReportModal label="Usage & Feedback" onClose={() => setShowUsage(false)}><UsageFeedbackPanel canSeeFeedback={role === 'admin' || role === 'committee'} /></ReportModal>
       )}
       {showResults && (
         <ReportModal label="Assessment Results" onClose={() => setShowResults(false)}><AssessmentResultsPage embedded /></ReportModal>

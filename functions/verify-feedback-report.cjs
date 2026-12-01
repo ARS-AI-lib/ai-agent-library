@@ -1,0 +1,59 @@
+// Guard the Feedback report's pure helpers (2026-12-01).
+//   node functions/verify-feedback-report.cjs
+// Loads the SHIPPED src/lib/feedbackReport.js (same loadEsm pattern as verify-usage-page.cjs).
+const fs = require('fs');
+const path = require('path');
+
+const SRC = path.join(__dirname, '..', 'src', 'lib');
+function loadEsm(file) {
+  const code = fs.readFileSync(path.join(SRC, file), 'utf8')
+    .replace(/^\s*import\s[^;]*;\s*$/gm, '')
+    .replace(/^export\s+/gm, '');
+  const decls = [...code.matchAll(/^(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  return new Function(`${code}\n;return { ${[...new Set(decls)].join(', ')} };`)();
+}
+const { filterFeedback, feedbackRows, groupFeedbackRows } = loadEsm('feedbackReport.js');
+
+let fails = 0;
+const eq = (a, b, msg) => {
+  const ok = JSON.stringify(a) === JSON.stringify(b);
+  console.log(`${ok ? '✓' : '✗'} ${msg}`);
+  if (!ok) { console.log('   got     :', JSON.stringify(a)); console.log('   expected:', JSON.stringify(b)); fails += 1; }
+};
+
+const D = (s) => new Date(s).getTime();
+const it = (o) => ({ agentId: 'A', agentName: 'Alpha', owner: 'Team X', area: 'QA', name: 'n', email: 'e', rating: 5, comment: '', updatedAt: D('2026-11-10T05:00:00Z'), ...o });
+const items = [
+  it({ uid: 'u1', rating: 5, comment: 'great', updatedAt: D('2026-11-10T05:00:00Z') }),
+  it({ uid: 'u2', rating: 3, comment: '', updatedAt: D('2026-11-20T05:00:00Z') }),
+  it({ uid: 'u3', agentId: 'B', agentName: 'Beta', owner: 'Team Y', area: 'Development, QA', rating: 1, comment: 'bad', updatedAt: D('2026-10-01T05:00:00Z') }),
+  it({ uid: 'u4', agentId: 'C', agentName: 'Alpha', owner: 'Team Y', area: 'Security', rating: 4, comment: '  ', updatedAt: D('2026-11-25T05:00:00Z') }),
+];
+
+// filters
+eq(filterFeedback(items, {}).length, 4, 'no filter keeps everything');
+eq(filterFeedback(items, { owner: 'Team Y' }).map((x) => x.uid), ['u3', 'u4'], 'owner filter');
+eq(filterFeedback(items, { area: 'QA' }).map((x) => x.uid), ['u1', 'u2', 'u3'], 'area filter matches any of a multi-area agent');
+eq(filterFeedback(items, { from: '2026-11-10', to: '2026-11-20' }).map((x) => x.uid), ['u1', 'u2'], 'date range inclusive on both ends');
+eq(filterFeedback([it({ uid: 'x', updatedAt: D('2026-11-20T16:59:00Z') })], { to: '2026-11-20' }).length, 1, 'end date covers the whole Bangkok day (23:59 ICT)');
+eq(filterFeedback([it({ uid: 'x', updatedAt: D('2026-11-20T17:01:00Z') })], { to: '2026-11-20' }).length, 0, 'end date stops at Bangkok midnight');
+
+// one row per agent (by id, not name)
+const rows = feedbackRows(items);
+eq(rows.map((r) => r.agentId), ['C', 'A', 'B'], 'one row per agentId, newest feedback first');
+eq(rows.filter((r) => r.agentName === 'Alpha').length, 2, 'two agents sharing a name stay separate');
+const a = rows.find((r) => r.agentId === 'A');
+eq([a.ratingCount, a.commentCount], [2, 1], 'counts ratings and non-empty comments');
+eq(a.dist, { 1: 0, 2: 0, 3: 1, 4: 0, 5: 1 }, 'star distribution');
+eq(a.lastAt, D('2026-11-20T05:00:00Z'), 'last feedback date');
+eq(a.entries.map((e) => e.uid), ['u2', 'u1'], 'entries newest first');
+eq(rows.find((r) => r.agentId === 'C').commentCount, 0, 'whitespace-only comment is not a comment');
+eq(feedbackRows([]), [], 'empty input');
+
+// grouping
+const g = groupFeedbackRows(rows);
+eq(g.map((x) => [x.owner, x.rows.length]), [['Team Y', 2], ['Team X', 1]], 'group by owner, biggest first');
+eq(groupFeedbackRows([{ ...rows[0], owner: '' }]).map((x) => x.owner), ['(no owner)'], 'blank owner gets a label');
+
+console.log(fails ? `\n${fails} failed` : '\n✓ all feedback-report cases pass');
+process.exit(fails ? 1 : 0);

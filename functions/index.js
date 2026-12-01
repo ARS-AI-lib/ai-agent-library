@@ -652,7 +652,7 @@ const RATE_LIMITS = {
   // Version history browsing and the usage report are read-only and cheap;
   // note getEndpointFile's 60/min is now SHARED between ordinary downloads and
   // historical ones, which is accepted deliberately rather than discovered.
-  listEndpointVersions: 60, usageReport: 30,
+  listEndpointVersions: 60, usageReport: 30, feedbackReport: 30,
   // Notifications ride along with ordinary UI actions, so the cap is a
   // runaway guard rather than a usage budget. Real volume is ~7 events/WEEK.
   notifyEvent: 60,
@@ -1395,6 +1395,44 @@ exports.listEndpointVersions = onCall(
 // an adoption record, not a click counter. The weekly dedup in
 // recordAgentEvent means a person contributes at most one marker per agent
 // per week, so min(createdAt) across their markers is the true first use.
+// Feedback report (2026-12-01): who rated / commented what. Admin + Committee only — the rest of
+// the app keeps ratings anonymous (/agentStats/{id}/reviews has no uid). /agentRatings and /users
+// are not readable by committee, so this callable is the only path. One item per (agent, rater).
+exports.feedbackReport = onCall(
+  { cors: true, timeoutSeconds: 60, memory: '512MiB' },
+  async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
+    requireCompanyUser(request);
+    assertOrgEmail(request);
+    await enforceRateLimit(request.auth.uid, 'feedbackReport');
+    const role = ((await db.collection('users').doc(request.auth.uid).get()).data() || {}).role;
+    if (role !== 'admin' && role !== 'committee') {
+      throw new HttpsError('permission-denied', 'Only admin or committee can view feedback.');
+    }
+    const [rSnap, agentSnap, userSnap] = await Promise.all([
+      db.collection('agentRatings').get(), db.collection('agents').get(), db.collection('users').get(),
+    ]);
+    const agents = new Map(agentSnap.docs.map((d) => [d.id, d.data() || {}]));
+    const users = new Map(userSnap.docs.map((d) => [d.id, d.data() || {}]));
+    const ms = (v) => (v?.toMillis ? v.toMillis() : null);
+    const items = [];
+    rSnap.docs.forEach((d) => {
+      const x = d.data() || {};
+      const a = agents.get(x.agentId);
+      if (!a) return;
+      const u = users.get(x.uid) || {};
+      items.push({
+        agentId: x.agentId, agentName: a.agentName || '', owner: a.owner || '',
+        area: (Array.isArray(a.approveArea) ? a.approveArea : []).join(', '),
+        uid: x.uid || '', name: u.displayName || '', email: u.email || '',
+        rating: Number(x.rating) || 0, comment: String(x.comment || ''),
+        createdAt: ms(x.createdAt), updatedAt: ms(x.updatedAt) || ms(x.createdAt),
+      });
+    });
+    return { items };
+  },
+);
+
 exports.usageReport = onCall(
   { cors: true, timeoutSeconds: 60, memory: '512MiB' },
   async (request) => {

@@ -104,7 +104,7 @@ export default function Nav({
 
   const reports = [
     canSeeTimeline && { k: 'timeline', label: 'SDLC Timeline', on: () => go('/timeline') },
-    canSeeUsage && { k: 'usage', label: 'Agent/Skill Usage', on: () => { onOpenUsage?.(); close(); } },
+    canSeeUsage && { k: 'usage', label: 'Usage & Feedback', on: () => { onOpenUsage?.(); close(); } },
     canSeeWorkshop && { k: 'workshop', label: 'Workshop', on: () => go('/workshop') },
   ].filter(Boolean);
   const admin = [

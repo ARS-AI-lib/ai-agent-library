@@ -1808,3 +1808,12 @@ Two bugs found while a creator actually went through an approved re-assessment:
    (fresh form, no evidence required) rather than the reassess flow. The now-impossible "allDone but items
    still pending on review" banner + its "go to normal /assess" button were removed as dead code.
 - No rules/functions-schema change — pure logic + one notify callable. Verify: `node functions/verify-assessment-backfill.cjs` (updated 2 cases for the new `isAssessable`).
+
+---
+
+## 45. Usage & Feedback — who rated / commented (2026-12-01)
+
+- ☰ "Agent/Skill Usage" → **"Usage & Feedback"** · popup (`UsageFeedbackPanel.jsx`) has 2 tabs: **Usage** (unchanged `UsageReportPage`) and **Feedback** (`FeedbackReport.jsx`, **admin + committee only**; staff/approver see Usage only).
+- Feedback = 1 row per Agent/Skill (by `agentId`, names aren't unique): ratings count + per-star counts (**no average** — same rule as `/agentStats`), comment count, last feedback date · click a row → each rater's name, email, stars, comment, date · filters Owner / Area / From–To (Bangkok day, on the rating's last change) · Group by Owner.
+- Data: callable **`feedbackReport`** reads `/agentRatings` (uid) + `/users` (name/email) + `/agents`, role re-checked server-side. **Rest of the app stays anonymous** (user decision 2026-12-01: "ผู้บริหารอยากเห็นว่าใคร feedback · หน้าเว็บปกติยังคง anonymous") — the "shown anonymously" comment box stays true for peers. A rating keeps only its latest value (no edit history).
+- Pure logic: `src/lib/feedbackReport.js` · verify `node functions/verify-feedback-report.cjs` (16) · no rules change → deploy = scoped `functions:feedbackReport` + hosting.

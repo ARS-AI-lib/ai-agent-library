@@ -1,0 +1,57 @@
+/**
+ * Feedback report — pure helpers (2026-12-01).
+ *
+ * Admin/Committee only. Items come from the `feedbackReport` callable: one item per
+ * (agent, rater) with the rater's name/email resolved server-side. Ratings stay anonymous
+ * everywhere else in the app (/agentStats/{id}/reviews carries no uid).
+ * No React import, so functions/verify-feedback-report.cjs can load this exact file.
+ */
+
+const BKK_MS = 7 * 3600 * 1000;
+// 'YYYY-MM-DD' as a Bangkok calendar day → [start, end) in epoch ms.
+const dayStart = (d) => Date.parse(`${d}T00:00:00Z`) - BKK_MS;
+
+/** Owner / area / Bangkok-day range filter over items (date = last change of that rating). */
+export function filterFeedback(items, { owner = '', area = '', from = '', to = '' } = {}) {
+  const fromMs = from ? dayStart(from) : null;
+  const toMs = to ? dayStart(to) + 24 * 3600 * 1000 : null;
+  return (items || []).filter((x) => {
+    if (owner && x.owner !== owner) return false;
+    if (area && !String(x.area || '').split(', ').includes(area)) return false;
+    const at = x.updatedAt || 0;
+    if (fromMs !== null && at < fromMs) return false;
+    if (toMs !== null && at >= toMs) return false;
+    return true;
+  });
+}
+
+/** One row per agentId (names are not unique), newest feedback first; entries newest first. */
+export function feedbackRows(items) {
+  const by = new Map();
+  (items || []).forEach((x) => {
+    const r = by.get(x.agentId) || {
+      agentId: x.agentId, agentName: x.agentName, owner: x.owner, area: x.area,
+      ratingCount: 0, commentCount: 0, dist: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, lastAt: 0, entries: [],
+    };
+    r.ratingCount += 1;
+    if (r.dist[x.rating] !== undefined) r.dist[x.rating] += 1;
+    if (String(x.comment || '').trim()) r.commentCount += 1;
+    r.lastAt = Math.max(r.lastAt, x.updatedAt || 0);
+    r.entries.push(x);
+    by.set(x.agentId, r);
+  });
+  const rows = [...by.values()];
+  rows.forEach((r) => r.entries.sort((p, q) => (q.updatedAt || 0) - (p.updatedAt || 0)));
+  return rows.sort((p, q) => q.lastAt - p.lastAt);
+}
+
+/** "Group by Owner": biggest group first, input order kept inside a group. */
+export function groupFeedbackRows(rows) {
+  const by = new Map();
+  (rows || []).forEach((r) => {
+    const k = r.owner || '(no owner)';
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(r);
+  });
+  return [...by.entries()].map(([owner, rs]) => ({ owner, rows: rs })).sort((p, q) => q.rows.length - p.rows.length);
+}
