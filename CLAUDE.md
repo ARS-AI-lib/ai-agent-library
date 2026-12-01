@@ -127,6 +127,7 @@ Tier:
 | ก.ย. | Owner edit / Virtual Assistant / merge ทีมนก (§32) · Role Group AI (§33) · Teams/อีเมลผ่าน Flow · link request · gemini-3.5-flash (§7, §15) · หน้า `/workshop` (`docs/WORKSHOP.md`) |
 | ต.ค. | company-account gate 3 ชั้น (9 ต.ค.) · delay alerts (จันทร์ 13:00) · redesign V7 · External Source · Attach file สำหรับ creator · endpoint versioning + Usage report (`functions/CLAUDE.md` §32) · Library star ใน Workshop (spec 29–30 ต.ค.) · รอบสรุป `docs/CHANGELOG-2026-10-28.md` |
 | พ.ย. | category group sidebar (§34) · Usage page (§35) · Inbox + announcements (§36) |
+| ธ.ค. | User Guide ในแอป `/guide` (§46) |
 
 ### ค้างอยู่ / ต้องเฝ้าดู
 - **ต้อง publish `firestore.rules` ทุกครั้งที่แก้** ผ่าน Console (named DB `ai-agent-lib`) คู่กับ deploy hosting เสมอ
@@ -1817,3 +1818,23 @@ Two bugs found while a creator actually went through an approved re-assessment:
 - Feedback = 1 row per Agent/Skill (by `agentId`, names aren't unique): ratings count + per-star counts (**no average** — same rule as `/agentStats`), comment count, last feedback date · click a row → each rater's name, email, stars, comment, date · filters Owner / Area / From–To (Bangkok day, on the rating's last change) · Group by Owner.
 - Data: callable **`feedbackReport`** reads `/agentRatings` (uid) + `/users` (name/email) + `/agents`, role re-checked server-side. **Rest of the app stays anonymous** (user decision 2026-12-01: "ผู้บริหารอยากเห็นว่าใคร feedback · หน้าเว็บปกติยังคง anonymous") — the "shown anonymously" comment box stays true for peers. A rating keeps only its latest value (no edit history).
 - Pure logic: `src/lib/feedbackReport.js` · verify `node functions/verify-feedback-report.cjs` (16) · no rules change → deploy = scoped `functions:feedbackReport` + hosting.
+
+---
+
+## 46. User Guide — คู่มือผู้ใช้ในแอป `/guide` (2026-12-01, LIVE hosting-only)
+
+Spec `docs/superpowers/specs/2026-12-01-user-guide-design.md` · plan `docs/superpowers/plans/2026-12-01-user-guide.md` · วิธีถ่ายภาพใหม่ `docs/user-guide/RUNBOOK.md`
+
+- **คืออะไร:** คู่มือภาษาไทยสำหรับ role `user` (เข้าระบบ → ค้นหา → รีวิว/ดาวน์โหลด → ALPHA → ลงทะเบียน → Progress/Deploy → อัปเดตไฟล์ endpoint → ขอ Re-assessment → FAQ → Glossary) ใช้ **ภาพหน้าจอจริง 29 ภาพ** พร้อมหมายเลขชี้จุด · ผู้ใช้ปฏิเสธภาพ mockup ที่วาดด้วย HTML ("ต้องเป็นหน้าเว็บจริง")
+- **ที่อยู่:** เมนู ☰ → **User Guide** (แทน Glossary เดิม — `GlossaryModal.jsx` ถูกลบ, `src/lib/glossary.js` ยังอยู่เพราะ hover `<Term>` ใช้) เปิด `GUIDE_URL = '/guide'` (`src/lib/guide.js`) ในแท็บใหม่ → `GuidePage.jsx` บังคับ sign-in (pattern เดียวกับ `/f/{id}`) แล้ว frame `/guide-static/index.html`
+  - ❌ เคยเผยแพร่เป็น Artifact บน claude.ai ก่อน (private → ผู้ใช้อื่นเปิดไม่ได้) ผู้ใช้สั่งย้ายมาเว็บหลัก · Artifact เก่าไม่ได้ใช้แล้ว
+  - ⚠️ **ข้อจำกัด:** `/guide` บังคับ login แต่ไฟล์ static `public/guide-static/*` เป็นไฟล์ของ Hosting เปิดตรงๆ ได้โดยไม่ login (Hosting ไม่มีชั้น auth — เหตุผลเดียวกับ §24) · เนื้อหาเป็นคู่มือ + ภาพข้อมูลสมมติล้วน ไม่มีข้อมูลจริง ถ้าต้องการให้ตัวไฟล์ต้อง login ด้วย ต้องส่งผ่าน callable แบบ `getEndpointFile`
+- **Pipeline (ทำซ้ำได้):**
+  1. `functions/guideFixtures.cjs` + `functions/seed-guide.cjs` — ข้อมูลสมมติทั้งหมด (agent 21 ตัวครอบทุกสถานะ/Tier/Workflow/assessment fail-pending-reopened, config จากค่าคงที่ในโค้ด) · **seed refuse ถ้าไม่ใช่ emulator บน localhost** · ⛔ ห้ามใช้ `.emulator-seed/` หรือ `seed-emulator.cjs export` (ข้อมูล production มีชื่อคนจริง)
+  2. `scripts/guide-shoot.cjs` + `scripts/guide-shots.cjs` — headless Chrome (CDP, ไม่ติดตั้ง dependency) ถ่ายหน้าแอปบน emulator ที่ 1440×2x เป็น `public/guide-static/img/*.webp` และวัดตำแหน่งหมายเลขจาก element จริง → `docs/user-guide/shots.json` · ขั้น AI ตรวจซ้ำกับ ALPHA เรียก Vertex จริงผ่าน functions emulator (ผู้ใช้อนุญาตแล้ว)
+  3. `scripts/build-user-guide.cjs` + `docs/user-guide/guide.css` → `public/guide-static/index.html` (เนื้อหาคู่มืออยู่ในสคริปต์นี้ · hash โค้ดท้ายหน้า = `photographed:` ใน RUNBOOK)
+- **Verify:** `node scripts/verify-user-guide.cjs --manifest --page --menu` (18 เคส: ภาพ/callout, ตัวเลขในข้อความตรงโค้ดจริง — 5 MB, ≥100 ตัวอักษร, เกณฑ์ซ้ำ 70/80, ลิมิตหลักฐาน, retention ไฟล์ = ปัจจุบัน+ก่อนหน้า 1, ไม่มี PII, เมนู + route) · `node functions/verify-guide-fixtures.cjs` (15)
+- **แก้คู่มือ:** แก้ข้อความใน `scripts/build-user-guide.cjs` (หรือถ่ายภาพใหม่ตาม RUNBOOK) → `node scripts/build-user-guide.cjs` → verify → `npm run build` → deploy hosting · ⛔ ถ้าแก้โค้ดที่คู่มืออ้างตัวเลข (เช่น `MIN_DETAIL_LEN`, `dupBlock.js`, `ALLOWED_EXT`) verify จะแดงจนกว่าข้อความจะตรง
+- **Login ใน emulator:** หน้า login มีปุ่มทดสอบที่แสดง email จริง 1 ปุ่ม → ภาพ login ครอปเหนือกล่องนั้นเสมอ
+- Deploy: hosting-only (test `scripts/deploy-test.sh web` → prod `firebase deploy --only hosting`) · สำรอง live ก่อน deploy ด้วย `firebase hosting:clone "${site}:live" "${site}:prod-backup-X"` (⚠️ ใน zsh ต้องใส่ปีกกา `${site}` ไม่งั้น `:l` ถูกตีความเป็น modifier แล้วคำสั่งพัง — เคยพลาดจนไม่มี backup)
+- **ยังค้าง:** ไม่มีเทสต์ว่าลิงก์/ไฟล์ static ใช้ได้บน production (ตรวจมือ: `/guide`, `/guide-static/index.html`, `/guide-static/img/home.webp` = 200) · เมนู item key ยังเป็น `help` (ของ Glossary เดิม ไม่กระทบ)

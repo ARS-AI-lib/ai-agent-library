@@ -54,6 +54,7 @@ repo นี้ = SPA เดียว (Vite + React, ไม่ใช้ router li
 ├── /timeline      → TimelinePage.jsx ← access-gated ผ่าน /config/timeline
 ├── /usage         → UsageReportPage.jsx   ← รายงาน adoption (callable usageReport)
 ├── /workshop      → WorkshopPage.jsx      ← บอร์ด workshop แยกขาดจาก library (ดู docs/WORKSHOP.md)
+├── /guide         → GuidePage.jsx         ← คู่มือผู้ใช้ (บังคับ sign-in แล้ว frame /guide-static/index.html — CLAUDE.md §46)
 └── /f/{agentId}   → FileDownloadPage.jsx  ← ประตู SSO ก่อนโหลดไฟล์แนบ (ดู CLAUDE.md §24)
 ```
 

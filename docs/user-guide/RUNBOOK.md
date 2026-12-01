@@ -20,3 +20,10 @@ Everything runs on the local emulator with fictional data. Nothing here touches 
 4. Reload. The library shows 20 items; My Submissions shows 9. ALPHA and the duplicate check call real Vertex AI through the Functions emulator (user approved, 2026-12-01, sample data only).
 5. Capture at 1440 wide, light theme. Crop out anything that shows an account other than `emu.*`: the login page lists a real address in its emulator-only button panel, so the login shot stops above that panel.
 6. Check: `node scripts/verify-user-guide.cjs --manifest`
+7. Build the page and ship it (the guide is served by the app itself at `/guide`):
+   ```bash
+   node scripts/build-user-guide.cjs          # writes public/guide-static/index.html (images live in public/guide-static/img)
+   node scripts/verify-user-guide.cjs --manifest --page --menu
+   npm run build && firebase deploy --only hosting --project wolfy-481609   # ask first: production
+   ```
+   Back up the live site first: `firebase hosting:clone "${site}:live" "${site}:prod-backup-guide" --project wolfy-481609` for `wolfy-ai-library` and `wolfy-481609` (use the braces in zsh).

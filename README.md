@@ -76,4 +76,5 @@ firestore.rules   Security rules — publish ผ่าน Console เท่า�
 | [`docs/MOVE-TO-NEW-MACHINE.md`](docs/MOVE-TO-NEW-MACHINE.md) | ย้ายเครื่องทำงาน |
 | [`docs/WORKSHOP.md`](docs/WORKSHOP.md) | หน้า `/workshop` |
 | [`docs/SETUP-AUTONOMY.md`](docs/SETUP-AUTONOMY.md) | ตั้งค่าโหมดทำงานอัตโนมัติของ Claude ในโปรเจกต์นี้ |
+| [`docs/user-guide/RUNBOOK.md`](docs/user-guide/RUNBOOK.md) | คู่มือผู้ใช้ (`/guide`) — วิธีถ่ายภาพหน้าจอใหม่และสร้างหน้าคู่มือ (ดู `CLAUDE.md` §46) |
 | `CHANGELOG.md` | บันทึกประวัติ Phase 1–3 (ก.ค. 2026 ลงไป) — เหตุการณ์หลังจากนั้นอยู่ใน `CLAUDE.md` ตามเลข § แทน |

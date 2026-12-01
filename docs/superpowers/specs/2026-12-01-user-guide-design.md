@@ -97,3 +97,7 @@ Date: 2026-12-01 · Status: approved by user 2026-12-01
 - เก็บ `src/lib/glossary.js` ไว้ (ใช้กับ hover `<Term>` ด้วย) — แต่เนื้อหา 16 คำในนั้นต้องไปอยู่เป็นหัวข้อ **Glossary** ในคู่มือ (ทุก `GLOSSARY[].k` ต้องปรากฏในหน้า — verify script ตรวจ)
 - URL คู่มือเป็นค่าคงที่เดียวใน `src/lib/guide.js` (`GUIDE_URL`)
 - ⚠️ Artifact เป็น private — ผู้ใช้อื่นเปิดลิงก์ไม่ได้จนกว่าเจ้าของจะตั้ง Share เอง (Claude ตั้งให้ไม่ได้) และ **ห้าม deploy จนกว่าผู้ใช้ตัดสินเรื่องที่โฮสต์คู่มือ** (artifact ที่แชร์ vs. เสิร์ฟเป็นหน้าในแอปหลัง SSO)
+
+## Update 2026-12-01 (after the first publish): hosting moved into the app
+
+The Artifact was private, so other staff could not open the menu link. The user asked for the guide on the main site. It is now served by the app at `/guide` (sign-in gated, `GuidePage.jsx` frames `/guide-static/index.html`); images moved to `public/guide-static/img`; `GUIDE_URL = '/guide'`. The static files themselves are public Hosting files (no auth layer) and hold only fictional data. See CLAUDE.md §46.
