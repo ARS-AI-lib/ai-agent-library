@@ -2371,6 +2371,7 @@ exports.sendDelayDigest = onTaskDispatched(
 // Creators of already-live Agents/Skills (>=90%) assess them once, retroactively. Callables stay thin:
 // validate → assessmentBackfillRules (pure) → write → notify. Server re-derives verdict/tier/recipients.
 const BF = require('./assessmentBackfillRules');
+const { esc, frameHtml } = require('./messageFrame');
 const BF_APP_URL = process.env.CANONICAL_ORIGIN || 'https://wolfy-ai-library.web.app';
 
 async function bfPrep(request, name, allowed) {
@@ -2500,7 +2501,16 @@ async function bfNotify(agent, subject, to, lines, linkOverride) {
   const text = [`Agent/Skill: ${agent.agentName || ''}`, ...lines].join('\n');
   const link = linkOverride || `${BF_APP_URL}/?agent=${encodeURIComponent(agent.id)}`;
   if (!to.length) return;
-  try { await sendMail(db, { to, subject, text, title: subject, link, cardLines: lines, ctaLabel: 'เปิดรายการ' }); } catch (e) { console.error('assessment notify failed', agent.id); }
+  // The Teams Flow email branch uses `html` as the whole body — without it the mail reads "undefined".
+  // "[label](url)" rows (http/https only) become real anchors; everything else is escaped text.
+  const row = (l) => {
+    const m = String(l).match(/^(.*?)\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)(.*)$/);
+    const inner = m ? `${esc(m[1])}<a href="${esc(m[3])}">${esc(m[2])}</a>${esc(m[4])}` : esc(l);
+    return `<p style="margin:0 0 10px">${inner}</p>`;
+  };
+  const body = `<p style="margin:0 0 10px">Agent/Skill: <strong>${esc(agent.agentName || '')}</strong></p>${lines.map(row).join('')}`;
+  const html = frameHtml(body, { cta: { label: 'เปิดรายการ', link } });
+  try { await sendMail(db, { to, subject, text, html, title: subject, link, cardLines: lines, ctaLabel: 'เปิดรายการ' }); } catch (e) { console.error('assessment notify failed', agent.id); }
 }
 
 // The test site shares the bucket with production: keep its evidence under its own prefix.
