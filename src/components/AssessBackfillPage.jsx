@@ -276,7 +276,7 @@ export default function AssessBackfillPage() {
                           <div className="fhelp">อย่างน้อย 20 ตัวอักษร</div>
                         </div>
                         <div className="fg full">
-                          <label>Attach files</label>
+                          <label>แนบหลักฐานการแก้ไข</label>
                           <input type="file" multiple accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt" onChange={(e) => { addFiles([...e.target.files]); e.target.value = ''; }} />
                           <div className="fhelp">รูปภาพ (png, jpg, gif, webp), txt หรือ pdf — รวมไม่เกิน 5 MB · ไม่บังคับ</div>
                           {files.length > 0 && (
