@@ -1,0 +1,265 @@
+<title>AI Agent Library User Guide</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: sticky side contents + one reading column; tokens mirror the app (theme.css) */
+:root{
+  --bg:#f8fafd; --sf:#fff; --sf2:#f1f5fb; --bd:#dde3ee;
+  --tx:#182135; --tx2:#46516d; --mu:#5f6b85;
+  --accent:#2f6bff; --accent-soft:rgba(47,107,255,.10); --on-accent:#fff;
+  --td:#6b7280; --ip:#b7791f; --pilot:#3d5a8e; --ru:#15803d;
+  --warn:#b45309; --warn-soft:rgba(217,119,6,.10);
+  --font:"IBM Plex Sans Thai Looped",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12151d; --sf:#1a1e29; --sf2:#232838; --bd:#323a4f;
+  --tx:#e7eaf3; --tx2:#b7bfd6; --mu:#8891ac;
+  --accent:#7495e7; --accent-soft:rgba(116,149,231,.16); --on-accent:#0d1220;
+  --td:#9ca3af; --ip:#f5a623; --pilot:#7d9bd1; --ru:#4ade80;
+  --warn:#f59e0b; --warn-soft:rgba(245,158,11,.12); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12151d; --sf:#1a1e29; --sf2:#232838; --bd:#323a4f;
+  --tx:#e7eaf3; --tx2:#b7bfd6; --mu:#8891ac;
+  --accent:#7495e7; --accent-soft:rgba(116,149,231,.16); --on-accent:#0d1220;
+  --td:#9ca3af; --ip:#f5a623; --pilot:#7d9bd1; --ru:#4ade80;
+  --warn:#f59e0b; --warn-soft:rgba(245,158,11,.12); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--tx);font-family:var(--font);font-size:15.5px;line-height:1.75}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:20px;padding-block:32px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px}
+nav.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 24px);align-self:start;font-size:13.5px;max-height:calc(100vh - 48px);overflow:auto}
+nav.toc p{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin:0 0 8px;font-weight:600}
+nav.toc ol{list-style:none;margin:0;padding:0;display:grid;gap:2px;counter-reset:t}
+nav.toc a{display:block;padding:5px 10px;border-radius:6px;color:var(--tx2);text-decoration:none;counter-increment:t}
+nav.toc a::before{content:counter(t) ". ";color:var(--mu);font-variant-numeric:tabular-nums}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--accent-soft);color:var(--accent);outline:none}
+main{min-width:0}
+header.hero{border-bottom:1px solid var(--bd);padding-bottom:28px;margin-bottom:8px}
+.eyebrow{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:600}
+h1{font-size:clamp(28px,4vw,38px);line-height:1.25;margin:6px 0 12px;text-wrap:balance}
+.lede{color:var(--tx2);max-width:64ch;margin:0 0 8px}
+.meta{color:var(--mu);font-size:13.5px;margin:0}
+section{padding-top:40px;scroll-margin-top:16px}
+h2{font-size:23px;margin:0 0 14px;text-wrap:balance;display:flex;gap:12px;align-items:baseline}
+.sn{font-family:var(--mono);font-size:14px;color:var(--accent);font-variant-numeric:tabular-nums}
+h3{font-size:16.5px;margin:26px 0 6px}
+p,li{max-width:70ch}
+ul,ol{padding-left:22px}
+code{font-family:var(--mono);font-size:.86em;background:var(--sf2);border:1px solid var(--bd);border-radius:4px;padding:1px 5px}
+.note{background:var(--warn-soft);border-left:3px solid var(--warn);padding:10px 14px;border-radius:0 8px 8px 0;margin:16px 0;max-width:none}
+.tip{background:var(--accent-soft);border-left:3px solid var(--accent);padding:10px 14px;border-radius:0 8px 8px 0;margin:16px 0;max-width:none}
+.tbl{overflow-x:auto;margin:14px 0;border:1px solid var(--bd);border-radius:10px;background:var(--sf)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--bd);vertical-align:top}
+th{background:var(--sf2);font-weight:600;font-size:13px;color:var(--tx2)}
+tr:last-child td{border-bottom:0}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:2px 10px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.p-td{color:var(--td)}.p-ip{color:var(--ip)}.p-pilot{color:var(--pilot)}.p-ru{color:var(--ru)}
+.num{font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:13px}
+
+/* Screenshots: the frame stays light even in dark mode because the app shots are light */
+figure.shot{margin:18px 0 22px;max-width:100%}
+.frame{position:relative;border:1px solid var(--bd);border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 1px 3px rgba(20,30,60,.08)}
+.frame img{display:block;width:100%;height:auto}
+.marks{position:absolute;inset:0;pointer-events:none}
+.co{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:#2f6bff;color:#fff;font:600 12.5px/24px var(--font);text-align:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.35)}
+.co-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;max-width:none}
+.co-list li{display:flex;gap:10px;align-items:flex-start;max-width:none;font-size:14.5px;color:var(--tx2)}
+.co-list .n{flex:none;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font:600 12px/22px var(--font);text-align:center;margin-top:2px}
+
+details{border:1px solid var(--bd);border-radius:10px;background:var(--sf);padding:0 14px;margin:8px 0}
+summary{cursor:pointer;padding:11px 0;font-weight:600}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+details p{margin-top:0}
+dl.gloss{display:grid;gap:0;border:1px solid var(--bd);border-radius:10px;background:var(--sf);overflow:hidden;margin:0}
+dl.gloss>div{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:16px;padding:10px 14px;border-bottom:1px solid var(--bd)}
+dl.gloss>div:last-child{border-bottom:0}
+dl.gloss dt{font-weight:600}
+dl.gloss dd{margin:0;color:var(--tx2);max-width:none}
+footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--bd);color:var(--mu);font-size:13px}
+@media (max-width:820px){
+  .wrap{grid-template-columns:1fr;gap:12px;padding-inline:16px}
+  nav.toc{position:static;max-height:none;background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:12px}
+  nav.toc ol{grid-template-columns:1fr 1fr}
+  dl.gloss>div{grid-template-columns:1fr;gap:2px}
+  .co{width:20px;height:20px;font-size:11px;line-height:20px}
+}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+
+</style>
+<div class="wrap">
+<nav class="toc" aria-label="สารบัญ"><p>สารบัญ</p><ol><li><a href="#start">เข้าสู่ระบบ</a></li><li><a href="#screen">รู้จักหน้าจอ</a></li><li><a href="#find">ค้นหาและอ่านการ์ด</a></li><li><a href="#detail">ดูรายละเอียด นำไปใช้ และรีวิว</a></li><li><a href="#alpha">ถาม ALPHA</a></li><li><a href="#register">ลงทะเบียน Agent หรือ Skill ใหม่</a></li><li><a href="#track">ติดตามงานของฉัน</a></li><li><a href="#progress">อัปเดต Progress และขอ Deploy</a></li><li><a href="#endpoint-version">อัปเดตไฟล์ Endpoint เป็นเวอร์ชันใหม่</a></li><li><a href="#reassess">ขอ Re-assessment เมื่อแบบประเมินไม่ผ่าน</a></li><li><a href="#faq">คำถามที่พบบ่อย</a></li><li><a href="#glossary">Glossary ศัพท์ที่ใช้ในระบบ</a></li></ol></nav>
+<main>
+<header class="hero">
+  <div class="eyebrow">คู่มือผู้ใช้ · Powered by Wolfy</div>
+  <h1>AI Agent Library</h1>
+  <p class="lede">ทะเบียนกลางของ AI Agent และ Skill ในองค์กร ใช้ค้นหาว่ามีเครื่องมือ AI อะไรอยู่แล้ว ตัวไหนพร้อมใช้ และลงทะเบียนของใหม่โดยมี AI ช่วยตรวจว่าซ้ำกับของเดิมหรือไม่ อ่านจบแล้วใช้งานเองได้โดยไม่ต้องมีคนสอน</p>
+  <p class="meta">ภาพทุกภาพเป็นหน้าจอจริงของระบบ ใช้ข้อมูลสมมติ หมายเลขในภาพตรงกับรายการใต้ภาพ</p>
+</header>
+<section id="start"><h2><span class="sn">1</span>เข้าสู่ระบบ</h2>
+<p>เปิดเว็บ <code>wolfy-ai-library.web.app</code> แล้วกด <b>Sign in with Google</b> เลือกบัญชีบริษัท ระบบรับเฉพาะอีเมล <code>@arise.tech</code> และ <code>@infinitaskt.com</code> ที่ยืนยันอีเมลแล้ว</p>
+<figure class="shot"><div class="frame"><img src="img/login.webp" alt="หน้า sign in ของ AI Agent Library มีปุ่ม Sign in with Google" loading="lazy"><div class="marks"><span class="co" style="left:71.4%;top:87%" aria-hidden="true">1</span></div></div><ol class="co-list"><li><span class="n">1</span><span>กด Sign in with Google แล้วเลือกบัญชีบริษัท (@arise.tech หรือ @infinitaskt.com)</span></li></ol></figure>
+<p>เข้าครั้งแรก ระบบสร้างบัญชีให้อัตโนมัติด้วยสิทธิ์ <b>user</b> ค้นหา ใช้แชท ให้รีวิว ลงทะเบียน และอัปเดตงานของตัวเองได้ทันที</p>
+<div class="note">ถ้าเข้าไม่ได้ ให้ตรวจว่าเลือกบัญชีบริษัท ไม่ใช่ Gmail ส่วนตัว หรือบัญชีที่ยังไม่ได้ยืนยันอีเมล</div></section>
+<section id="screen"><h2><span class="sn">2</span>รู้จักหน้าจอ</h2>
+<p>หน้าแรกคือคลัง Agent และ Skill ทั้งหมดที่อนุมัติแล้ว ปุ่มและช่องที่ใช้บ่อยอยู่แถวบนสุด</p>
+<figure class="shot"><div class="frame"><img src="img/home.webp" alt="หน้าแรกของคลัง: แท็บ ช่องค้นหา ตัวกรอง Sidebar และปุ่มด้านขวาบน" loading="lazy"><div class="marks"><span class="co" style="left:24.1%;top:3.5%" aria-hidden="true">1</span><span class="co" style="left:50.1%;top:3.5%" aria-hidden="true">2</span><span class="co" style="left:1.7%;top:8.3%" aria-hidden="true">3</span><span class="co" style="left:1%;top:18.4%" aria-hidden="true">4</span><span class="co" style="left:94.4%;top:3.5%" aria-hidden="true">5</span><span class="co" style="left:97.2%;top:3.5%" aria-hidden="true">6</span><span class="co" style="left:88.6%;top:9.9%" aria-hidden="true">7</span><span class="co" style="left:95.6%;top:9.9%" aria-hidden="true">8</span><span class="co" style="left:95.3%;top:95.4%" aria-hidden="true">9</span></div></div><ol class="co-list"><li><span class="n">1</span><span>แท็บ: Agent Library คือคลังทั้งหมด, SDLC AI Adoption ดูว่าแต่ละขั้นตอน SDLC มี AI ช่วยแล้วกี่ตัว</span></li><li><span class="n">2</span><span>ช่องค้นหา พิมพ์ชื่อ เจ้าของ คำอธิบาย หรือความสามารถ (กด ⌘K เพื่อโฟกัส)</span></li><li><span class="n">3</span><span>แถบตัวกรอง: VIEW จัดกลุ่ม, SORT เรียงลำดับ, OWNER / ROLE / TIER / REUSABLE / TYPE กรองรายการ</span></li><li><span class="n">4</span><span>Sidebar เลือกหมวด (Category) ที่สนใจ แบ่งเป็นกลุ่มที่กดยุบ/ขยายได้</span></li><li><span class="n">5</span><span>งานที่คุณส่งไว้ (My Submissions) ตัวเลขแดงคือรายการที่รอคุณทำบางอย่าง</span></li><li><span class="n">6</span><span>เมนู ☰ รวม Export Data, User Guide, สลับธีมสว่าง/มืด และ Sign out</span></li><li><span class="n">7</span><span>Inbox รวมประกาศและสถานะคำขอของคุณ</span></li><li><span class="n">8</span><span>New ลงทะเบียน Agent หรือ Skill ใหม่</span></li><li><span class="n">9</span><span>Ask ALPHA ผู้ช่วยแชทถามหาเครื่องมือที่เหมาะกับงาน</span></li></ol></figure>
+<p>เมนู ☰ มุมขวาบนรวมคำสั่งรอง: My Submissions, Export Data, Attach Endpoint File, ลิงก์ไปแอป AI Governance, <b>User Guide</b> (คู่มือนี้ และ Glossary อยู่ท้ายคู่มือ), สลับธีม และ Sign out</p>
+<figure class="shot"><div class="frame"><img src="img/menu.webp" alt="เมนู ☰: My Submissions, Export Data, Attach Endpoint File, User Guide, ธีม และ Sign out" loading="lazy"><div class="marks"><span class="co" style="left:50%;top:18.2%" aria-hidden="true">1</span><span class="co" style="left:50%;top:32.8%" aria-hidden="true">2</span><span class="co" style="left:50%;top:40.5%" aria-hidden="true">3</span><span class="co" style="left:50%;top:55.1%" aria-hidden="true">4</span><span class="co" style="left:50%;top:69.7%" aria-hidden="true">5</span><span class="co" style="left:50%;top:84.3%" aria-hidden="true">6</span><span class="co" style="left:50%;top:94.7%" aria-hidden="true">7</span></div></div><ol class="co-list"><li><span class="n">1</span><span>My Submissions: งานที่คุณส่งไว้ (ทางลัดเดียวกับปุ่มบนแถบ)</span></li><li><span class="n">2</span><span>Export Data: ดาวน์โหลดรายการเป็นไฟล์ CSV</span></li><li><span class="n">3</span><span>Attach Endpoint File: อัปโหลดไฟล์เวอร์ชันใหม่ (ขึ้นเมื่อคุณมีงานที่ Deploy อนุมัติแล้ว)</span></li><li><span class="n">4</span><span>AI Governance: แอปที่เกี่ยวข้อง เปิดในแท็บใหม่</span></li><li><span class="n">5</span><span>User Guide: คู่มือนี้ เปิดในแท็บใหม่ รวมคำอธิบายศัพท์ (Glossary) ไว้ท้ายคู่มือ</span></li><li><span class="n">6</span><span>สลับธีมสว่างหรือมืด</span></li><li><span class="n">7</span><span>Sign out ออกจากระบบ</span></li></ol></figure>
+<ul>
+  <li><b>SDLC AI Adoption</b> แสดงว่าแต่ละขั้นตอนของการพัฒนาซอฟต์แวร์ (SDLC) มี AI ช่วยอยู่กี่ตัว ขั้นไหนยังว่าง เหมาะกับการหาโอกาสสร้างของใหม่</li>
+  <li>บางคนจะเห็นแท็บ <b>Dashboard</b> และเมนู Timeline เพิ่ม ซึ่งขึ้นตามสิทธิ์ ถ้าไม่เห็นก็ไม่ผิดปกติ</li>
+</ul></section>
+<section id="find"><h2><span class="sn">3</span>ค้นหาและอ่านการ์ด</h2>
+<p>พิมพ์ในช่องค้นหา หรือเลือกหมวดจาก Sidebar ซ้ายมือ แต่ละรายการเป็นการ์ดใบเดียว อ่านได้ 4 จุดหลัก</p>
+<figure class="shot"><div class="frame"><img src="img/card.webp" alt="การ์ด Agent ตัวอย่าง: Tier, สถานะ, ชื่อ, คำอธิบาย, ทีมเจ้าของ และจำนวนการใช้งาน" loading="lazy"><div class="marks"><span class="co" style="left:20.3%;top:20.1%" aria-hidden="true">1</span><span class="co" style="left:63.6%;top:20.1%" aria-hidden="true">2</span><span class="co" style="left:85.8%;top:20.1%" aria-hidden="true">3</span><span class="co" style="left:20.6%;top:82.7%" aria-hidden="true">4</span><span class="co" style="left:46.6%;top:82.7%" aria-hidden="true">5</span><span class="co" style="left:67.5%;top:82.7%" aria-hidden="true">6</span></div></div><ol class="co-list"><li><span class="n">1</span><span>Tier และประเภท: T2 Agent = Agent ใช้ภายใน</span></li><li><span class="n">2</span><span>สถานะความพร้อมใช้ (Ready to Use = ใช้ได้เต็มที่)</span></li><li><span class="n">3</span><span>ไอคอนลิงก์ เปิด endpoint ของงานนี้ในแท็บใหม่</span></li><li><span class="n">4</span><span>ทีมเจ้าของ ติดต่อทีมนี้เมื่อมีคำถาม</span></li><li><span class="n">5</span><span>จำนวนรีวิวที่ได้รับ</span></li><li><span class="n">6</span><span>จำนวนคนที่ใช้งานแล้ว</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/controls.webp" alt="แถบ VIEW SORT และตัวกรอง พร้อมตัวนับสถานะ To Do, In Progress, Pilot, Ready to Use" loading="lazy"><div class="marks"><span class="co" style="left:5.8%;top:41.6%" aria-hidden="true">1</span><span class="co" style="left:14.9%;top:41.6%" aria-hidden="true">2</span><span class="co" style="left:35.9%;top:41.6%" aria-hidden="true">3</span><span class="co" style="left:65.1%;top:71.6%" aria-hidden="true">4</span><span class="co" style="left:95.7%;top:77.7%" aria-hidden="true">5</span></div></div><ol class="co-list"><li><span class="n">1</span><span>VIEW: จัดกลุ่มการ์ดตาม Category, Owner, Role, Ability หรือ Popularity</span></li><li><span class="n">2</span><span>SORT: เรียงตาม Create Date, Launch Date ฯลฯ ภายในแต่ละกลุ่ม</span></li><li><span class="n">3</span><span>TIER: กรองเฉพาะ T1–T4</span></li><li><span class="n">4</span><span>ตัวนับสถานะ กดเพื่อกรองเฉพาะสถานะนั้น</span></li><li><span class="n">5</span><span>สลับมุมมอง Cards / List</span></li></ol></figure>
+<h3>สถานะความพร้อมใช้</h3>
+<p>สีของป้ายสถานะบอกว่าหยิบไปใช้ได้หรือยัง คำนวณจากความคืบหน้า (Progress) ของงานนั้น</p>
+<div class="tbl"><table>
+<tr><th>สถานะ</th><th>Progress</th><th>ความหมาย</th></tr>
+<tr><td><span class="pill p-ru">Ready to Use</span></td><td class="num">100%</td><td>ใช้ได้เต็มที่</td></tr>
+<tr><td><span class="pill p-pilot">Pilot</span></td><td class="num">90–99%</td><td>ใช้ได้ แต่ยังทดสอบอยู่</td></tr>
+<tr><td><span class="pill p-ip">In Progress</span></td><td class="num">11–89%</td><td>กำลังพัฒนา ยังไม่ควรนำไปใช้</td></tr>
+<tr><td><span class="pill p-td">To Do</span></td><td class="num">0–10%</td><td>เพิ่งเริ่มหรือยังไม่เริ่ม</td></tr>
+</table></div>
+<h3>Tier T1 ถึง T4</h3>
+<p>ระบบจัดให้เองจากสองเรื่อง คือเป็น Skill หรือ Agent และใช้ภายในหรือลูกค้าโต้ตอบเอง ยิ่งเลขสูง การตรวจก่อนปล่อยยิ่งเข้มข้น</p>
+<div class="tbl"><table>
+<tr><th></th><th>Internal Use (ใช้ภายใน)</th><th>Customer Facing (ลูกค้าโต้ตอบเอง)</th></tr>
+<tr><th>Skill</th><td><b>T1</b></td><td><b>T3</b></td></tr>
+<tr><th>Agent</th><td><b>T2</b></td><td><b>T4</b></td></tr>
+</table></div>
+<p>ป้ายอื่นที่อาจเห็น: <b>Agent+Skill</b> คือ Agent ที่มี Skill ผูกอยู่, <b>Workflow skills</b> คือชุด Skill ที่ต่อกันเป็นลำดับขั้น ศัพท์ทั้งหมดอยู่ในหัวข้อ Glossary ท้ายคู่มือ</p></section>
+<section id="detail"><h2><span class="sn">4</span>ดูรายละเอียด นำไปใช้ และรีวิว</h2>
+<p>คลิกการ์ดเพื่อเปิดหน้ารายละเอียด</p>
+<figure class="shot"><div class="frame"><img src="img/detail.webp" alt="หน้ารายละเอียดของ Agent: สถานะการส่งมอบ ข้อมูลทีม และลิงก์ไปยังตัวงาน" loading="lazy"><div class="marks"><span class="co" style="left:7.8%;top:4.9%" aria-hidden="true">1</span><span class="co" style="left:84.8%;top:4.9%" aria-hidden="true">2</span><span class="co" style="left:9.7%;top:18%" aria-hidden="true">3</span><span class="co" style="left:15.4%;top:43.9%" aria-hidden="true">4</span><span class="co" style="left:5.1%;top:48.1%" aria-hidden="true">5</span><span class="co" style="left:9%;top:61.2%" aria-hidden="true">6</span></div></div><ol class="co-list"><li><span class="n">1</span><span>Tier และ Reusable: ทีมอื่นนำไปใช้ต่อได้หรือไม่</span></li><li><span class="n">2</span><span>ปุ่ม More: คำสั่งเพิ่มเติม เช่น เปลี่ยนชื่อ หรือเก็บเข้า Archive (ขึ้นเฉพาะเมื่อคุณมีสิทธิ์)</span></li><li><span class="n">3</span><span>Delivery: สถานะ ความคืบหน้า และวัน Launch</span></li><li><span class="n">4</span><span>Endpoint: ลิงก์ไปใช้งานจริง กดแล้วเปิดแท็บใหม่</span></li><li><span class="n">5</span><span>Skill: Skill ที่ Agent ตัวนี้เรียกใช้ร่วมกัน</span></li><li><span class="n">6</span><span>Permitted Domains / Prohibited Uses: ขอบเขตที่ใช้ได้และสิ่งที่ห้ามใช้</span></li></ol></figure>
+<h3>นำไปใช้งาน</h3>
+<ul>
+  <li><b>Endpoint</b> คือทางเข้าไปใช้งานจริง ถ้าเป็นลิงก์ภายนอก จะเปิดในแท็บใหม่และการ์ดจะมีป้าย "ลิงก์ภายนอก"</li>
+  <li>ถ้าเป็นไฟล์ที่แนบไว้ในระบบ ลิงก์จะเป็นรูป <code>/f/…</code> ทุกคนต้อง sign in ด้วยบัญชีบริษัทก่อนจึงโหลดได้ แม้จะเอาลิงก์ไปแปะในแชทให้คนอื่นก็ตาม</li>
+  <li><b>File History</b> เก็บไฟล์ล่าสุดและเวอร์ชันก่อนหน้า ทุกคนโหลดเวอร์ชันล่าสุดได้ ส่วนเวอร์ชันเก่ากว่านั้นโหลดได้เฉพาะ Creator และ admin</li>
+</ul>
+<figure class="shot"><div class="frame"><img src="img/detail_files.webp" alt="งานที่มีไฟล์แนบ: ปุ่มดาวน์โหลดและประวัติไฟล์ (File History)" loading="lazy"><div class="marks"><span class="co" style="left:6.7%;top:28.8%" aria-hidden="true">1</span><span class="co" style="left:49.7%;top:67.3%" aria-hidden="true">2</span></div></div><ol class="co-list"><li><span class="n">1</span><span>ไฟล์ปัจจุบัน ต้อง sign in ก่อนจึงดาวน์โหลดได้</span></li><li><span class="n">2</span><span>File History: เวอร์ชันล่าสุดโหลดได้ทุกคน เวอร์ชันเก่ากว่าโหลดได้เฉพาะ Creator และ admin</span></li></ol></figure>
+<h3>ให้คะแนนและรีวิว</h3>
+<figure class="shot"><div class="frame"><img src="img/detail_review.webp" alt="ส่วน Feedback &amp; Review: กราฟจำนวนดาว ช่องให้คะแนน และความเห็นของผู้ใช้อื่น" loading="lazy"><div class="marks"><span class="co" style="left:27.4%;top:40.5%" aria-hidden="true">1</span><span class="co" style="left:49.7%;top:56.3%" aria-hidden="true">2</span><span class="co" style="left:25.3%;top:62.9%" aria-hidden="true">3</span><span class="co" style="left:9.7%;top:71.1%" aria-hidden="true">4</span></div></div><ol class="co-list"><li><span class="n">1</span><span>จำนวนรีวิวแยกตามดาว แสดงเป็นจำนวนจริง ไม่ใช่ค่าเฉลี่ย</span></li><li><span class="n">2</span><span>Opened / Used / Found in search: จำนวนครั้งที่เปิดดู ใช้งาน และปรากฏในผลค้นหา</span></li><li><span class="n">3</span><span>กดดาวเพื่อให้คะแนน (ให้ได้เฉพาะงานที่อนุมัติแล้ว และไม่ใช่งานของคุณเอง)</span></li><li><span class="n">4</span><span>ความเห็นของผู้ใช้อื่น ไม่แสดงชื่อผู้รีวิว</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/detail_rate.webp" alt="หลังกดดาว จะมีช่องเขียนความเห็นแบบไม่เปิดเผยชื่อ และปุ่มส่งคะแนน" loading="lazy"><div class="marks"><span class="co" style="left:26.9%;top:46.3%" aria-hidden="true">1</span><span class="co" style="left:49.7%;top:53.5%" aria-hidden="true">2</span><span class="co" style="left:85.5%;top:62.7%" aria-hidden="true">3</span></div></div><ol class="co-list"><li><span class="n">1</span><span>กดดาวที่ต้องการ (1 ถึง 5)</span></li><li><span class="n">2</span><span>เขียนความเห็นเพิ่มได้ ไม่บังคับ ผู้อื่นจะไม่เห็นชื่อคุณ</span></li><li><span class="n">3</span><span>กดส่งคะแนน (ถ้าเคยให้แล้ว ปุ่มนี้จะเป็นการแก้คะแนนเดิม)</span></li></ol></figure>
+<ul>
+  <li>ให้ได้เฉพาะงานที่อนุมัติแล้วและยังไม่ถูกเก็บเข้า Archive และให้คะแนนงานที่คุณเป็น Creator เองไม่ได้</li>
+  <li>ความเห็นเป็นแบบไม่เปิดเผยชื่อ คนอื่นเห็นเฉพาะดาวและข้อความ</li>
+  <li>กราฟแสดงจำนวนรีวิวจริงในแต่ละดาว ไม่แสดงค่าเฉลี่ย เพราะงานส่วนใหญ่ยังมีรีวิวไม่กี่ราย</li>
+</ul></section>
+<section id="alpha"><h2><span class="sn">5</span>ถาม ALPHA</h2>
+<p>ALPHA คือผู้ช่วยแชทที่ตอบจากข้อมูลจริงในคลังเท่านั้น กดปุ่ม <b>Ask ALPHA</b> มุมขวาล่างแล้วถามเป็นภาษาธรรมดา</p>
+<figure class="shot"><div class="frame"><img src="img/alpha_open.webp" alt="หน้าต่างแชท ALPHA ที่เพิ่งเปิด" loading="lazy"><div class="marks"><span class="co" style="left:43.9%;top:92.9%" aria-hidden="true">1</span><span class="co" style="left:5.9%;top:50%" aria-hidden="true">2</span></div></div><ol class="co-list"><li><span class="n">1</span><span>ช่องพิมพ์คำถาม กด Enter เพื่อส่ง</span></li><li><span class="n">2</span><span>ลากขอบซ้ายของหน้าต่างเพื่อขยายความกว้าง (ปรับได้ 340 ถึง 640 px)</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/alpha_answer.webp" alt="ALPHA ตอบคำถามด้วยการ์ดของ Agent และ Skill ที่มีอยู่จริงในคลัง" loading="lazy"><div class="marks"><span class="co" style="left:68.9%;top:30%" aria-hidden="true">1</span><span class="co" style="left:42.1%;top:51%" aria-hidden="true">2</span></div></div><ol class="co-list"><li><span class="n">1</span><span>การ์ดผลลัพธ์: ชื่อ สถานะ และเหตุผลที่ตรงกับคำถาม มาจากข้อมูลจริงในคลังเท่านั้น</span></li><li><span class="n">2</span><span>ไอคอนลิงก์ เปิด endpoint ของรายการนั้น</span></li></ol></figure>
+<h3>ตัวอย่างคำถาม</h3>
+<ul>
+  <li>มี agent ช่วยเขียน user story ไหม</li>
+  <li>process 2.2 มีตัวไหนพร้อมใช้บ้าง</li>
+  <li>ขั้นตอนไหนของ SDLC ยังไม่มี AI ช่วย</li>
+  <li>Agent ตัวนี้ควรต่อกับ agent ตัวไหน</li>
+</ul>
+<h3>ข้อจำกัด</h3>
+<ul>
+  <li>อ่านได้อย่างเดียว ALPHA แก้หรือสร้างข้อมูลในคลังให้ไม่ได้</li>
+  <li>ไม่ตอบคำถามนอกขอบเขต เช่น ข้อมูลส่วนบุคคล คำแนะนำการเงิน กฎหมาย หรือการแพทย์</li>
+  <li>ไม่เก็บประวัติแชท ปิดหน้าต่างแล้วหายทั้งหมด</li>
+</ul></section>
+<section id="register"><h2><span class="sn">6</span>ลงทะเบียน Agent หรือ Skill ใหม่</h2>
+<p>กดปุ่ม <b>New</b> ฟอร์มแบ่งเป็น 3 ขั้น: กรอกข้อมูล, ตอบแบบประเมิน (Assessment), แล้ว AI ตรวจว่าซ้ำกับของเดิมหรือไม่ ก่อนส่งเข้าคิวอนุมัติ</p>
+<h3>ขั้นที่ 1: กรอกข้อมูล</h3>
+<figure class="shot"><div class="frame"><img src="img/reg_form_1.webp" alt="ฟอร์มลงทะเบียนขั้นที่ 1 ส่วนบน: ประเภท ชื่อ ขอบเขต และคำอธิบาย" loading="lazy"><div class="marks"><span class="co" style="left:49.7%;top:3.9%" aria-hidden="true">1</span><span class="co" style="left:49.7%;top:29.2%" aria-hidden="true">2</span><span class="co" style="left:49.7%;top:38.9%" aria-hidden="true">3</span><span class="co" style="left:49.7%;top:48.6%" aria-hidden="true">4</span><span class="co" style="left:49.7%;top:67%" aria-hidden="true">5</span><span class="co" style="left:25.9%;top:79.6%" aria-hidden="true">6</span></div></div><ol class="co-list"><li><span class="n">1</span><span>สามขั้นตอน: กรอกข้อมูล, ตอบแบบประเมิน (Assessment), ผลตรวจความซ้ำ (Analysis)</span></li><li><span class="n">2</span><span>เลือกประเภท: Agent, Skill, Agent+Skill หรือ Workflow skills</span></li><li><span class="n">3</span><span>ตั้งชื่อให้สื่อหน้าที่ชัดเจน</span></li><li><span class="n">4</span><span>Scope: Internal Use ใช้ภายในองค์กร หรือ Customer Facing ลูกค้าโต้ตอบเองโดยตรง (มีผลต่อ Tier)</span></li><li><span class="n">5</span><span>Description อย่างน้อย 100 ตัวอักษร เขียนว่าทำอะไร แก้ปัญหาอะไร</span></li><li><span class="n">6</span><span>Core Ability และ Related Role เลือกจากรายการ หรือพิมพ์ Role ใหม่แล้วกด Enter</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/reg_form_2.webp" alt="ฟอร์มลงทะเบียนส่วนกลาง: ขอบเขตการใช้ ประโยชน์ทางธุรกิจ เจ้าของ และ Reusable" loading="lazy"><div class="marks"><span class="co" style="left:25.9%;top:19.7%" aria-hidden="true">1</span><span class="co" style="left:73.5%;top:19.7%" aria-hidden="true">2</span><span class="co" style="left:49.7%;top:32.1%" aria-hidden="true">3</span><span class="co" style="left:25.9%;top:49.1%" aria-hidden="true">4</span><span class="co" style="left:25.9%;top:58.7%" aria-hidden="true">5</span><span class="co" style="left:25.9%;top:73.8%" aria-hidden="true">6</span></div></div><ol class="co-list"><li><span class="n">1</span><span>Permitted Domains: ขอบเขตที่ใช้ได้ ถ้าไม่จำกัดให้ติ๊ก "ไม่จำกัด domain" (ต้องเลือกอย่างใดอย่างหนึ่ง)</span></li><li><span class="n">2</span><span>Prohibited Uses: สิ่งที่ห้ามใช้ ถ้าไม่มีให้ติ๊ก "ไม่มีข้อห้าม"</span></li><li><span class="n">3</span><span>Business Value อย่างน้อย 100 ตัวอักษร บอกว่าประหยัดเวลาหรือต้นทุนอย่างไร</span></li><li><span class="n">4</span><span>Owner team: ทีมเจ้าของที่คนอื่นจะติดต่อ</span></li><li><span class="n">5</span><span>Reusable: Reusable ทีมอื่นใช้ต่อได้ทันที, with Conditions ใช้ได้ตามเงื่อนไข, Non-reusable ทำให้ทีมเดียว</span></li><li><span class="n">6</span><span>SDLC Stage / Process / Use Case ไม่บังคับ แต่ช่วยให้หน้า SDLC AI Adoption ตรงขึ้น</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/reg_form_3.webp" alt="ฟอร์มลงทะเบียนส่วนล่าง: เครื่องมือที่ใช้ โมเดล และปุ่มไปขั้น Assessment" loading="lazy"><div class="marks"><span class="co" style="left:25.9%;top:60.6%" aria-hidden="true">1</span><span class="co" style="left:10.5%;top:96.3%" aria-hidden="true">2</span><span class="co" style="left:87.2%;top:96.3%" aria-hidden="true">3</span></div></div><ol class="co-list"><li><span class="n">1</span><span>Permitted Tools / Models / Required Skills: ถ้าไม่ใช้หรือไม่เจาะจง ให้ติ๊กช่องด้านบนของแต่ละช่อง</span></li><li><span class="n">2</span><span>จำนวนช่องบังคับที่กรอกแล้ว</span></li><li><span class="n">3</span><span>พอครบแล้วกด Next เพื่อทำแบบประเมิน</span></li></ol></figure>
+<div class="note"><b>เกณฑ์ที่คนติดบ่อย:</b> Description และ Business Value ต้องยาวอย่างน้อย 100 ตัวอักษร ถ้าสั้นไประบบจะแจ้งพร้อมบอกว่าตอนนี้กี่ตัวอักษร ช่องที่มีดอกจันแดงต้องกรอกทั้งหมด และปุ่ม Next จะรับก็ต่อเมื่อครบ</div>
+<h3>ขั้นที่ 2: ตอบแบบประเมิน</h3>
+<figure class="shot"><div class="frame"><img src="img/reg_assess_1.webp" alt="ขั้นที่ 2 Assessment: ตอบคำถามคัดกรอง C1 ถึง C9" loading="lazy"><div class="marks"><span class="co" style="left:3%;top:24.4%" aria-hidden="true">1</span><span class="co" style="left:7.3%;top:32.7%" aria-hidden="true">2</span></div></div><ol class="co-list"><li><span class="n">1</span><span>ตอบคำถามแต่ละข้อโดยเลือก 1 ตัวเลือก คำถามแบ่งเป็นกลุ่ม</span></li><li><span class="n">2</span><span>แต่ละตัวเลือกมีคะแนนความเสี่ยงซ่อนอยู่ ถ้าไม่แน่ใจให้เลือก "ยังไม่รู้" ระบบจะนับเป็นความเสี่ยงสูงสุด</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/reg_assess_2.webp" alt="ท้ายแบบประเมิน: ตัวนับคำตอบ ปุ่มกลับไปแก้ฟอร์ม และปุ่ม Continue" loading="lazy"><div class="marks"><span class="co" style="left:96.5%;top:0%" aria-hidden="true">1</span><span class="co" style="left:77.3%;top:97.8%" aria-hidden="true">2</span><span class="co" style="left:91.2%;top:97.8%" aria-hidden="true">3</span></div></div><ol class="co-list"><li><span class="n">1</span><span>ตอบครบทุกข้อในกลุ่มแล้ว ตัวนับจะเป็น 3 / 3</span></li><li><span class="n">2</span><span>กลับไปแก้ฟอร์มได้ คำตอบที่ตอบไว้ไม่หาย</span></li><li><span class="n">3</span><span>Continue ไปขั้นตรวจความซ้ำซ้อนด้วย AI (ปุ่มจะกดได้เมื่อตอบครบทุกข้อ)</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/reg_assess_result.webp" alt="สรุปผลแบบประเมิน: คะแนนรวมและระดับความเสี่ยง Low, Medium หรือ High" loading="lazy"><div class="marks"><span class="co" style="left:49.4%;top:33.5%" aria-hidden="true">1</span><span class="co" style="left:15%;top:55.9%" aria-hidden="true">2</span><span class="co" style="left:67.8%;top:88.8%" aria-hidden="true">3</span></div></div><ol class="co-list"><li><span class="n">1</span><span>คะแนนรวมและระดับ: Low 0–6, Medium 7–13, High 14 ขึ้นไป</span></li><li><span class="n">2</span><span>แถบแสดงตำแหน่งของคุณบนสเกล และจำนวนข้อที่ตอบแล้ว</span></li><li><span class="n">3</span><span>ผ่านเงื่อนไขแล้วจึงไปขั้นตรวจความซ้ำซ้อนได้</span></li></ol></figure>
+<ul>
+  <li>ตอบคำถาม C1 ถึง C9 ให้ครบทุกข้อ แต่ละตัวเลือกมีคะแนนความเสี่ยง รวมแล้วเป็นระดับ Low, Medium หรือ High</li>
+  <li><b>C7</b> (มีข้อมูลจริงหรือ credential ฝังอยู่ไหม) เป็นข้อเดียวที่ถ้าตอบ "มี" หรือ "ยังไม่ได้ตรวจ" จะไปต่อไม่ได้ ต้องแก้ Skill ก่อน</li>
+  <li>ข้อ C6, C8, C9 ที่ตอบไม่ผ่านจะไม่บล็อก แต่จะถูกถามซ้ำตอนขอ Deploy</li>
+</ul>
+<h3>ขั้นที่ 3: AI ตรวจความซ้ำซ้อน</h3>
+<figure class="shot"><div class="frame"><img src="img/reg_analysis.webp" alt="ขั้นที่ 3 ผลตรวจความซ้ำซ้อนโดย AI: ระดับความซ้ำ ข้อเสนอการเชื่อมต่อ และรายการที่เกี่ยวข้อง" loading="lazy"><div class="marks"><span class="co" style="left:4.4%;top:21.2%" aria-hidden="true">1</span><span class="co" style="left:4.4%;top:37.1%" aria-hidden="true">2</span><span class="co" style="left:4.4%;top:53.6%" aria-hidden="true">3</span><span class="co" style="left:3%;top:62.3%" aria-hidden="true">4</span><span class="co" style="left:3%;top:84.1%" aria-hidden="true">5</span></div></div><ol class="co-list"><li><span class="n">1</span><span>ระดับความซ้ำซ้อนโดยรวม (LOW, MEDIUM, HIGH) พร้อมสรุปเหตุผลของ AI</span></li><li><span class="n">2</span><span>ข้อเสนอการเชื่อมต่อกับของเดิมและแนวทางเทคนิค เป็นแนวทางเริ่มต้น ไม่ผูกมัด</span></li><li><span class="n">3</span><span>Approve area ที่ AI แนะนำ ใช้กำหนดว่าใครเป็นผู้อนุมัติงานนี้</span></li><li><span class="n">4</span><span>Related Connections: งานที่ใช้ tool หรือบริบทร่วมกัน (คำนวณด้วยกฎ ไม่ใช่ AI)</span></li><li><span class="n">5</span><span>Detected Overlaps: งานเดิมที่คล้ายที่สุด พร้อมเปอร์เซ็นต์และป้ายผล เช่น Related, Not Duplicate</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/reg_analysis_2.webp" alt="ท้ายผลตรวจ: ปุ่มกลับไปแก้และปุ่มส่งเข้าคิวอนุมัติ" loading="lazy"><div class="marks"><span class="co" style="left:69.7%;top:95.1%" aria-hidden="true">1</span><span class="co" style="left:87.5%;top:95.1%" aria-hidden="true">2</span></div></div><ol class="co-list"><li><span class="n">1</span><span>Back to Form: กลับไปแก้ข้อมูลแล้วตรวจใหม่ได้</span></li><li><span class="n">2</span><span>Submit for Approval: ส่งเข้าคิวอนุมัติ (ปุ่มจะถูกบล็อกถ้าผลเป็นซ้ำชัดเจนตามเกณฑ์ข้างบน)</span></li></ol></figure>
+<p>AI เทียบสิ่งที่คุณกรอกกับทุกรายการในคลัง รวมถึงรายการที่เคยถูกเก็บเข้า Archive แล้วให้ผล 4 ระดับ</p>
+<div class="tbl"><table>
+<tr><th>ผล</th><th>ความหมาย</th><th>ส่งต่อได้ไหม</th></tr>
+<tr><td>ซ้ำชัดเจน (clear duplicate)</td><td>มีของเดิมทำงานเดียวกัน</td><td>ถูกบล็อกถ้าความมั่นใจ 70% ขึ้นไป หรือความเสี่ยงโดยรวมสูง</td></tr>
+<tr><td>ทับซ้อนบางส่วน (likely overlap)</td><td>หน้าที่ย่อยบางส่วนซ้ำ</td><td>ส่งได้ แต่ถ้าความมั่นใจ 80% ขึ้นไป ต้องเขียนเหตุผลว่าต่างจากของเดิมอย่างไร อย่างน้อย 20 ตัวอักษร</td></tr>
+<tr><td>ต่างกันแต่เกี่ยวข้อง</td><td>อาจเชื่อมต่อหรือใช้ร่วมกันได้</td><td>ส่งได้</td></tr>
+<tr><td>ไม่เกี่ยวข้อง</td><td>ไม่พบของคล้ายกัน</td><td>ส่งได้</td></tr>
+</table></div>
+<div class="tip">ถ้าถูกบล็อก ลองเปิดตัวเดิมที่ AI อ้างถึงก่อน หลายครั้งการต่อยอดหรือใช้ร่วมกันคุ้มกว่าสร้างใหม่ ถ้าคิดว่าไม่ซ้ำจริง ให้เพิ่มรายละเอียดใน Description และ Input/Output ให้เห็นความต่างชัดขึ้น แล้วตรวจใหม่</div>
+<p>ถ้าลงทะเบียน Skill ระบบอาจเสนอ Agent ที่ควรผูกด้วย ให้ติ๊ก "Request link to …" ถ้าต้องการ คำขอจะรอ Approver อนุมัติ ระหว่างนั้น Skill ยังเป็นรายการอิสระ</p>
+<p>เมื่อส่งแล้ว รายการอยู่ในสถานะรออนุมัติ และจะขึ้นในคลังหลังผู้อนุมัติกดอนุมัติ</p></section>
+<section id="track"><h2><span class="sn">7</span>ติดตามงานของฉัน</h2>
+<figure class="shot"><div class="frame"><img src="img/mysubs.webp" alt="My Submissions: รายการที่คุณส่งไว้ แบ่งตามสิ่งที่ต้องทำ" loading="lazy"><div class="marks"><span class="co" style="left:13.7%;top:13.5%" aria-hidden="true">1</span><span class="co" style="left:7.2%;top:30.5%" aria-hidden="true">2</span><span class="co" style="left:59%;top:46.9%" aria-hidden="true">3</span><span class="co" style="left:93.7%;top:13.5%" aria-hidden="true">4</span></div></div><ol class="co-list"><li><span class="n">1</span><span>แท็บกรองตามสถานะ: Needs you คือรอคุณลงมือ, Waiting for review รอผู้อนุมัติ, Not passed assessment คือแบบประเมินไม่ผ่าน</span></li><li><span class="n">2</span><span>Next step บอกสิ่งที่ต้องทำต่อ พร้อมปุ่มลัด เช่น Update progress หรือ Request deploy</span></li><li><span class="n">3</span><span>รายการที่ถูกปฏิเสธ (Not approved) อยู่ในแท็บ All พร้อมเหตุผล</span></li><li><span class="n">4</span><span>New: ลงทะเบียนงานใหม่ได้จากตรงนี้</span></li></ol></figure>
+<ul>
+  <li><b>My Submissions</b> รวมทุกรายการที่คุณเป็น Creator แบ่งแท็บตามสิ่งที่ต้องทำ (Needs you, Waiting for review, In progress, Ready, Not passed assessment) ตัวเลขแดงบนปุ่มคือจำนวนที่รอคุณลงมือ รายการที่ถูกปฏิเสธจะเห็นเหตุผลและอยู่ในแท็บ All</li>
+  <li><b>Inbox</b> รวมประกาศจากทีมดูแลระบบ และสถานะคำขอของคุณที่ยังรอผล</li>
+  <li>ระบบแจ้งเตือนผ่าน Teams และอีเมลเมื่อสถานะเปลี่ยน และสรุปรายการที่เลยกำหนดหรือเสี่ยงล่าช้าให้ Creator ทุกวันจันทร์</li>
+</ul>
+<figure class="shot"><div class="frame"><img src="img/inbox.webp" alt="Inbox: ประกาศจากทีมดูแลระบบ และสถานะคำขอของคุณ" loading="lazy"><div class="marks"><span class="co" style="left:22.5%;top:21.5%" aria-hidden="true">1</span><span class="co" style="left:49.7%;top:32.7%" aria-hidden="true">2</span><span class="co" style="left:49.7%;top:53.5%" aria-hidden="true">3</span><span class="co" style="left:89.4%;top:21.5%" aria-hidden="true">4</span></div></div><ol class="co-list"><li><span class="n">1</span><span>แท็บกรอง: Announcements ประกาศ, Messages ข้อความถึงคุณ, My requests คำขอของคุณ</span></li><li><span class="n">2</span><span>ประกาศ จุดสีน้ำเงินคือยังไม่ได้อ่าน ป้าย Pinned คือปักหมุดไว้</span></li><li><span class="n">3</span><span>My requests: งานของคุณที่ยังรอผู้อนุมัติ รอ Deploy หรือถูกปฏิเสธ (มีเหตุผลแสดงใต้ชื่อ)</span></li><li><span class="n">4</span><span>Mark all read: ทำเครื่องหมายว่าอ่านประกาศทั้งหมดแล้ว</span></li></ol></figure></section>
+<section id="progress"><h2><span class="sn">8</span>อัปเดต Progress และขอ Deploy</h2>
+<p>งานของคุณต้องอัปเดต Progress เรื่อย ๆ เพื่อให้คนอื่นรู้ว่าพร้อมใช้หรือยัง รายการที่ไม่มีความเคลื่อนไหวนานจะถูกเตือนทุกวันจันทร์</p>
+<h3>อัปเดต Progress</h3>
+<figure class="shot"><div class="frame"><img src="img/progress_form.webp" alt="ฟอร์มอัปเดต Progress ในหน้ารายละเอียดของงานที่เป็นของคุณ" loading="lazy"><div class="marks"><span class="co" style="left:9.7%;top:18%" aria-hidden="true">1</span><span class="co" style="left:49.7%;top:24.3%" aria-hidden="true">2</span><span class="co" style="left:49.7%;top:33%" aria-hidden="true">3</span><span class="co" style="left:87.6%;top:42.9%" aria-hidden="true">4</span></div></div><ol class="co-list"><li><span class="n">1</span><span>สถานะปัจจุบัน (เปลี่ยนตาม Progress ที่กรอก)</span></li><li><span class="n">2</span><span>Dev Progress: กรอกตัวเลข 0 ถึง 100</span></li><li><span class="n">3</span><span>Launch Date: วันที่คาดว่าจะเปิดใช้ ใช้คำนวณว่างานล่าช้าหรือไม่</span></li><li><span class="n">4</span><span>กด Save เพื่อบันทึก หรือ Cancel เพื่อยกเลิก</span></li></ol></figure>
+<ul>
+  <li>กรอก Dev Progress (0 ถึง 100%) และ Launch Date ที่คาดไว้ แล้วบันทึก</li>
+  <li>ถ้า Agent มี Skill ผูกอยู่ จะมีช่อง <b>Share Progress With</b> เลือกได้ว่าจะปรับ Skill ตัวไหนตามด้วย</li>
+  <li>Skill ที่ผูกอยู่กับ Agent หรือ Workflow จะปรับตามตัวหลักเอง จึงไม่มีปุ่มอัปเดตแยก</li>
+</ul>
+<h3>ขอ Deploy เพื่อเป็น Ready to Use</h3>
+<p>เมื่อ Progress ถึง 95% จะขึ้นปุ่ม <b>Request deploy</b> การปรับเป็น 100% เองไม่ได้ ต้องผ่านการอนุมัติ เพื่อให้ป้าย Ready to Use เชื่อถือได้</p>
+<figure class="shot"><div class="frame"><img src="img/deploy_step1.webp" alt="Request deploy ขั้นที่ 1: Package checklist ตาม Tier ของงาน" loading="lazy"><div class="marks"><span class="co" style="left:49.6%;top:6.7%" aria-hidden="true">1</span><span class="co" style="left:26.5%;top:48.6%" aria-hidden="true">2</span><span class="co" style="left:42%;top:62.9%" aria-hidden="true">3</span><span class="co" style="left:34.9%;top:38.6%" aria-hidden="true">4</span></div></div><ol class="co-list"><li><span class="n">1</span><span>สองขั้น: Package (เตรียมของ) แล้วต่อด้วย Assessment (ตอบแบบประเมิน)</span></li><li><span class="n">2</span><span>รายการที่ต้องเตรียมตาม Tier ของงานนี้ (T2 Agent ใช้ภายใน)</span></li><li><span class="n">3</span><span>ข้อที่ติดป้าย Required ต้องติ๊กให้ครบ ส่วนข้ออื่นเตรียมได้ก็ควรเตรียม</span></li><li><span class="n">4</span><span>ตัวนับข้อ Required ที่ติ๊กแล้ว เมื่อครบปุ่ม Next จะกดได้</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/deploy_step2.webp" alt="Request deploy ขั้นที่ 2: ตอบแบบประเมินชุดทดสอบคุณภาพ C10 และ C11" loading="lazy"><div class="marks"><span class="co" style="left:3%;top:45.8%" aria-hidden="true">1</span><span class="co" style="left:91.5%;top:42%" aria-hidden="true">2</span><span class="co" style="left:75.5%;top:94.1%" aria-hidden="true">3</span><span class="co" style="left:91.2%;top:96.3%" aria-hidden="true">4</span></div></div><ol class="co-list"><li><span class="n">1</span><span>C10 และ C11 เป็นคำถามเพิ่มตอนขอ Deploy เรื่องการทดสอบคุณภาพของงานจริง</span></li><li><span class="n">2</span><span>ตัวนับคำตอบ ต้องตอบครบจึงจะกด Continue ได้</span></li><li><span class="n">3</span><span>Back กลับไปขั้น Package</span></li><li><span class="n">4</span><span>Continue ส่งคำขอ (ถ้า C10 ไม่ผ่าน หรือ C11 ตอบ "ต้องแก้" ระบบจะไม่ให้ส่ง)</span></li></ol></figure>
+<ol>
+  <li><b>Package checklist:</b> รายการเอกสารและหลักฐานที่ต้องเตรียมตาม Tier ติ๊กช่องที่ติดป้าย Required ให้ครบ</li>
+  <li><b>Assessment:</b> ตอบ C10 และ C11 เพิ่ม รวมถึงข้อที่ยังไม่ผ่านจากตอนลงทะเบียน (ถ้างานนี้ยังไม่เคยตอบแบบประเมินเลย จะต้องตอบ C1 ถึง C9 ก่อน) ถ้าตอบ C10 ไม่ผ่าน หรือ C11 "ต้องแก้" จะส่งคำขอไม่ได้</li>
+  <li>ผู้อนุมัติตรวจแล้วอนุมัติ สถานะจึงเปลี่ยนเป็น Ready to Use</li>
+</ol>
+<p>เงื่อนไขของ 100%: ต้องมี Endpoint หรือไฟล์แนบ ยกเว้นงานที่เป็น Non-reusable และ T4 อยากเปลี่ยนชื่อหลังเผยแพร่แล้ว ใช้ <b>Request Rename</b> ซึ่งต้องรอผู้อนุมัติเช่นกัน</p></section>
+<section id="endpoint-version"><h2><span class="sn">9</span>อัปเดตไฟล์ Endpoint เป็นเวอร์ชันใหม่</h2>
+<p>ถ้าคุณเป็น Creator ของงานที่ Deploy อนุมัติแล้ว และต้องการเปลี่ยนไฟล์ที่แจกจ่าย ให้ใช้เมนู ☰ แล้วเลือก <b>Attach Endpoint File</b> เมนูนี้จะขึ้นก็ต่อเมื่อคุณมีงานที่ Deploy อนุมัติแล้วอย่างน้อยหนึ่งรายการ และเลือกได้เฉพาะงานของคุณเอง</p>
+<figure class="shot"><div class="frame"><img src="img/attach.webp" alt="หน้าต่าง Attach Endpoint File: เลือกงานของคุณ แล้วเลือกไฟล์เวอร์ชันใหม่" loading="lazy"><div class="marks"><span class="co" style="left:49.5%;top:25.9%" aria-hidden="true">1</span><span class="co" style="left:41.4%;top:72%" aria-hidden="true">2</span><span class="co" style="left:56%;top:33.9%" aria-hidden="true">3</span><span class="co" style="left:86.3%;top:90.7%" aria-hidden="true">4</span></div></div><ol class="co-list"><li><span class="n">1</span><span>ค้นหาและเลือกงานของคุณที่ Deploy อนุมัติแล้ว (รายการจะมีเฉพาะงานที่คุณมีสิทธิ์แนบไฟล์)</span></li><li><span class="n">2</span><span>ป้ายเหลืองเตือนว่างานนี้มีไฟล์หรือลิงก์อยู่แล้ว การอัปโหลดจะแทนที่ค่าเดิมเป็นเวอร์ชันใหม่</span></li><li><span class="n">3</span><span>เลือกไฟล์ .zip .md .txt .pdf หรือ .csv ขนาดไม่เกิน 5 MB</span></li><li><span class="n">4</span><span>กด Upload เมื่อเลือกครบแล้ว ระบบแจ้ง Creator คนอื่นและผู้อนุมัติให้อัตโนมัติ</span></li></ol></figure>
+<ul>
+  <li>รองรับไฟล์ <code>.zip</code> <code>.md</code> <code>.txt</code> <code>.pdf</code> <code>.csv</code> ขนาดไม่เกิน 5 MB ระบบตรวจเนื้อไฟล์ด้วย การเปลี่ยนนามสกุลไฟล์อื่นมาใช้จะไม่ผ่าน</li>
+  <li>ไฟล์ใหม่แทนที่ไฟล์เดิมเป็นเวอร์ชันปัจจุบัน ระบบเก็บไฟล์ล่าสุดและเวอร์ชันก่อนหน้า 2 เวอร์ชัน ส่วนประวัติ (ใคร อัปโหลดเมื่อไร) เก็บครบทุกครั้ง</li>
+  <li>อัปโหลดไฟล์เดิมซ้ำ (เนื้อหาเหมือนกัน) ระบบไม่นับเป็นเวอร์ชันใหม่</li>
+  <li>เมื่ออัปโหลดสำเร็จ ระบบแจ้ง Creator คนอื่นและผู้อนุมัติของงานนั้นให้อัตโนมัติ</li>
+  <li>ผู้ที่ดาวน์โหลดต้อง sign in ก่อนเสมอ</li>
+</ul></section>
+<section id="reassess"><h2><span class="sn">10</span>ขอ Re-assessment เมื่อแบบประเมินไม่ผ่าน</h2>
+<p>งานที่ตอบแบบประเมินแล้วไม่ผ่านจะขึ้นในแท็บ <b>Not passed assessment</b> ของ My Submissions ให้ตรวจข้อที่ติดป้าย Required หรือ Suggestion ก่อน แก้ปัญหาในตัวงานจริง แล้วจึงขอประเมินใหม่</p>
+<figure class="shot"><div class="frame"><img src="img/asm_tab.webp" alt="แท็บ Not passed assessment ใน My Submissions: ปุ่มที่ต่างกันตามขั้นของการขอประเมินใหม่" loading="lazy"><div class="marks"><span class="co" style="left:61.3%;top:29.2%" aria-hidden="true">1</span><span class="co" style="left:24.3%;top:85.9%" aria-hidden="true">2</span><span class="co" style="left:84.5%;top:68.4%" aria-hidden="true">3</span><span class="co" style="left:58.6%;top:85.9%" aria-hidden="true">4</span></div></div><ol class="co-list"><li><span class="n">1</span><span>แท็บนี้รวมงานที่แบบประเมินไม่ผ่าน ตัวเลขแดงคือจำนวนรายการ</span></li><li><span class="n">2</span><span>ยังไม่ผ่าน: กด Request re-assessment เพื่อขอประเมินใหม่</span></li><li><span class="n">3</span><span>ส่งคำขอแล้ว: รอ Approver ประจำ Area หรือ admin อนุญาต (ยังไม่มีปุ่มให้กด)</span></li><li><span class="n">4</span><span>อนุญาตแล้ว: กด Re-assess now เพื่อทำแบบประเมินใหม่</span></li></ol></figure>
+<ol>
+  <li>กด <b>Request re-assessment</b> สถานะเปลี่ยนเป็น "รอ Approver อนุญาต"</li>
+  <li>Admin หรือ Approver ประจำ Area ของงานนั้นกด <b>Allow</b> คุณจะได้รับแจ้ง สถานะเป็น "อนุญาตแล้ว"</li>
+  <li>กด <b>Re-assess now</b> ระบบเปิดแบบประเมินพร้อมคำตอบเดิม คุณแก้ได้ทุกข้อ ตัวเลือกที่ทำให้ไม่ผ่านครั้งก่อนจะเป็นสีแดง</li>
+  <li>เขียนอธิบายว่าแก้อะไรไป อย่างน้อย 20 ตัวอักษร และแนบหลักฐานได้ (ภาพ png/jpg/gif/webp, txt, pdf รวมไม่เกิน 10 ไฟล์ และ 5 MB)</li>
+  <li>กดส่ง ระบบตัดสินผลทันที ผลครั้งก่อนเก็บไว้เป็นประวัติ</li>
+</ol>
+<figure class="shot"><div class="frame"><img src="img/reassess_form.webp" alt="หน้า Re-assess: คำตอบเดิมถูกเติมไว้ให้ ส่วนบนมีรายการงานที่ต้องประเมินและส่วน Declaration" loading="lazy"><div class="marks"><span class="co" style="left:12.9%;top:10.7%" aria-hidden="true">1</span><span class="co" style="left:60.3%;top:19.2%" aria-hidden="true">2</span><span class="co" style="left:12.9%;top:28.9%" aria-hidden="true">3</span></div></div><ol class="co-list"><li><span class="n">1</span><span>ข้อความอธิบาย: คำตอบเดิมถูกเติมไว้แล้ว แก้ได้ทุกข้อ และผลจะตัดสินทันทีที่กดส่ง</span></li><li><span class="n">2</span><span>รายการงานของคุณที่ต้องประเมิน ✕ แดงคือยังไม่ผ่าน ✓ เขียวคือผ่านแล้ว งานที่เลือกอยู่มีกรอบน้ำเงิน</span></li><li><span class="n">3</span><span>ส่วน 1 Declaration: ตรวจและแก้ข้อมูลขอบเขตการใช้ให้ตรงกับความจริง</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/reassess_red.webp" alt="ตัวเลือกที่ทำให้ไม่ผ่านครั้งก่อนเป็นสีแดง แก้เป็นตัวเลือกที่ถูกต้องแล้วสีแดงจะหาย" loading="lazy"><div class="marks"><span class="co" style="left:69.3%;top:50%" aria-hidden="true">1</span><span class="co" style="left:33.3%;top:50%" aria-hidden="true">2</span></div></div><ol class="co-list"><li><span class="n">1</span><span>ตัวเลือกสีแดงคือข้อที่ทำให้ไม่ผ่านหรือต้องแก้ในครั้งก่อน</span></li><li><span class="n">2</span><span>เปลี่ยนไปเลือกคำตอบที่ตรงกับสภาพงานจริงหลังแก้ไขแล้ว (ตอบตามจริงเท่านั้น)</span></li></ol></figure>
+<figure class="shot"><div class="frame"><img src="img/reassess_evidence.webp" alt="ส่วนที่ 3 Evidence of changes: อธิบายสิ่งที่แก้ แนบหลักฐาน และกดส่ง" loading="lazy"><div class="marks"><span class="co" style="left:50%;top:4.7%" aria-hidden="true">1</span><span class="co" style="left:12.9%;top:97.9%" aria-hidden="true">2</span><span class="co" style="left:81.8%;top:96.8%" aria-hidden="true">3</span></div></div><ol class="co-list"><li><span class="n">1</span><span>What did you change? บังคับ อธิบายสิ่งที่แก้ไปอย่างน้อย 20 ตัวอักษร</span></li><li><span class="n">2</span><span>แนบหลักฐานการแก้ไข (ไม่บังคับ): ภาพ png jpg gif webp, txt หรือ pdf รวมไม่เกิน 5 MB</span></li><li><span class="n">3</span><span>กดส่ง ระบบตัดสินผลทันที ผลครั้งก่อนเก็บไว้เป็นประวัติ</span></li></ol></figure>
+<h3>เงื่อนไขที่ทำให้ไม่ผ่าน</h3>
+<ul>
+  <li><b>T1 (Skill ใช้ภายใน):</b> ไม่ผ่านเมื่อเลือกตัวเลือกที่ระบบบล็อก (ติดป้าย Required)</li>
+  <li><b>T2, T3, T4:</b> ไม่ผ่านเมื่อเลือกตัวเลือกที่ระบบบล็อก หรือคะแนนรวมอยู่ระดับ High (14 ขึ้นไป)</li>
+</ul>
+<div class="note">ขอใหม่ได้เมื่อสถานะเป็น "ยังไม่ผ่าน" เท่านั้น ถ้ากำลังรอ Approver อยู่ จะขอซ้ำไม่ได้</div></section>
+<section id="faq"><h2><span class="sn">11</span>คำถามที่พบบ่อย</h2>
+<details><summary>ลงทะเบียนแล้วทำไมยังไม่เห็นในคลัง</summary><p>รายการต้องผ่านการอนุมัติก่อน ดูสถานะที่ My Submissions ถ้ารออยู่จะเห็นป้าย Waiting for review</p></details>
+<details><summary>ทำไมตั้ง Progress เป็น 100% เองไม่ได้</summary><p>ต้องผ่าน Request deploy และการอนุมัติ เพื่อให้มั่นใจว่ารายการที่บอกว่าพร้อมใช้นั้นใช้ได้จริง</p></details>
+<details><summary>ถูกบล็อกว่าซ้ำ แต่ผมคิดว่าไม่ซ้ำ</summary><p>เพิ่มรายละเอียดใน Description และ Input/Output ให้เห็นความต่างชัดขึ้นแล้วตรวจใหม่ ถ้ายังติด ให้ติดต่อผู้อนุมัติใน Area นั้น</p></details>
+<details><summary>Agent กับ Skill ต่างกันอย่างไร</summary><p>Skill คือความสามารถย่อยหนึ่งอย่าง ใช้เดี่ยวหรือให้ Agent เรียกใช้ ส่วน Agent ทำงานได้ทั้งกระบวนการด้วยตัวเอง ดูหัวข้อ Glossary</p></details>
+<details><summary>ไม่เห็นแท็บ Dashboard หรือเมนู Timeline</summary><p>สองส่วนนี้ขึ้นตามสิทธิ์ ถ้าต้องการสิทธิ์เพิ่ม (เช่น เป็นผู้อนุมัติ หรือดู Dashboard) ติดต่อ admin ของระบบ</p></details>
+<details><summary>ไม่เห็นปุ่ม Attach Endpoint File</summary><p>ปุ่มนี้ขึ้นเมื่อคุณเป็น Creator ของงานที่ Deploy อนุมัติแล้วอย่างน้อยหนึ่งรายการ</p></details></section>
+<section id="glossary"><h2><span class="sn">12</span>Glossary ศัพท์ที่ใช้ในระบบ</h2><dl class="gloss"><div><dt>Agent</dt><dd>ทำงานได้ทั้งกระบวนการด้วยตัวเอง และอาจเรียกใช้ Skill อื่น</dd></div><div><dt>Skill</dt><dd>ความสามารถย่อยหนึ่งอย่าง ใช้เดี่ยวหรือให้ Agent เรียกใช้</dd></div><div><dt>Agent+Skill</dt><dd>Agent ที่มี Skill ผูกอยู่ (parent → child) — Skill บางตัวใช้เดี่ยวได้ด้วย</dd></div><div><dt>T1</dt><dd>Skill ใช้ภายในองค์กร</dd></div><div><dt>T2</dt><dd>Agent ใช้ภายในองค์กร</dd></div><div><dt>T3</dt><dd>Skill ที่ลูกค้าโต้ตอบด้วยโดยตรง</dd></div><div><dt>T4</dt><dd>Agent ที่ลูกค้าโต้ตอบด้วยโดยตรง ต้องผ่านการตรวจเข้มกว่าเครื่องมือภายใน</dd></div><div><dt>Internal / Customer Facing</dt><dd>Customer Facing = ลูกค้าโต้ตอบกับ agent เองตอนใช้งาน โดยไม่มีคนในองค์กรรีวิวก่อน</dd></div><div><dt>Reusable</dt><dd>ทีมอื่นนำไปใช้ต่อได้ทันที · with Conditions = ใช้ได้ถ้าตรงเงื่อนไข · Non-reusable = ทำมาใช้เฉพาะทีม</dd></div><div><dt>Human in the loop</dt><dd>มีคนตรวจหรือยืนยันผลก่อนนำไปใช้จริง</dd></div><div><dt>Approve Area</dt><dd>สายงานที่รับผิดชอบอนุมัติ เช่น Security, QA, Financial — ตัดสินว่าใครเป็นผู้อนุมัติรายการนี้</dd></div><div><dt>To Do</dt><dd>ยังไม่เริ่มพัฒนา (0%)</dd></div><div><dt>In Progress</dt><dd>กำลังพัฒนา</dd></div><div><dt>Pilot</dt><dd>ทดลองใช้กับกลุ่มเล็กก่อนเปิดให้ทุกคน</dd></div><div><dt>Ready to Use</dt><dd>เปิดใช้ได้แล้ว และมีลิงก์หรือไฟล์ให้เข้าถึง</dd></div><div><dt>Request deploy</dt><dd>ขออนุมัติเปิดใช้งานเมื่อ progress ถึง 95% เมื่อได้รับอนุมัติจึงปรับเป็น Ready to use ได้</dd></div></dl></section>
+<footer>AI Agent Library · คู่มือผู้ใช้ ฉบับ ธันวาคม 2026 · ภาพถ่ายจากโค้ดเวอร์ชัน <code>14a0fbf</code> · หน้าจอจริงอาจต่างเล็กน้อยตามสิทธิ์ของแต่ละคน</footer>
+</main>
+</div>
