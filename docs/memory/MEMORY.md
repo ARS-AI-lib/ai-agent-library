@@ -11,7 +11,7 @@
 - [Approve Area taxonomy](project_approve_area_taxonomy.md) — approver routing = 16 disciplines (NOT SDLC stage) since 2026-08-10; single source of truth in src/lib/approveAreas.js, admin/staff-only field, scope≠SDLC — read before touching approver scoping
 - [English headers rule](feedback_english_headers.md) — labels/headers always English, Thai only for explanatory copy — applies everywhere in the app
 - [Chat regression suite is flaky](feedback_regression_flaky.md) — ~16/17 with a rotating failure; always baseline before blaming a prompt edit
-- [Redesign v4 approved](project_redesign_v4.md) — UI mockup approved 2026-10-01, not implemented yet; link + locked decisions
+- [Redesign v4 approved](project_redesign_v4.md) — UI mockup approved 2026-10-01, superseded the next day by V7 (which shipped); kept for locked decisions only
 - [Redesign V7 shipped](project_redesign_v7.md) — LIVE since 2026-10-02 (hosting only); rollback via prod-backup channels / Console / tag prod-pre-v7
 - [Attach file for creators](project_attach_file_creators.md) — 2026-10-07: base-user creators see Attach Endpoint File (own items) + file.updated notification; link.* client fix
 - [Thai summaries](feedback_thai_summaries.md) — always report results to the user in Thai (order 2026-10-05)

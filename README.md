@@ -1,17 +1,27 @@
-# AI Agent Library — Phase 2 (React + Firestore)
+# AI Agent Library Suite v2
 
-Dashboard สำหรับดู/ค้นหา/ลงทะเบียน Agent & Skill ทั้งหมดในคลัง — พอร์ตจาก
-`Agent-lib.html` (เดิม) มาเป็น React + Firestore แบบ real-time พร้อมระบบ
-Pre-Registration + Duplicate Check + Approval queue
+เว็บแอปภายในองค์กร (Krungthai Group / Arise) สำหรับ **ลงทะเบียน · ค้นหา · ติดตาม** AI agents/skills ทั้งคลัง
+แทนที่ระบบเดิมที่ใช้ Google Sheets — React + Vite + Firestore (real-time) + Firebase Auth (Google SSO)
 
-## ครอบคลุมรอบนี้ (Phase 2 round 1)
+> 📄 **อ่านก่อนเริ่มงานทุกครั้ง:** [`docs/SYSTEM-OVERVIEW.md`](docs/SYSTEM-OVERVIEW.md) (ภาพรวมระบบ + สถานะล่าสุด)
+> แล้วดู [`CLAUDE.md`](CLAUDE.md) สำหรับกฎปฏิบัติ + ประวัติรายฟีเจอร์ (เรียงตามเวลา §1–§44+)
+> ไฟล์นี้ (README) เป็นแค่จุดเริ่มต้นสำหรับ setup เครื่องใหม่ — รายละเอียดจริงอยู่ 2 ไฟล์ข้างบน
 
-- ✅ Agent Library dashboard (real-time, By Owner/Role/Ability, Tier filter ใหม่)
-- ✅ Pre-Registration form + Duplicate Checker (เขียนตรงเข้า Firestore `approvalStatus='pending'`)
-- ✅ Pending Approval queue (admin approve/reject)
-- ❌ ไม่รวม: SDLC AI Adoption tab, Connections suggestion tab, Edit/Delete (รอบหลัง)
+## ภาพรวมสั้นๆ
 
-## Setup
+SPA เดียว (ไม่ใช้ router library — เลือก component จาก `pathname` ใน `src/main.jsx`), deploy เป็น Firebase Hosting
+2 site (`wolfy-481609`, `wolfy-ai-library`) บน GCP project เดียวกับ Portfolio/VoteCup/Governance (**ห้าม unscoped
+functions deploy** — ดู CLAUDE.md §11)
+
+เส้นทางหลัก: `/` (Agent Library + SDLC + Dashboard แบบแท็บ), `/timeline`, `/usage`, `/workshop`, `/f/{agentId}`,
+`/assessments` (Assessment Results), `/assess` (ทำแบบประเมิน), `/assessment-backfill` (admin ส่ง campaign)
+
+**AI 3 ส่วนหลักที่ทำให้ไม่ใช่ CRUD ธรรมดา:** ตรวจซ้ำตอนลงทะเบียน (duplicate check) · แชท ALPHA (ถามภาษาคนหา
+agent/skill) · semantic search (embeddings) เบื้องหลังทั้งสองอัน
+
+Roles 6 ระดับ: `user` / `workshop` / `staff` / `approver` / `committee` / `admin`
+
+## Setup (เครื่องใหม่)
 
 ```bash
 npm install
@@ -20,110 +30,50 @@ cp .env.example .env.local
 npm run dev
 ```
 
-ค่าที่ต้องกรอกใน `.env.local`:
-- `VITE_FIREBASE_API_KEY`
-- `VITE_FIREBASE_MESSAGING_SENDER_ID`
-- `VITE_FIREBASE_APP_ID`
+ค่าที่ต้องกรอกใน `.env.local` (ดู `.env.example`): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_MESSAGING_SENDER_ID`,
+`VITE_FIREBASE_APP_ID` — ส่วน `authDomain`/`projectId`/`storageBucket` เป็นของ project `wolfy-481609` อยู่แล้ว
 
-(authDomain/projectId/storageBucket มี default เป็นของ project `wolfy-481609` ไว้แล้ว)
-
-## โครงสร้างโปรเจกต์
-
-```
-src/
-  lib/
-    firebase.js      — init Firebase App/Auth/Firestore (named DB: ai-agent-lib)
-    tier.js           — Tier (T1–T4) classification logic (client-side)
-    status.js         — Status badge (ns/td/ip/pilot/ru) derived from
-                         developmentPhase + devProgress (Sheet "Status"
-                         column ถูกลบไปแล้วตอน re-migration)
-    similarity.js     — Duplicate-check weighted similarity scoring
-                         (พอร์ตจาก pre-regis.html)
-    agentUtils.js     — filter/group/relationship helpers
-  hooks/
-    useAuth.js         — Google SSO + role lookup จาก /users/{uid}
-    useAgents.js       — onSnapshot real-time: approved + pending agents
-    useConfigSchema.js — อ่าน choice field options จาก /config/schema
-  components/
-    Nav, StatusLegend, ControlBar, MultiSelect,
-    CardGrid, AgentCard, AgentDetailModal,
-    PreRegModal (ฟอร์ม + duplicate-check),
-    PendingApprovalModal (approve/reject)
-  styles/theme.css    — design tokens ที่พอร์ตมาจาก Agent-lib.html ตรงๆ
-```
-
-## Field Mapping สำคัญที่ต้องรู้ก่อนแก้โค้ด
-
-| UI label | Firestore field | หมายเหตุ |
-|---|---|---|
-| "Owner" badge | `owner` | แผนก/ทีม |
-| "Creator" | `creator` | ชื่อคน — auto-fill จาก login ตอน submit |
-| Status badge | *(คำนวณ)* | จาก `developmentPhase` + `devProgress`, ไม่มี field ตรงเก็บ |
-| Tier (T1–T4) | *(คำนวณ)* | ไม่ store ใน Firestore — คำนวณใน `lib/tier.js` ทุกครั้งที่ render |
-
-⚠️ **`lib/status.js` ใช้ substring matching** (`includes('pilot')` ฯลฯ) กับค่า
-`developmentPhase` เพราะตอนเขียนยังไม่มี literal string จริงของ 5 ตัวเลือกใน
-`/config/schema` — ถ้าทดสอบแล้วจัดประเภทผิด ให้แก้เป็น exact-match ตามค่าจริง
-
-## ⚠️ ฟิลด์ approval workflow: `approvalStatus` (ไม่ใช่ `status`)
-
-field เดิม `status='active'` ที่มีอยู่แล้วในทุก agent (จาก Phase 1 migration) เป็น
-flag คนละความหมายกับ approval workflow ที่ Phase 2 ต้องใช้ — เพื่อไม่ให้ชนกัน
-**approval workflow ใหม่ทั้งหมดใช้ field ชื่อ `approvalStatus`** (`pending` /
-`approved` / `rejected`) แยกจาก `status` เดิมโดยสิ้นเชิง — ไม่ไปแก้ `status='active'`
-ของเดิมเลย
-
-## 🔴 ต้องไปแก้ Security Rules ที่ publish ไปแล้วด่วน — ไม่งั้น submit ฟอร์มจะ fail
-
-Rule เดิมที่ publish ไว้เช็ค:
-```
-allow create: if isEditorOrAdmin()
-              && request.resource.data.createdBy == request.auth.uid
-              && request.resource.data.status == "pending";
-```
-
-ตอนนี้ app เขียน `approvalStatus: 'pending'` (ไม่เขียน `status` เลย) → rule เดิม
-จะ block การ create ทุกครั้ง (เพราะ `request.resource.data.status` จะเป็น
-`undefined` ไม่เท่ากับ `"pending"`)
-
-**ต้องไปแก้ใน Firebase Console → Firestore → Rules** เปลี่ยนบรรทัดนั้นเป็น:
-```
-allow create: if isEditorOrAdmin()
-              && request.resource.data.createdBy == request.auth.uid
-              && request.resource.data.approvalStatus == "pending";
-```
-แล้วกด Publish อีกครั้ง
-
-## Backfill: เติม `approvalStatus='approved'` ให้ 144 agents เดิม
-
-agent เดิมทั้งหมดยังไม่มี field `approvalStatus` เลย (มีแค่ `status='active'` ของเดิม)
-ต้อง backfill ก่อนถึงจะเห็นข้อมูลบน dashboard — ดูสคริปต์ `backfill-approval-status.js`
-ที่แนบมาด้วย รันด้วย:
-```bash
-npm install firebase-admin
-node backfill-approval-status.js
-```
+⚠️ **ไม่มี `.env.local` = build แล้ว login ไม่ได้** (Vite ฝังค่าตอน build) — ดูขั้นตอนย้ายเครื่องเต็มที่
+[`docs/MOVE-TO-NEW-MACHINE.md`](docs/MOVE-TO-NEW-MACHINE.md)
 
 ## Deploy
 
 ```bash
 npm run build
-firebase deploy --only hosting
+firebase deploy --only hosting --project wolfy-481609
 ```
 
-`firebase.json` ตั้งให้ deploy แอปนี้ที่ path `/` (root) ตาม architecture ที่ lock ไว้
-— ตอนทำ SDLC Tracker (`/sdlc/`) และ Portfolio (`/portfolio/`) ทีหลัง จะต้องกลับมาแก้
-`firebase.json` ให้เป็นหลาย rewrites/targets แทนที่จะ deploy ทับ root เดิม
-(ตอนนั้นค่อย grill กันใหม่ว่าจะรวม build 3 แอปยังไงให้ดีที่สุด)
+กฎเหล็ก: Firestore rules publish ผ่าน **Firebase Console เท่านั้น** (named DB dropdown `ai-agent-lib`) ·
+functions ต้อง scoped deploy เสมอ (รัน `firebase functions:list --project wolfy-481609` ก่อนทุกครั้ง) ·
+production deploy ต้องขอ confirm ก่อนเสมอ — รายละเอียดเต็มอยู่ใน [`CLAUDE.md` §11](CLAUDE.md)
 
-## ⚠️ พบ 1 จุดที่ Security Rules (publish แล้ว) ไม่ตรงกับ assumption ของ UI นี้
+มี test site แยก (`wolfy-ai-library-test`, DB `ai-agent-lib-test`) สำหรับซ้อมก่อนขึ้น prod:
+`scripts/deploy-test.sh [web|functions|rules|all]`
 
-Rules ที่ publish ไปแล้ว (`allow update: if isEditorOrAdmin();` บน `/agents/{id}`)
-อนุญาตให้ **editor ก็ update field ไหนก็ได้รวมถึง `approvalStatus`** (ไม่ใช่แค่
-admin) — แต่ UI นี้ซ่อนปุ่ม Pending Approval/Approve ไว้ให้เห็นแค่ `isAdmin` เท่านั้น
-ตาม assumption ที่ตั้งไว้ตอน grilling รอบ 4 (editor สร้าง, admin approve)
+## โครงสร้างโปรเจกต์ (ย่อ)
 
-ถ้าต้องการให้ตรงกับ UI เป๊ะๆ (editor ห้าม approve) → ต้องไปแก้ rule ฝั่ง
-`/agents/{agentId} allow update` ให้เช็ค `isAdmin()` เพิ่มเมื่อ field ที่เปลี่ยนคือ
-`approvalStatus` โดยเฉพาะ — ยังไม่ได้แก้ให้ในรอบนี้ เพราะเป็นการแก้ rules ที่ publish
-ไปแล้วของจริง ควร confirm กับคุณก่อน
+```
+src/
+  lib/            business logic ล้วน (tier.js, agentUtils.js, screening.js, approveAreas.js, ...)
+                  ⛔ ห้าม inline logic เหล่านี้ที่ไหนอีก — ดู "Key files" ใน CLAUDE.md แต่ละหัวข้อ
+  hooks/          useAuth, useAgents, useScreeningConfig, ...
+  components/     หน้า/modal ต่างๆ (PreRegModal, AgentDetailModal, AssessmentResultsPage, ...)
+  styles/         theme.css (V7 design tokens) + forms.css + per-feature css
+functions/
+  index.js        Cloud Functions ทั้งหมด (onCall + trigger + scheduled)
+  *.cjs           one-off scripts (backfill/migrate/verify) — verify-*.cjs รันก่อน deploy เสมอ
+  CLAUDE.md       รายละเอียดฟีเจอร์ที่เกี่ยวกับ functions โดยเฉพาะ (endpoint versioning, usage report)
+firestore.rules   Security rules — publish ผ่าน Console เท่านั้น
+```
+
+## เอกสารอื่นที่ควรรู้จัก
+
+| ไฟล์ | เมื่อไหร่ต้องอ่าน |
+|---|---|
+| [`docs/SYSTEM-OVERVIEW.md`](docs/SYSTEM-OVERVIEW.md) | ก่อนเริ่มงานทุกครั้ง — ภาพรวม + สถานะล่าสุด |
+| [`CLAUDE.md`](CLAUDE.md) | กฎปฏิบัติ + ประวัติฟีเจอร์แบบละเอียด (อ้างอิงเลข § ได้) |
+| [`functions/CLAUDE.md`](functions/CLAUDE.md) | ฟีเจอร์ฝั่ง functions โดยเฉพาะ |
+| [`docs/MOVE-TO-NEW-MACHINE.md`](docs/MOVE-TO-NEW-MACHINE.md) | ย้ายเครื่องทำงาน |
+| [`docs/WORKSHOP.md`](docs/WORKSHOP.md) | หน้า `/workshop` |
+| [`docs/SETUP-AUTONOMY.md`](docs/SETUP-AUTONOMY.md) | ตั้งค่าโหมดทำงานอัตโนมัติของ Claude ในโปรเจกต์นี้ |
+| `CHANGELOG.md` | บันทึกประวัติ Phase 1–3 (ก.ค. 2026 ลงไป) — เหตุการณ์หลังจากนั้นอยู่ใน `CLAUDE.md` ตามเลข § แทน |

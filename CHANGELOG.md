@@ -1,7 +1,17 @@
 # AI Agent Library — Changelog (Cumulative)
 
-> บันทึกการพัฒนาทั้งหมดตั้งแต่เริ่มต้นจนถึงปัจจุบัน  
+> บันทึกการพัฒนาตั้งแต่เริ่มต้นถึง **2026-07-20** เท่านั้น (ดู "Last updated" ท้ายไฟล์)  
 > Project: Krungthai Group / Arise · Stack: React + Vite + Firestore + Firebase Auth · GCP: `wolfy-481609`
+>
+> ⚠️ **เหตุการณ์หลัง 2026-07-20 ทั้งหมดไม่ได้มาต่อที่นี่** — ไฟล์นี้หยุดอัปเดตตั้งแต่ตอนนั้น
+> ประวัติฟีเจอร์ต่อจากนี้ (รวม Approve Area, semantic search rewrite, แจ้งเตือน Teams/อีเมล, Role Group,
+> Usage report, Inbox, Screening assessment, Workflow skills, Assessment backfill/re-assessment ฯลฯ)
+> อยู่ใน [`CLAUDE.md`](CLAUDE.md) เรียงเป็นหัวข้อ §17 เป็นต้นไป ให้ไปอ่านที่นั่นแทน · ภาพรวมปัจจุบันดู
+> [`docs/SYSTEM-OVERVIEW.md`](docs/SYSTEM-OVERVIEW.md)
+>
+> รายละเอียดบางจุดด้านล่าง (เช่น 3 React apps แยกกัน, role 2 ระดับ `editor`/`admin`, domain allowlist
+> ที่รวม `@krungthai.com`) **ผิดไปแล้วตามโค้ดปัจจุบัน** — เก็บไว้เป็นบันทึกประวัติศาสตร์ของตอนนั้นเท่านั้น
+> อย่าอ้างอิงเป็นสถานะปัจจุบัน
 
 ---
 

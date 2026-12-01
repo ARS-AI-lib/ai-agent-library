@@ -1,9 +1,9 @@
 # System Overview — AI Agent Library Suite v2
 
 > **อ่านไฟล์นี้ก่อนเริ่มงานทุกครั้ง** แล้วค่อยดู `CLAUDE.md` สำหรับกฎปฏิบัติและประวัติรายฟีเจอร์
-> ตรวจกับโค้ด + production จริงล่าสุด **2026-11-26** (HEAD `776f0dd`) — ถ้าขัดกับเอกสารอื่น **ให้ยึดไฟล์นี้**
-> ตัวเลขที่เปลี่ยนเร็ว (จำนวน agent/function) วัดจาก Firestore + `functions:list` ตอนนั้น — **รันเช็คใหม่ก่อนอ้างอิง**
-> และไปแก้ที่อื่นให้ตรง
+> ตรวจกับ git ล่าสุด **2026-12-01** (HEAD `c39cd61`) — ถ้าขัดกับเอกสารอื่น **ให้ยึดไฟล์นี้**
+> ตัวเลขที่เปลี่ยนเร็ว (จำนวน agent/function/ผู้ใช้) เป็นค่าที่วัดไว้ **2026-11-26** ยังไม่ได้วัดซ้ำรอบนี้
+> — **รันเช็คใหม่จาก Firestore + `functions:list` ก่อนอ้างอิงตัวเลข** แล้วไปแก้ที่อื่นให้ตรง
 
 ---
 
@@ -18,9 +18,12 @@
 3. **Semantic search** — เบื้องหลังของทั้งสองอัน (embeddings)
 
 นอกจากนั้นมีงานรอบ ก.ย.–พ.ย. ที่ใหญ่พอจะรู้จักไว้: **การแจ้งเตือน Teams/อีเมล** (รวม delay alert ทุกจันทร์) ·
-**ไฟล์แนบ + versioning** · **Role Group (AI จำแนก)** · **Usage report** · **Workshop** · **Inbox + ประกาศ**
+**ไฟล์แนบ + versioning** · **Role Group (AI จำแนก)** · **Usage report** · **Workshop** · **Inbox + ประกาศ** ·
+**Screening assessment + deploy checklist** · **Workflow skills (Type ที่ 3)** · **Assessment menu (Settings/Results/Archive)** ·
+**Assessment backfill** (ย้อนหลังให้ Pilot/Ready to Use ที่เกิดก่อนมี assessment) + **re-assessment** (ขอประเมินใหม่เมื่อไม่ผ่าน)
 
-**สถานะ:** ทุกอย่าง deploy แล้วและใช้งานจริง (ล่าสุด Inbox + announcements 2026-11-17) อยู่ในโหมด **เฝ้าดู + บำรุงรักษา** ไม่มีงานสร้างใหญ่ค้าง
+**สถานะ:** ทุกอย่าง deploy แล้วและใช้งานจริง (ล่าสุด 2026-12-01: แก้บั๊กปุ่มแจ้งเตือน re-assessment + หน้า review บล็อกรายการอื่น,
+CLAUDE.md §44) อยู่ในโหมด **เฝ้าดู + บำรุงรักษา** ไม่มีงานสร้างใหญ่ค้าง
 
 ---
 
@@ -323,10 +326,11 @@ Firebase เก็บ release เดิมให้ rollback ได้ (Console 
 
 ---
 
-## 9. สถานะล่าสุด (2026-11-26)
+## 9. สถานะล่าสุด (2026-12-01)
 
-**deploy แล้วและใช้งานจริง** · bundle ที่เปิดอยู่ทั้ง 2 โดเมน = `index-CWWlaZK5.js` (Inbox + announcements, 2026-11-17) ·
-ไลบรารี 361 รายการ (live) · เครื่องทำงานคือเครื่องบริษัท
+**deploy แล้วและใช้งานจริงทั้งหมด** · bundle ล่าสุดที่ขึ้นทั้ง 2 โดเมน = `index-C_hl3eoe.js`
+(ปรับ copy ปุ่มแนบไฟล์ในหน้า re-assessment + แก้บั๊ก §44, 2026-12-01) ·
+ตัวเลขไลบรารี/ผู้ใช้ด้านล่างเป็นค่าเดิมจาก 2026-11-26 ยังไม่ได้วัดซ้ำ — เครื่องทำงานคือเครื่องบริษัท
 
 ### ไทม์ไลน์ตั้งแต่ ส.ค. (ละเอียดอยู่ใน CLAUDE.md ตามหมายเลข §)
 | ช่วง | สิ่งที่ขึ้น production |
@@ -334,14 +338,9 @@ Firebase เก็บ release เดิมให้ rollback ได้ (Console 
 | ส.ค. | semantic search ทั้งระบบ (§18) · Approve Area (§20) · ไฟล์แนบ + SSO gate (§24) · Ready-to-Use gate + rename (§25) · แจ้งเตือน (§26) · ผูก skill ข้ามทีม (§27) · sort/view (§28) |
 | ก.ย. | Teams/อีเมลผ่าน Flow (§26+) · Role Group AI (§33) · Library star ใน Workshop · link request · gemini-3.5-flash · หน้า `/workshop` |
 | ต.ค. | company-account gate 3 ชั้น (rules/functions/client) · delay alerts · redesign V7 · External Source · Attach file สำหรับ creator · endpoint versioning + Usage report (`functions/CLAUDE.md` §32) · Library star ใน Workshop |
-| พ.ย. | category group sidebar (§34, 6 พ.ย.) · Usage page ปรับ (§35, 10 พ.ย.) · **Inbox + announcements (§36, 17 พ.ย.)** |
-
-### อยู่ระหว่าง release (2026-11-26, branch `feat/screening-assessment`)
-Screening assessment + deploy package checklist (CLAUDE.md §37): ฟอร์มลงทะเบียนมีขั้น Assessment (C7 บล็อก) ก่อน AI duplicate check · ช่อง declaration ใหม่ 3 ช่อง · ขอ Deploy ต้องติ๊ก package ตาม Tier แล้วตอบ C10–C11. ⚠️ ต้อง publish `firestore.rules` ผ่าน Console ก่อน deploy hosting
-Workflow skills (CLAUDE.md §38): Type ใหม่ = Skill ที่มีลูกเรียงลำดับ (Starter + ≥1) · cascade แบบ Agent+Skill · ต้อง deploy functions `delayAlertsMon,sendDelayDigest` (scoped) ตอน release
-
-### เมนู Assessment (2026-11-26, CLAUDE.md §39)
-คำถาม assessment ย้ายไป config (`/config/screening`) แก้ได้ใน ☰ Assessment → Settings (admin/committee) · ผลรายครั้งใน `/assessments` ดูที่ `/assessments` (admin/committee/approver) · Admin archive รายปีได้ · ต้อง publish rules + deploy functions 3 ตัว + seed config ก่อนใช้
+| พ.ย. (ต้นเดือน) | category group sidebar (§34, 6 พ.ย.) · Usage page ปรับ (§35, 10 พ.ย.) · Inbox + announcements (§36, 17 พ.ย.) |
+| พ.ย. (ปลายเดือน) | Screening assessment + deploy checklist (§37) · Workflow skills (§38) · เมนู Assessment Settings/Results/Archive (§39) · Forms & Assessment redesign (§40) · Assessment backfill (§41, ย้อนหลังให้ Pilot/Ready to Use เดิม) |
+| ธ.ค. | Assessment Results: filter "Ever re-assessed" + CSV columns (§42) · My Submissions = กรองด้วย creator จริงไม่ใช่ `createdBy` (§43) · แก้ลิงก์แจ้งเตือน re-assessment + หน้า review บล็อกรายการอื่น (§44) · ปรับ copy ปุ่มแนบหลักฐาน |
 
 ### เฝ้าดู (ไม่ใช่งานสร้าง)
 1. **`/metrics/chat-YYYY-MM-DD`** — สัญญาณ 2 ตัว **คนละสาเหตุ**
@@ -407,7 +406,7 @@ Connections 129 คู่ · UID backfill ที่เหลือ · Owner auto
 | ไฟล์ prompt ภายในถูกลงเป็น agent | ทำให้ผลค้นหาเพี้ยน | แก้ปลายเหตุด้วย `internalTool` · ต้นเหตุยังอยู่ |
 | ไม่มีเกณฑ์ตอนอนุมัติว่าอะไรควรอยู่ในไลบรารี | ปัญหาข้างบนจะกลับมา | ยังไม่ตัดสินใจ (ข้อ 9.3) |
 | `firestore.rules` ต้อง publish มือทุกครั้ง | ลืมแล้วฟีเจอร์ใหม่พังเงียบ | ตั้งใจให้เป็นแบบนี้ · ต้องจำเอง |
-| bundle ใหญ่กว่า 500KB warning (วัดล่าสุด ~985KB เมื่อ ส.ค. — โตขึ้นแล้ว) | โหลดครั้งแรกช้า | รับได้ · ยังไม่ทำ code-splitting |
+| bundle ใหญ่กว่า 500KB warning (วัดล่าสุด ~1.31MB เมื่อ 2026-12-01 — โตขึ้นเรื่อยๆ ทุกรอบ) | โหลดครั้งแรกช้า | รับได้ · ยังไม่ทำ code-splitting |
 | `analysisRuns` dedup อ่านทั้ง collection ต่อ 1 submit | O(n) | ยังเล็กอยู่ · ทบทวนถ้าโตขึ้น |
 | ไม่มี test framework — มีแต่ `functions/regression.cjs` (แชท) + `verify-*.cjs` ~21 ไฟล์ รายฟีเจอร์ | ต้องจำรันเองก่อน deploy | verify script โหลดโมดูลจริงผ่าน `loadEsm()` ไม่ก๊อปตาราง · ไม่ผูก CI |
 | web app registration ชื่อ `test-auth` แต่รัน production | ชวนเข้าใจผิด | ข้อ 9.4 |

@@ -1,6 +1,6 @@
 ---
 name: project-redesign-v4
-description: "UI redesign v4 approved 2026-10-01 (mockup only, not implemented) — link + locked decisions"
+description: "UI redesign v4 approved 2026-10-01 — superseded the next day by V7 (see project_redesign_v7.md), which actually shipped; kept here only for the locked decisions that carried over"
 metadata:
   node_type: memory
   type: project
@@ -8,7 +8,10 @@ metadata:
   modified: 2026-10-01T09:22:22.944Z
 ---
 
-Design v4 of the AI Library UI redesign was **approved by the user on 2026-10-01**, to be implemented later ("เดี๋ยวเราจะกลับมาทำทีหลัง"). Nothing in the repo has changed yet.
+Design v4 of the AI Library UI redesign was **approved by the user on 2026-10-01**, to be implemented later ("เดี๋ยวเราจะกลับมาทำทีหลัง").
+⚠️ **Superseded 2026-10-02** — redesign shipped as V7 (see [[project_redesign_v7]]), not as "v4"; the canvas went through
+further iteration between approval and ship. This entry is kept only for the locked decisions below, in case they're
+still relevant to future UI work — don't read "not implemented yet" as still true.
 
 Canvas: https://claude.ai/artifact/5iij2Zkz22eygg7EMyXSMk (v1–v3 are superseded drafts).
 
