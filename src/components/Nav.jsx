@@ -219,7 +219,7 @@ export default function Nav({
               <div className="v7-menu-head">Data</div>
               <Item k="export" label="Export Data" on={() => { onOpenExport?.(); close(); }} />
               {/* Visible to admin/staff/approver; the callable re-checks role + area. */}
-              {canUploadFiles && <Item k="attach" label="Attach Endpoint File" on={() => { onOpenUpload?.(); close(); }} />}
+              {canUploadFiles && <Item k="attach" label="Manage Endpoint File" on={() => { onOpenUpload?.(); close(); }} />}
 
               <div className="v7-menu-head">Related Apps</div>
               <Item k="gov" label="AI Governance" on={() => { window.open('https://wolfy-ai-governance.web.app/', '_blank', 'noopener,noreferrer'); close(); }} />

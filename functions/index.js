@@ -647,7 +647,7 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 // renames in bulk.
 const RATE_LIMITS = {
   embedQuery: 20, recordAgentEvent: 120, submitRating: 20,
-  attachEndpointFile: 10, getEndpointFile: 60,
+  attachEndpointFile: 10, setEndpointUrl: 20, getEndpointFile: 60,
   markAgentReady: 30, decideRenameRequest: 20,
   // Version history browsing and the usage report are read-only and cheap;
   // note getEndpointFile's 60/min is now SHARED between ordinary downloads and
@@ -943,7 +943,7 @@ exports.submitRating = onCall(
 // verify-endpoint-files.cjs can test the real thing rather than a copy — the
 // same split, for the same reason, as embedText.js and chatPrompt.js.
 const {
-  safeName, isOrgEmail, checkUploadPermission, checkUploadFile,
+  safeName, isOrgEmail, checkUploadPermission, checkUploadFile, checkEndpointUrl, planUrlSwitch,
 } = require('./endpointFileRules');
 const {
   checkAgentActor, checkMarkReady, checkRenameDecider, checkRenameValue,
@@ -1150,6 +1150,17 @@ exports.attachEndpointFile = onCall(
         counter = 1;
       }
 
+      // A plain-URL endpoint with no history is replaced by this file: record the URL as v1 first.
+      const plan = planUrlSwitch({ agent: fresh, url: '' });
+      if (counter === 0 && plan.backfillUrl) {
+        tx.set(versionsRef.doc('v1'), {
+          version: 1, kind: 'url', url: plan.backfillUrl, name: '', size: 0, storagePath: null,
+          uploadedAt: fresh.updatedAt || FieldValue.serverTimestamp(), uploadedBy: 'migration',
+          uploadedByEmail: null, uploadedByName: null, state: 'complete', fileDeleted: false,
+        }, { merge: true });
+        counter = 1;
+      }
+
       const version = counter + 1;
       const path = `${ENDPOINT_FILE_PREFIX}/${agentId}/v${version}/${name}`;
       tx.create(versionsRef.doc(`v${version}`), {
@@ -1210,6 +1221,79 @@ exports.attachEndpointFile = onCall(
     await pruneEndpointVersions(agentId, reserved.version, reserved.path);
 
     return { ok: true, endpoint, replacedEndpoint, name, size: buf.length, version: reserved.version };
+  },
+);
+
+/**
+ * Manage Endpoint File → "Use URL" (2026-12-02). Points the agent at an external URL instead of an
+ * uploaded file. It is a NEW VERSION in the same history (kind:'url'): the previous file stays in
+ * the log and, as "previous", stays downloadable by admin/creator — nothing is deleted here.
+ * `endpointFile` is cleared because the endpoint is no longer the uploaded file; every reader
+ * (checkMarkReady's hasFile, isLibraryFileUrl, /f/) then agrees. Same permission as attaching a file.
+ */
+exports.setEndpointUrl = onCall(
+  { cors: true, timeoutSeconds: 60 },
+  async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
+    requireCompanyUser(request);
+    assertOrgEmail(request);
+    const uid = request.auth.uid;
+    await enforceRateLimit(uid, 'setEndpointUrl');
+
+    const { agentId, url } = request.data || {};
+    if (!agentId || typeof agentId !== 'string') throw new HttpsError('invalid-argument', 'agentId is required.');
+    const userDoc = (await db.collection('users').doc(uid).get()).data() || {};
+    const agentRef = db.collection('agents').doc(agentId);
+    const agentSnap = await agentRef.get();
+    if (!agentSnap.exists) throw new HttpsError('not-found', 'Agent not found.');
+    raise(checkUploadPermission({
+      agent: agentSnap.data() || {}, role: userDoc.role,
+      userEmail: request.auth.token?.email, userUid: uid, userApproveAreas: userDoc.approveAreas,
+    }));
+    const checked = checkEndpointUrl({ url, ownOrigins: [...LIBRARY_ORIGINS] });
+    raise(checked.code ? checked : null);
+
+    const versionsRef = agentRef.collection('endpointVersions');
+    const out = await db.runTransaction(async (tx) => {
+      const fresh = (await tx.get(agentRef)).data() || {};
+      const plan = planUrlSwitch({ agent: fresh, url: checked.url });
+      if (plan.noop) return { unchanged: true, endpoint: checked.url, version: fresh.endpointFileVersion || null };
+      let counter = Number(fresh.endpointFileVersion || 0);
+      const current = fresh.endpointFile;
+      if (counter === 0 && current?.storagePath) {
+        // pre-versioning file about to be replaced: keep it as v1 (same lazy backfill as attachEndpointFile)
+        tx.set(versionsRef.doc('v1'), {
+          version: 1, name: current.name || '', size: current.size || 0,
+          contentType: current.contentType || 'application/octet-stream', sha256: current.sha256 || null,
+          storagePath: current.storagePath, uploadedAt: current.uploadedAt || FieldValue.serverTimestamp(),
+          uploadedBy: current.uploadedBy || 'migration', uploadedByEmail: null, uploadedByName: null,
+          state: 'complete', fileDeleted: false,
+        }, { merge: true });
+        counter = 1;
+      } else if (counter === 0 && plan.backfillUrl) {
+        tx.set(versionsRef.doc('v1'), {
+          version: 1, kind: 'url', url: plan.backfillUrl, name: '', size: 0, storagePath: null,
+          uploadedAt: fresh.updatedAt || FieldValue.serverTimestamp(), uploadedBy: 'migration',
+          uploadedByEmail: null, uploadedByName: null, state: 'complete', fileDeleted: false,
+        }, { merge: true });
+        counter = 1;
+      }
+      const version = counter + 1;
+      tx.create(versionsRef.doc(`v${version}`), {
+        version, kind: 'url', url: checked.url, name: '', size: 0, storagePath: null,
+        uploadedAt: FieldValue.serverTimestamp(), uploadedBy: uid,
+        uploadedByEmail: request.auth.token?.email || null,
+        uploadedByName: request.auth.token?.name || userDoc.displayName || null,
+        state: 'complete', fileDeleted: false,
+      });
+      tx.update(agentRef, {
+        endpoint: checked.url, endpointFile: FieldValue.delete(), endpointFileVersion: version,
+        endpointUrlSetAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+      });
+      return { version, endpoint: checked.url, replacedEndpoint: String(fresh.endpoint || '').trim() };
+    });
+    if (!out.unchanged) await pruneEndpointVersions(agentId, out.version, null);
+    return { ok: true, ...out };
   },
 );
 
@@ -1329,6 +1413,8 @@ exports.listEndpointVersions = onCall(
     const toMillis = (v) => (v?.toMillis ? v.toMillis() : (v?._seconds ? v._seconds * 1000 : null));
 
     const currentPath = agent.endpointFile?.storagePath || null;
+    // A URL version is "current" when no file is attached and it is the newest version number.
+    const currentUrlVersion = !currentPath ? Number(agent.endpointFileVersion || 0) : 0;
 
     // A pre-versioning file has no rows yet — its v1 is written lazily on the
     // next upload (see attachEndpointFile). Synthesising it here, read-only,
@@ -1361,9 +1447,12 @@ exports.listEndpointVersions = onCall(
       // put a version in the audit log that never actually existed.
       .filter((v) => v.state === 'complete')
       .map((v) => {
-        const isCurrent = !!currentPath && v.storagePath === currentPath;
+        const isUrl = v.kind === 'url';
+        const isCurrent = isUrl ? (currentUrlVersion > 0 && v.version === currentUrlVersion) : (!!currentPath && v.storagePath === currentPath);
         return {
           version: v.version,
+          kind: isUrl ? 'url' : 'file',
+          url: isUrl ? (v.url || '') : '',
           name: v.name || '',
           size: v.size || 0,
           uploadedAt: toMillis(v.uploadedAt),
@@ -1373,8 +1462,8 @@ exports.listEndpointVersions = onCall(
           uploadedByEmail: v.uploadedByEmail || null,
           uploadedByName: v.uploadedByName || null,
           isCurrent,
-          fileDeleted: !!v.fileDeleted || !v.storagePath,
-          canDownload: !!v.storagePath && (isCurrent || mayDownloadOld),
+          fileDeleted: !isUrl && (!!v.fileDeleted || !v.storagePath),
+          canDownload: !isUrl && !!v.storagePath && (isCurrent || mayDownloadOld),
         };
       });
 

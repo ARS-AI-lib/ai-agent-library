@@ -12,7 +12,7 @@ warnings, hints that read as sentences, and content pulled from real data
 
 **Why:** the user corrected this explicitly (2026-08-20) after finding Thai
 labels like "ช่องทางใช้งาน", "1. เลือก Agent / Skill", "อัปโหลดไฟล์" in the
-progress-update dialog and the Attach Endpoint File modal — said this applies
+progress-update dialog and the Manage Endpoint File modal — said this applies
 "ทุกจุดในเว็บ" (every point in the site), not just those two screens.
 
 **How to apply:** when adding or touching any form/modal, check every

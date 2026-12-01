@@ -142,15 +142,18 @@ const EVENTS = {
     verify: (a) => progressOf(a.devProgress) === 100,
     to: (a, users, ctx) => [...creatorAddresses(a), ...approverEmails(a, users, ctx)],
   },
-  // Endpoint file replaced via the Attach Endpoint File menu (2026-10-07).
+  // Endpoint file replaced via the Manage Endpoint File menu (2026-10-07).
   // The first attach during the 100% flow is NOT this event — that path
   // already sends agent.ready, and one action = one notification.
   'file.updated': {
     scope: 'agent',
     // Fresh upload only: a replayed/forged call minutes later describes
     // nothing that just happened. `now` is passed in (this file reads no clock).
-    verify: (a, ctx) => !!a.endpointFile?.storagePath
-      && ctx.now - toMillis(a.endpointFile.uploadedAt) <= FILE_UPDATE_WINDOW_MS,
+    // 2026-12-02: a switch to a URL (setEndpointUrl) also counts — it stamps endpointUrlSetAt and clears endpointFile.
+    verify: (a, ctx) => (!!a.endpointFile?.storagePath
+      && ctx.now - toMillis(a.endpointFile.uploadedAt) <= FILE_UPDATE_WINDOW_MS)
+      || (!a.endpointFile?.storagePath && !!a.endpointUrlSetAt
+        && ctx.now - toMillis(a.endpointUrlSetAt) <= FILE_UPDATE_WINDOW_MS),
     to: (a, users, ctx) => [...creatorAddresses(a), ...approverEmails(a, users, ctx)],
     // A sub-skill upload is its own action, not a cascade — so the
     // one-email-per-action skip below does not apply.
@@ -305,6 +308,13 @@ ${a.launchDate ? row('Launch date', fmtDate(a.launchDate)) : ''}${row('ดำเ
 
     case 'file.updated': {
       const v = a.endpointFileVersion ? `v${a.endpointFileVersion}` : '';
+      if (!a.endpointFile?.storagePath) {
+        subject = `Endpoint changed${v ? ` ${v}` : ''}: ${name}`;
+        body = `${lead(`Endpoint ของ <strong>${esc(name)}</strong> ถูกเปลี่ยนเป็น URL${v ? ` (${esc(v)})` : ''}`)}
+${row('URL', a.endpoint || '—')}${row('เมื่อ', fmtDate(a.endpointUrlSetAt))}
+${note('ดูเวอร์ชันก่อนหน้า (รวมไฟล์เดิม) ได้ใน File History ของรายการนี้')}`;
+        break;
+      }
       subject = `File updated${v ? ` ${v}` : ''}: ${name}`;
       body = `${lead(`File ของ <strong>${esc(name)}</strong> ถูก update${v ? ` เป็น ${esc(v)}` : ''}`)}
 ${row('File', a.endpointFile?.name || '—')}${row('Uploaded by', nameOf(a.endpointFile?.uploadedBy, users))}${row('เมื่อ', fmtDate(a.endpointFile?.uploadedAt))}

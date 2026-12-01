@@ -779,7 +779,7 @@ render → แล้วค่อยเรียก `getEndpointFile`
 | `functions/verify-endpoint-files.cjs` | **รันก่อน deploy ทุกครั้ง** — 34 เคส ยิงกับ user/agent จริง (read-only) |
 | `functions/migrate-skill-files.cjs` | ย้าย `public/skills/*` เข้า Storage (dry-run default) |
 | `src/components/FileDownloadPage.jsx` | หน้า `/f/{agentId}` — มีปุ่ม sign-in จริง (ต่างจาก TimelinePage ที่แค่บอกให้ไป login) |
-| `src/components/UploadEndpointFileModal.jsx` | popup แนบไฟล์ (เมนู ☰ → Attach Endpoint File) |
+| `src/components/UploadEndpointFileModal.jsx` | popup แนบไฟล์ (เมนู ☰ → Manage Endpoint File) |
 
 ### สิทธิ์
 - **อัปโหลด:** `admin` (ทุกตัว) · `staff`/`approver` (เฉพาะที่ area ตัวเองตรงกับ agent)
@@ -1461,9 +1461,9 @@ banking chatbot ติด AI Engineer → Software Engineer)
 
 ---
 
-## Attach Endpoint File for creators + `file.updated` (2026-10-07)
+## Manage Endpoint File for creators + `file.updated` (2026-10-07)
 
-- **Menu:** ☰ Attach Endpoint File now shows for role `user` **only when they created ≥1 deploy-approved item**, and the picker lists only their own items. This reverses the 2026-10-01 V7 hide for creators. Other roles are unchanged.
+- **Menu:** ☰ Manage Endpoint File now shows for role `user` **only when they created ≥1 deploy-approved item**, and the picker lists only their own items. This reverses the 2026-10-01 V7 hide for creators. Other roles are unchanged.
 - **One predicate:** `canAttachFileTo()` in `src/lib/endpointFiles.js` drives both the menu (`App.jsx`) and the picker (`UploadEndpointFileModal.jsx`). It mirrors `checkUploadPermission()`/`checkAgentActor()` on the server; edit both together.
 - **New event `file.updated`** (`functions/notifyRules.js`):
   - Recipients: creators + area approvers (`approverOverride` applies). The uploader is excluded, using the email from the auth token, never the client.
@@ -1839,3 +1839,15 @@ Spec `docs/superpowers/specs/2026-12-01-user-guide-design.md` · plan `docs/supe
 - **Login ใน emulator:** หน้า login มีปุ่มทดสอบที่แสดง email จริง 1 ปุ่ม → ภาพ login ครอปเหนือกล่องนั้นเสมอ
 - Deploy: hosting-only (test `scripts/deploy-test.sh web` → prod `firebase deploy --only hosting`) · สำรอง live ก่อน deploy ด้วย `firebase hosting:clone "${site}:live" "${site}:prod-backup-X"` (⚠️ ใน zsh ต้องใส่ปีกกา `${site}` ไม่งั้น `:l` ถูกตีความเป็น modifier แล้วคำสั่งพัง — เคยพลาดจนไม่มี backup)
 - **ยังค้าง:** ไม่มีเทสต์ว่าลิงก์/ไฟล์ static ใช้ได้บน production (ตรวจมือ: `/guide`, `/guide-static/index.html`, `/guide-static/img/home.webp` = 200) · เมนู item key ยังเป็น `help` (ของ Glossary เดิม ไม่กระทบ)
+
+---
+
+## 47. Manage Endpoint File — upload a file OR switch to a URL (2026-12-02)
+
+- ☰ **"Attach Endpoint File" → "Manage Endpoint File"** everywhere (menu, popup, notifications, User Guide text + `menu.webp`/`attach.webp` retaken on the local emulator).
+- Popup (`UploadEndpointFileModal.jsx`): pick the agent, then **Upload file | Use URL** (one or the other, same idea as the 100% flow). Upload = unchanged path (`attachEndpointFile`). Use URL = new callable **`setEndpointUrl`** (same permission as attaching a file: `checkUploadPermission` → Creator / Approver-Staff of the Area / Admin, deploy-approved item).
+- **A URL is a version** in the same `endpointVersions` history (`kind:'url'`, `url`, `storagePath:null`). Switching file → URL: `endpoint = url`, **`endpointFile` is deleted** (so `hasFile`, `isLibraryFileUrl`, `/f/` all agree), `endpointFileVersion` bumped, `endpointUrlSetAt` stamped; the previous file's bytes stay (it becomes "previous": downloadable by admin/creator) until the normal "latest + previous" sweep evicts it. URL → file or URL → URL are new versions too. A pre-versioning plain-URL endpoint is recorded as v1 first (`planUrlSwitch`), like legacy files.
+- Rules (`functions/endpointFileRules.js`, pure, `verify-endpoint-url.cjs` 14 cases): http/https only, ≤ 2000 chars, a link to our own `/f/…` is refused (that means "the uploaded file"), same URL as now = no-op.
+- File History (`AgentDetailModal`) shows URL rows as a link; it now loads when `endpointFileVersion > 0` (not only when a file is attached). `listEndpointVersions` returns `kind`/`url`; URL rows are never downloadable and never "file deleted".
+- Notification: `file.updated` also fires for a URL switch (`endpointUrlSetAt` fresh) with "Endpoint changed" wording.
+- Verified end to end on the emulator (file v2 → URL v3: history shows v3 current URL, v2 with Download). Deploy: scoped `functions:setEndpointUrl,listEndpointVersions,notifyEvent` + hosting; no rules change.

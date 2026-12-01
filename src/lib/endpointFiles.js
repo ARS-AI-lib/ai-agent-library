@@ -68,7 +68,7 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
  * functions/endpointFileRules.js + agentReadyRules.js — edit both together.
  * UX only: the callable re-checks everything.
  *
- * One predicate drives BOTH the Attach Endpoint File picker and whether the
+ * One predicate drives BOTH the Manage Endpoint File picker and whether the
  * menu item shows at all for a base-'user' creator, so the two can never
  * disagree (a menu that opens onto an empty list, or a list nobody can reach).
  *
@@ -188,6 +188,15 @@ export async function attachEndpointFile({ agentId, file }) {
     dataBase64,
     origin: window.location.origin,
   });
+  return data;
+}
+
+/**
+ * Point an agent at an external URL instead of an uploaded file (2026-12-02). A new version in the
+ * same history; the previous file stays in the log. Returns { ok, endpoint, version, unchanged? }.
+ */
+export async function setEndpointUrl({ agentId, url }) {
+  const { data } = await fn('setEndpointUrl')({ agentId, url });
   return data;
 }
 

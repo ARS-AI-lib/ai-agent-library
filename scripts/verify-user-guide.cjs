@@ -106,7 +106,7 @@ if (modes.includes('--page')) {
   t('attach-file wording admits approvers/staff/admin, not only creators', () => {
     const ef = read('src/lib/endpointFiles.js');
     assert(/role !== 'approver' && role !== 'staff'/.test(ef) && /if \(isAdmin\) return true/.test(ef), 'canAttachFileTo changed: update the guide wording');
-    assert(/approver\/staff/.test(text) && /admin/.test(text.slice(text.indexOf('Attach Endpoint File'))), 'guide must mention who else sees the menu');
+    assert(/approver\/staff/.test(text) && /admin/.test(text.slice(text.indexOf('Manage Endpoint File'))), 'guide must mention who else sees the menu');
   });
   t('footer names the photographed code version from the runbook', () => {
     const hash = read('docs/user-guide/RUNBOOK.md').match(/photographed: `([0-9a-f]{7})`/)[1];

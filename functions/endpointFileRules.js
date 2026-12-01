@@ -107,7 +107,45 @@ function checkUploadFile({ filename, buf }) {
   return null;
 }
 
+
+const MAX_ENDPOINT_URL = 2000;
+
+/**
+ * Manage Endpoint File → "Use URL" (2026-12-02). Authoritative server-side check of the pasted URL.
+ * Same scheme rule as markAgentReady (http/https only — safeEndpointUrl). A link to OUR OWN /f/{id}
+ * is refused: that URL means "the uploaded file" and is only ever written by attachEndpointFile,
+ * so allowing it here would point an agent at someone else's file or at none.
+ */
+function checkEndpointUrl({ url, ownOrigins = [] }) {
+  const { safeEndpointUrl } = require('./agentReadyRules');
+  const raw = String(url || '').trim();
+  if (raw.length > MAX_ENDPOINT_URL) return { code: 'invalid-argument', message: `URL must be at most ${MAX_ENDPOINT_URL} characters.` };
+  const clean = safeEndpointUrl(raw);
+  if (!clean) return { code: 'invalid-argument', message: 'Endpoint must be an http/https URL.' };
+  try {
+    const u = new URL(clean);
+    if (ownOrigins.includes(u.origin) && /^\/f\//.test(u.pathname)) {
+      return { code: 'invalid-argument', message: 'ลิงก์ /f/ เป็นลิงก์ไฟล์ของระบบ — ใช้ Upload file แทน' };
+    }
+  } catch { /* safeEndpointUrl already parsed it */ }
+  return { url: clean };
+}
+
+/**
+ * What a switch-to-URL has to do besides writing the new version row.
+ * An agent whose endpoint is a plain URL but has no version rows yet (every pre-versioning URL) gets
+ * that URL recorded as v1 first — the same lazy backfill uploaded files get — so the history is complete.
+ */
+function planUrlSwitch({ agent, url }) {
+  const current = String(agent?.endpoint || '').trim();
+  if (current && current === url && !agent?.endpointFile?.storagePath) return { noop: true, backfillUrl: null };
+  const counter = Number(agent?.endpointFileVersion || 0);
+  const isPlainUrl = /^https?:\/\//i.test(current) && !agent?.endpointFile?.storagePath;
+  return { noop: false, backfillUrl: counter === 0 && isPlainUrl ? current : null };
+}
+
 module.exports = {
+  checkEndpointUrl, planUrlSwitch,
   ALLOWED_EXT, UPLOAD_ROLES, MAX_UPLOAD_BYTES, ALLOWED_DOMAINS,
   extOf, safeName, contentMatchesExt, isOrgEmail,
   checkUploadPermission, checkUploadFile,

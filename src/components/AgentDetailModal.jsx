@@ -107,7 +107,8 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
   // rejection is swallowed on purpose: the callable is the permission
   // boundary, so "not permitted" must render as an absent section rather than
   // an error the viewer can do nothing about.
-  const hasFileForHistory = !!agent?.endpointFile?.storagePath;
+  // 2026-12-02: a switch to a URL clears endpointFile but leaves endpointFileVersion, so the history stays visible.
+  const hasFileForHistory = !!agent?.endpointFile?.storagePath || Number(agent?.endpointFileVersion || 0) > 0;
   useEffect(() => {
     if (!viewedId || !hasFileForHistory) { setVersions(null); return undefined; }
     let alive = true;
@@ -952,8 +953,10 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
                     {/* Keyed on version + date + size, never filename: two
                         versions may legitimately share a name now that a
                         same-name re-upload no longer overwrites. */}
-                    <span style={{ display: 'block', color: 'var(--tx2)', fontSize: 11 }}>
-                      {v.name} · {formatBytes(v.size)}
+                    <span style={{ display: 'block', color: 'var(--tx2)', fontSize: 11, wordBreak: 'break-all' }}>
+                      {v.kind === 'url'
+                        ? <>URL · <a href={safeEndpointUrl(v.url) || undefined} target="_blank" rel="noopener noreferrer">{v.url}</a></>
+                        : <>{v.name} · {formatBytes(v.size)}</>}
                     </span>
                     {/* 2026-08-26: dropped the raw uid fallback here — a
                         Firestore Timestamp also does not survive the callable's
@@ -963,7 +966,7 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
                         (see toMillis() in listEndpointVersions); when a real
                         name/email exists it is shown, otherwise just the date. */}
                     <span style={{ display: 'block', color: 'var(--mu)', fontSize: 10.5, marginTop: 2 }}>
-                      Uploaded {v.uploadedAt ? fmtDate(v.uploadedAt) : '—'}
+                      {v.kind === 'url' ? 'Set' : 'Uploaded'} {v.uploadedAt ? fmtDate(v.uploadedAt) : '—'}
                       {(v.uploadedByName || v.uploadedByEmail) && ` · ${v.uploadedByName || v.uploadedByEmail}`}
                       {v.fileDeleted && ' · ไฟล์ถูกลบแล้ว (เก็บเฉพาะ 2 เวอร์ชันล่าสุด)'}
                     </span>

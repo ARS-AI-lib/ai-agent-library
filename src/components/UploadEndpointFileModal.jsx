@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import useEscapeKey from '../hooks/useEscapeKey';
 import {
   ACCEPT_ATTR, ALLOWED_EXT, MAX_UPLOAD_BYTES,
-  attachEndpointFile, canAttachFileTo, formatBytes, validateUploadFile,
+  attachEndpointFile, setEndpointUrl, canAttachFileTo, formatBytes, validateUploadFile,
 } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
 import { failMsg } from '../lib/copy';
@@ -36,6 +36,8 @@ export default function UploadEndpointFileModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const [mode, setMode] = useState('file');   // 'file' | 'url' — one or the other, like the 100% flow
+  const [url, setUrl] = useState('');
   const inputRef = useRef(null);
   useEscapeKey(onClose);
 
@@ -104,13 +106,29 @@ export default function UploadEndpointFileModal({
     }
   }
 
+  async function handleSaveUrl() {
+    if (!selected || !url.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      const r = await setEndpointUrl({ agentId: selected.id, url: url.trim() });
+      setResult({ ...r, kind: 'url' });
+      if (!r?.unchanged) notifyEvent('file.updated', { agentId: selected.id });
+      setUrl('');
+    } catch (e) {
+      setError(failMsg('บันทึก URL', e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const existing = String(selected?.endpoint || '').trim();
 
   return (
     <div className="mov open" onClick={(e) => e.target.classList.contains('mov') && onClose()}>
       <div className="mbox" style={{ maxWidth: 520 }}>
         <button className="mclose" onClick={onClose}>✕</button>
-        <h2 className="mtitle" style={{ marginBottom: 14 }}>Attach Endpoint File <Hint text="แนบไฟล์ให้ Agent/Skill ที่ Deploy ได้รับอนุมัติแล้ว" /></h2>
+        <h2 className="mtitle" style={{ marginBottom: 14 }}>Manage Endpoint File <Hint text="แนบไฟล์ หรือเปลี่ยนเป็น URL ให้ Agent/Skill ที่ Deploy ได้รับอนุมัติแล้ว — ทุกครั้งเป็นเวอร์ชันใหม่ ดูประวัติได้ใน File History" /></h2>
 
         {eligible.length === 0 ? (
           <div className="msg info" style={{ fontSize: 11.5 }}>
@@ -149,8 +167,23 @@ export default function UploadEndpointFileModal({
             </div>
 
             <div className="fg" style={{ marginBottom: 12 }}>
+              <label>2. Endpoint type</label>
+              <div className="usage-filters" role="tablist" aria-label="Endpoint type" style={{ margin: 0 }}>
+                <button type="button" role="tab" aria-selected={mode === 'file'} className={`usage-toggle${mode === 'file' ? ' on' : ''}`} onClick={() => { setMode('file'); setError(''); setResult(null); }}>Upload file</button>
+                <button type="button" role="tab" aria-selected={mode === 'url'} className={`usage-toggle${mode === 'url' ? ' on' : ''}`} onClick={() => { setMode('url'); setError(''); setResult(null); }}>Use URL</button>
+              </div>
+            </div>
+
+            {mode === 'url' && (
+              <div className="fg" style={{ marginBottom: 12 }}>
+                <label>3. Endpoint URL <Hint text="ลิงก์ http/https ของ Agent/Skill — เปลี่ยนจากไฟล์เป็น URL ได้ ไฟล์เดิมยังเก็บอยู่ใน File History" /></label>
+                <input type="text" value={url} onChange={(e) => { setUrl(e.target.value); setError(''); }} placeholder="https://…" />
+              </div>
+            )}
+
+            {mode === 'file' && (<div className="fg" style={{ marginBottom: 12 }}>
               <label>
-                2. Select File{' '}
+                3. Select File{' '}
                 <Hint text={`รองรับไฟล์ ${ALLOWED_EXT.map((e) => `.${e}`).join(' ')} ขนาดไม่เกิน ${formatBytes(MAX_UPLOAD_BYTES)} — ผู้ดาวน์โหลดต้อง sign in ก่อน`} />
               </label>
               <div
@@ -169,7 +202,7 @@ export default function UploadEndpointFileModal({
                 style={{ display: 'none' }}
                 onChange={(e) => pickFile(e.target.files?.[0] || null)}
               />
-            </div>
+            </div>)}
 
             {/* An endpoint is a single field, so uploading REPLACES whatever is
                 there. 38 agents currently point at the internal GitLab — losing
@@ -179,7 +212,7 @@ export default function UploadEndpointFileModal({
               <div className="msg warn" style={{ fontSize: 11.5, marginBottom: 12, alignItems: 'flex-start' }}>
                 <span className="dot" style={{ background: 'var(--msg-warn-fg)', marginTop: 5, flexShrink: 0 }} />
                 <span>
-                  <strong>{selected.agentName}</strong> มี endpoint อยู่แล้ว การอัปโหลดจะ<strong>แทนที่</strong>ค่าเดิม
+                  <strong>{selected.agentName}</strong> มี endpoint อยู่แล้ว การบันทึกจะ<strong>แทนที่</strong>ค่าเดิมเป็นเวอร์ชันใหม่ (เวอร์ชันเดิมยังดูได้ใน File History)
                   <span style={{ display: 'block', marginTop: 3, wordBreak: 'break-all', color: 'var(--mu)', fontSize: 10.5 }}>{existing}</span>
                 </span>
               </div>
@@ -194,7 +227,9 @@ export default function UploadEndpointFileModal({
               <div className="msg success" style={{ fontSize: 11.5, marginBottom: 12, alignItems: 'flex-start' }}>
                 <span className="dot" style={{ background: 'var(--msg-success-fg)', marginTop: 5, flexShrink: 0 }} />
                 <span>
-                  แนบ <strong>{result.name}</strong> ({formatBytes(result.size)}) เรียบร้อย
+                  {result.kind === 'url'
+                    ? <>เปลี่ยน endpoint เป็น URL ใหม่เรียบร้อย{result.unchanged ? ' (เหมือนเดิม ไม่มีการเปลี่ยนแปลง)' : ''}</>
+                    : <>แนบ <strong>{result.name}</strong> ({formatBytes(result.size)}) เรียบร้อย</>}
                   <span style={{ display: 'block', marginTop: 3, wordBreak: 'break-all', color: 'var(--mu)', fontSize: 10.5 }}>{result.endpoint}</span>
                   {result.replacedEndpoint && (
                     <span style={{ display: 'block', marginTop: 3, color: 'var(--mu)', fontSize: 10.5 }}>
@@ -207,9 +242,15 @@ export default function UploadEndpointFileModal({
 
             <div className="btn-group">
               <button className="btn btn-secondary" onClick={onClose} disabled={busy}>Close</button>
-              <button className="btn btn-primary" onClick={handleUpload} disabled={busy || !selected || !file}>
-                {busy ? 'Uploading…' : 'Upload'}
-              </button>
+              {mode === 'url' ? (
+                <button className="btn btn-primary" onClick={handleSaveUrl} disabled={busy || !selected || !url.trim()}>
+                  {busy ? 'Saving…' : 'Save URL'}
+                </button>
+              ) : (
+                <button className="btn btn-primary" onClick={handleUpload} disabled={busy || !selected || !file}>
+                  {busy ? 'Uploading…' : 'Upload'}
+                </button>
+              )}
             </div>
           </>
         )}

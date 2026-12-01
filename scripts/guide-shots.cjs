@@ -161,12 +161,12 @@ const sections = {
     await s.click('button[aria-label="Menu"]', null);
     await s.waitFor('[role="menu"]');
     await s.sleep(600);
-    await s.shot('menu', 2, 'เมนู ☰: My Submissions, Export Data, Attach Endpoint File, User Guide, ธีม และ Sign out', {
+    await s.shot('menu', 2, 'เมนู ☰: My Submissions, Export Data, Manage Endpoint File, User Guide, ธีม และ Sign out', {
       clip: { js: `(() => { const r = document.querySelector('[role="menu"]').getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height}; })()` },
       callouts: [
         { n: 1, text: 'My Submissions: งานที่คุณส่งไว้ (ทางลัดเดียวกับปุ่มบนแถบ)', at: ['[role="menu"] button', 'My Submissions'] },
         { n: 2, text: 'Export Data: ดาวน์โหลดรายการเป็นไฟล์ CSV', at: ['[role="menu"] button', 'Export Data'] },
-        { n: 3, text: 'Attach Endpoint File: อัปโหลดไฟล์เวอร์ชันใหม่ (ขึ้นเมื่อคุณมีงานที่ Deploy อนุมัติแล้ว)', at: ['[role="menu"] button', 'Attach Endpoint File'] },
+        { n: 3, text: 'Manage Endpoint File: อัปโหลดไฟล์เวอร์ชันใหม่ หรือเปลี่ยนเป็น URL (ขึ้นเมื่อคุณมีงานที่ Deploy อนุมัติแล้ว)', at: ['[role="menu"] button', 'Manage Endpoint File'] },
         { n: 4, text: 'AI Governance: แอปที่เกี่ยวข้อง เปิดในแท็บใหม่', at: ['[role="menu"] button', 'AI Governance'] },
         { n: 5, text: 'User Guide: คู่มือนี้ เปิดในแท็บใหม่ รวมคำอธิบายศัพท์ (Glossary) ไว้ท้ายคู่มือ', at: ['[role="menu"] button', 'User Guide'] },
         { n: 6, text: 'สลับธีมสว่างหรือมืด', at: ['[role="menu"] button', 'Dark mode'] },
@@ -436,18 +436,18 @@ const sections = {
     await home(s);
     await s.click('button[aria-label="Menu"]', null);
     await s.sleep(500);
-    await s.click('button', 'Attach Endpoint File');
+    await s.click('button', 'Manage Endpoint File');
     await s.waitFor('.mbox');
     await s.sleep(800);
     await s.click('.uef-row', null);
     await s.sleep(700);
-    await s.shot('attach', 9, 'หน้าต่าง Attach Endpoint File: เลือกงานของคุณ แล้วเลือกไฟล์เวอร์ชันใหม่', {
+    await s.shot('attach', 9, 'หน้าต่าง Manage Endpoint File: เลือกงานของคุณ แล้วเลือกอัปโหลดไฟล์ใหม่หรือใช้ URL', {
       clip: ['.mbox', null],
       callouts: [
         { n: 1, text: 'ค้นหาและเลือกงานของคุณที่ Deploy อนุมัติแล้ว (รายการจะมีเฉพาะงานที่คุณมีสิทธิ์แนบไฟล์)', at: ['.mbox input[placeholder^="ค้นหา"]'] },
         { n: 2, text: 'ป้ายเหลืองเตือนว่างานนี้มีไฟล์หรือลิงก์อยู่แล้ว การอัปโหลดจะแทนที่ค่าเดิมเป็นเวอร์ชันใหม่', at: byText('.mbox', '/มี endpoint อยู่แล้ว/') },
-        { n: 3, text: 'เลือกไฟล์ .zip .md .txt .pdf หรือ .csv ขนาดไม่เกิน 5 MB', at: byText('.mbox', '/Click to select file|ไฟล์/'), corner: 'tl' },
-        { n: 4, text: 'กด Upload เมื่อเลือกครบแล้ว ระบบแจ้ง Creator คนอื่นและผู้อนุมัติให้อัตโนมัติ', at: ['.mbox button', 'Upload'] },
+        { n: 3, text: 'เลือกอย่างใดอย่างหนึ่ง: Upload file (ไฟล์ .zip .md .txt .pdf .csv ไม่เกิน 5 MB) หรือ Use URL (ลิงก์ http/https) ทุกครั้งเป็นเวอร์ชันใหม่ในประวัติ', at: ['.mbox button', 'Use URL'] },
+        { n: 4, text: 'กด Upload (หรือ Save URL ถ้าเลือก Use URL) ระบบแจ้ง Creator คนอื่นและผู้อนุมัติให้อัตโนมัติ', at: byText('.mbox', '/^Upload$/') },
       ],
     });
   },
