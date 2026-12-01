@@ -5,9 +5,20 @@
 // them would have put the BOM rule in two places — the same anti-drift reason
 // normalizeProgress and agentApproveAreas each live in exactly one module.
 
+// Excel holds at most 32,767 characters in one cell and spills the rest into the following rows,
+// which garbles every row after it (2026-12-01: one 42,844-char `input` broke all-ai.csv from row 101).
+export const EXCEL_CELL_MAX = 32767;
+const truncNote = (n) => `\n…[truncated — ${n.toLocaleString('en-US')} characters in total, see the Library for the full text]`;
+
 /** Quote a cell only when it actually needs it. */
 export function csvCell(v) {
-  const s = v == null ? '' : String(v);
+  let s = v == null ? '' : String(v);
+  if (s.length > EXCEL_CELL_MAX) {
+    const note = truncNote(s.length);
+    let head = s.slice(0, EXCEL_CELL_MAX - note.length);
+    if (/[\uD800-\uDBFF]$/.test(head)) head = head.slice(0, -1);   // don't cut an emoji in half
+    s = head + note;
+  }
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
