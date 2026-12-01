@@ -3,6 +3,7 @@ import { rebuildAllVectors } from '../lib/reindex';
 import ThemeToggle from './ThemeToggle';
 import { toast } from '../lib/toast';
 import { failMsg } from '../lib/copy';
+import { GUIDE_URL } from '../lib/guide';
 
 // V7 header (2026-10-01). Same items and the same role conditions as before —
 // only the layout changed: segmented tabs with icons, and the ☰ menu grouped
@@ -48,7 +49,7 @@ export default function Nav({
   user, role, onSignOut,
   activeTab, setActiveTab,
   onOpenExport, onOpenRoleGroups, canManageRoleGroups, onOpenAssessment, canSeeAssessment, onOpenUsage, onNewAnnouncement, canPostAnnouncement, onOpenUpload, canUploadFiles, canSeeTimeline, canSeeUsage, canSeeWorkshop, canSeeDashboard, isAdmin,
-  onOpenMySubmissions, onOpenGlossary, mySubsNeedAction = 0, myAssessmentTodo = 0,
+  onOpenMySubmissions, mySubsNeedAction = 0, myAssessmentTodo = 0,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reindexing, setReindexing] = useState(false);
@@ -229,10 +230,8 @@ export default function Nav({
               {admin.length > 0 && <div className="v7-menu-head">Admin</div>}
               {admin.map((r) => <Item key={r.k} {...r} />)}
 
-              {onOpenGlossary && (<>
-                <div className="v7-menu-head">Help</div>
-                <Item k="help" label="Glossary" on={() => { onOpenGlossary(); close(); }} />
-              </>)}
+              <div className="v7-menu-head">Help</div>
+              <Item k="help" label="User Guide" on={() => { window.open(GUIDE_URL, '_blank', 'noopener,noreferrer'); close(); }} />
 
               <div className="v7-menu-head">Appearance</div>
               <ThemeToggle />

@@ -30,7 +30,6 @@ import PreRegModal from './components/PreRegModal';
 import MySubmissionsModal from './components/MySubmissionsModal';
 import { assessmentNeedsCreator } from './lib/assessmentBackfill';
 import { nextStep } from './lib/mySubmissions';
-import GlossaryModal from './components/GlossaryModal';
 import Toast from './components/Toast';
 import PendingApprovalModal from './components/PendingApprovalModal';
 import InboxModal from './components/InboxModal';
@@ -211,7 +210,6 @@ export default function App() {
   const [selectedAgent, setSelectedAgent] = useState(null);
   const [showPreReg, setShowPreReg] = useState(false);
   const [showMySubs, setShowMySubs] = useState(false);
-  const [showGlossary, setShowGlossary] = useState(false);
   const [showPending, setShowPending] = useState(false);
   const [showInbox, setShowInbox] = useState(false);
   const [composer, setComposer] = useState(null); // null | {} (new) | {announcement}
@@ -560,7 +558,6 @@ export default function App() {
         onOpenMySubmissions={() => setShowMySubs(true)}
         mySubsNeedAction={mySubsNeedAction}
         myAssessmentTodo={myAssessmentTodo}
-        onOpenGlossary={() => setShowGlossary(true)}
         agentCount={navAgentCount}
         skillCount={navSkillCount}
         user={user}
@@ -692,7 +689,6 @@ export default function App() {
         />
       )}
 
-      {showGlossary && <GlossaryModal onClose={() => setShowGlossary(false)} />}
 
       {showMySubs && (
         <MySubmissionsModal
