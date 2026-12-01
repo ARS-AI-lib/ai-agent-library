@@ -89,6 +89,18 @@ t('guide user owns assessment fail, pending_review, reopened', () => {
   }
 });
 
+t('failing assessment agents store answers with a blocking option; passing one has none', () => {
+  const cfg = screening.DEFAULT_CONFIG;
+  const blocking = (a) => cfg.questions.filter((q) => screening.isBlocking(q, q.options.find((o) => o.id === a.data.screening.answers[q.id])));
+  for (const st of ['fail', 'pending_review', 'reopened']) {
+    const a = F.agents.find((x) => mine(x) && x.data.assessment?.status === st);
+    assert(a.data.screening && Object.keys(a.data.screening.answers).length === cfg.questions.length, `${st}: answers incomplete`);
+    assert(blocking(a).length >= 1, `${st}: nothing blocks`);
+  }
+  const ok = F.agents.find((x) => mine(x) && x.data.assessment?.status === 'pass');
+  assert.strictEqual(blocking(ok).length, 0);
+});
+
 t('a not-mine agent has >=3 reviews', () => {
   const rev = F.reviews.reduce((m, r) => ((m[r.agentId] = (m[r.agentId] || 0) + 1), m), {});
   const ok = Object.entries(rev).some(([id, c]) => c >= 3 && !mine(F.agents.find((a) => a.id === id)));

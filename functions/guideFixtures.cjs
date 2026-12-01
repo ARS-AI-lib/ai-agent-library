@@ -44,14 +44,24 @@ function buildGuideFixtures({ now }) {
     sdlcStage: ['Discovery'], sdlcProcessMapping: '2.2 High-level User Story Development', useCase: [],
     tool: 'Gemini', llm: 'Gemini 3.5 Flash',
     permittedDomains: 'งานภายในทีมพัฒนา', prohibitedUses: 'ห้ามใช้กับข้อมูลส่วนบุคคลของลูกค้า', requiredSkills: 'ไม่ต้อง',
-    createdAt: ago(60), updatedAt: ago(5), launchDate: ago(30),
+    createdAt: ago(60), updatedAt: ago(5),
     ...over,
   });
   const skill = (over) => base({ aiAgent: false, skillMd: true, ...over });
   const external = { internalUse: false, customerFacing: true };
   const mine = { owner: 'ทีมนกฮูก', creator: GUIDE_USER.name, creatorEmails: [GUIDE_USER.email], createdBy: UID };
   const phase = (p) => (p >= 100 ? 'Ready to Use' : p >= 90 ? 'Pilot' : p > 10 ? 'In Progress' : 'To Do');
-  const A = (id, name, over) => ({ id: `guide_${id}`, data: { agentName: name, developmentPhase: phase(over.devProgress ?? 0), ...over } });
+  const cfg = SCREENING.DEFAULT_CONFIG;
+  const answersFor = (blockQ) => Object.fromEntries(cfg.questions.map((q) => {
+    const pick = q.id === blockQ ? q.options.find((o) => SCREENING.isBlocking(q, o)) : q.options.reduce((b, o) => (o.score < b.score ? o : b), q.options[0]);
+    return [q.id, pick.id];
+  }));
+  const screeningFor = (blockQ) => ({ ...SCREENING.buildScreening(cfg, answersFor(blockQ)), preAt: ago(12), deployAt: ago(10) });
+  const A = (id, name, over) => {
+    const p = over.devProgress ?? 0;
+    const launchDate = p >= 100 ? ago(30) : ahead(20);
+    return { id: `guide_${id}`, data: { agentName: name, developmentPhase: phase(p), launchDate, ...over } };
+  };
 
   const agents = [
     A('user_story_writer', 'User Story Writer', base({
@@ -122,6 +132,7 @@ function buildGuideFixtures({ now }) {
       endpointFile: { name: 'meeting-summarizer-v2.zip', size: 48213, contentType: 'application/zip', sha256: 'a'.repeat(64), storagePath: 'endpointFiles/guide_my_meeting_summarizer/v2/meeting-summarizer-v2.zip', uploadedAt: ago(3), uploadedBy: UID },
       endpointFileVersion: 2,
       assessment: { status: 'pass', firstAssessedAt: ago(40), lastAssessedAt: ago(40), lastBy: GUIDE_USER.email, reasons: [] },
+      screening: screeningFor(null),
     })),
     A('my_draft_agent', 'Release Note Drafter', base({
       ...mine, category: ['Writing & Content'], approveArea: ['Content & UX Writing'], sdlcStage: ['Deployment'], sdlcProcessMapping: '14.4 CAB Document & Presentation',
@@ -152,6 +163,7 @@ function buildGuideFixtures({ now }) {
       description: `${name} ช่วยตรวจเอกสารภายในตามเกณฑ์ที่กำหนด`, input: 'เอกสารภายใน', output: 'รายการข้อสังเกต',
       businessValue: 'ลดเวลาตรวจเอกสาร', devProgress: 95, endpoint: `https://example.com/${id}`,
       assessment: { status: st, firstAssessedAt: ago(10), lastAssessedAt: ago(10), lastBy: GUIDE_USER.email, reasons: ['C7', 'High'] },
+      screening: screeningFor('C7'),
     }))),
   ];
 
