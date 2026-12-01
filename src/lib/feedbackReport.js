@@ -55,3 +55,21 @@ export function groupFeedbackRows(rows) {
   });
   return [...by.entries()].map(([owner, rs]) => ({ owner, rows: rs })).sort((p, q) => q.rows.length - p.rows.length);
 }
+
+// ── CSV (2026-12-01) ──
+export const FEEDBACK_CSV_COLUMNS = ['agentName', 'owner', 'area', 'rater', 'email', 'rating', 'comment', 'date'];
+export const FEEDBACK_CSV_HEADERS = ['Agent/Skill Name', 'Owner', 'Area', 'Rater', 'Rater Email', 'Rating (1-5)', 'Comment', 'Date'];
+// Formula-injection guard — names and comments are typed by users.
+const safe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+
+/** One CSV line per rating (not per agent), newest first; date = Bangkok day of the last change. */
+export function feedbackCsvRows(items) {
+  return [...(items || [])]
+    .sort((p, q) => (q.updatedAt || 0) - (p.updatedAt || 0))
+    .map((x) => ({
+      agentName: safe(x.agentName || ''), owner: safe(x.owner || ''), area: safe(x.area || ''),
+      rater: safe(x.name || ''), email: safe(x.email || ''), rating: x.rating,
+      comment: safe(String(x.comment || '').trim()),
+      date: x.updatedAt ? new Date(x.updatedAt + BKK_MS).toISOString().slice(0, 10) : '',
+    }));
+}

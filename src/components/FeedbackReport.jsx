@@ -2,7 +2,8 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { AREA_ORDER } from '../lib/approveAreas';
 import { fmtDate } from '../lib/agentUtils';
-import { filterFeedback, feedbackRows, groupFeedbackRows } from '../lib/feedbackReport';
+import { filterFeedback, feedbackRows, groupFeedbackRows, feedbackCsvRows, FEEDBACK_CSV_COLUMNS, FEEDBACK_CSV_HEADERS } from '../lib/feedbackReport';
+import { downloadCsv } from '../lib/csv';
 import { failMsg } from '../lib/copy';
 import '../styles/UsageReport.css';
 import '../styles/Screening.css';
@@ -34,8 +35,13 @@ export default function FeedbackReport() {
   }, []);
 
   const owners = useMemo(() => [...new Set((items || []).map((x) => x.owner).filter(Boolean))].sort(), [items]);
-  const rows = useMemo(() => feedbackRows(filterFeedback(items || [], { owner, area, from, to })), [items, owner, area, from, to]);
+  const shown = useMemo(() => filterFeedback(items || [], { owner, area, from, to }), [items, owner, area, from, to]);
+  const rows = useMemo(() => feedbackRows(shown), [shown]);
   const groups = groupOwner ? groupFeedbackRows(rows) : [{ owner: null, rows }];
+
+  const exportCsv = () => downloadCsv(
+    feedbackCsvRows(shown), `agent-feedback-${new Date().toISOString().slice(0, 10)}.csv`, FEEDBACK_CSV_COLUMNS, FEEDBACK_CSV_HEADERS,
+  );
 
   const Row = ({ r }) => {
     const isOpen = open === r.agentId;
@@ -101,7 +107,10 @@ export default function FeedbackReport() {
       {items === null && !error && <div className="tl-center"><div className="spin" /><span>กำลังโหลด feedback…</span></div>}
       {items !== null && (
         <>
-          <div className="usage-count">{rows.length} Agent/Skill · {rows.reduce((n, r) => n + r.ratingCount, 0)} ratings</div>
+          <div className="usage-head">
+            <div className="usage-count">{rows.length} Agent/Skill · {shown.length} ratings</div>
+            <button className="btn btn-secondary" onClick={exportCsv} disabled={!shown.length}>↓ Download CSV</button>
+          </div>
           {rows.length === 0 ? <div className="empty-state">ยังไม่มี feedback ตามเงื่อนไขนี้</div> : (
             <div className="usage-scroll">
               <table className="usage-table">

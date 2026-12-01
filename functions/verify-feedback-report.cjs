@@ -12,7 +12,7 @@ function loadEsm(file) {
   const decls = [...code.matchAll(/^(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
   return new Function(`${code}\n;return { ${[...new Set(decls)].join(', ')} };`)();
 }
-const { filterFeedback, feedbackRows, groupFeedbackRows } = loadEsm('feedbackReport.js');
+const { filterFeedback, feedbackRows, groupFeedbackRows, FEEDBACK_CSV_COLUMNS, FEEDBACK_CSV_HEADERS, feedbackCsvRows } = loadEsm('feedbackReport.js');
 
 let fails = 0;
 const eq = (a, b, msg) => {
@@ -54,6 +54,16 @@ eq(feedbackRows([]), [], 'empty input');
 const g = groupFeedbackRows(rows);
 eq(g.map((x) => [x.owner, x.rows.length]), [['Team Y', 2], ['Team X', 1]], 'group by owner, biggest first');
 eq(groupFeedbackRows([{ ...rows[0], owner: '' }]).map((x) => x.owner), ['(no owner)'], 'blank owner gets a label');
+
+// CSV: one line per rating (not per agent), newest first
+eq(FEEDBACK_CSV_COLUMNS.length, FEEDBACK_CSV_HEADERS.length, 'csv columns and headers line up');
+const csv = feedbackCsvRows(items);
+eq(csv.length, 4, 'one csv row per rating');
+eq(csv.map((r) => r.rater), ['n', 'n', 'n', 'n'], 'rater name column');
+eq(csv[0].date, '2026-11-25', 'newest first, Bangkok date');
+eq(csv.find((r) => r.email === 'e' && r.rating === 3).comment, '', 'empty comment stays empty');
+const evil = feedbackCsvRows([it({ uid: 'z', name: '=HYPERLINK("x")', comment: '+cmd|calc', email: '@x' })])[0];
+eq([evil.rater, evil.comment, evil.email], ["'=HYPERLINK(\"x\")", "'+cmd|calc", "'@x"], 'formula-looking cells are quote-prefixed');
 
 console.log(fails ? `\n${fails} failed` : '\n✓ all feedback-report cases pass');
 process.exit(fails ? 1 : 0);
