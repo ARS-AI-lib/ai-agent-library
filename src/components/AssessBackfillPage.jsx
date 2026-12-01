@@ -81,8 +81,10 @@ export default function AssessBackfillPage() {
   const cur = items.find((x) => x.id === curId) || null;
   const sync = (id) => { try { const u = new URL(window.location.href); if (id) u.searchParams.set('agent', id); else u.searchParams.delete('agent'); window.history.replaceState(null, '', u); } catch { /* ignore */ } };
   const select = (id) => { sync(id); setCurId(id); setAnswers({}); setDecl({}); setError(''); setDeclErr(''); setResult(null); setExplain(''); setFiles([]); };
-  // Re-assessment: start from the previous answers (D + C) — every one stays editable.
-  const reassessing = review && cur && isAssessable(cur, 'review');
+  // Re-assessment: start from the previous answers (D + C) — every one stays editable. Keyed on the
+  // item's own status, not the page mode — a not_done item opened from the review link is a plain
+  // first-time assessment, never a reassess (2026-12-01).
+  const reassessing = review && cur && cur.status === 'reopened';
   useEffect(() => {
     if (!reassessing) return;
     setAnswers(normalizeAnswers(config, cur.answers || {}));
@@ -159,13 +161,11 @@ export default function AssessBackfillPage() {
   if (!roleReady) return <div className="tl-center"><div className="spin" /><span>กำลังตรวจสอบสิทธิ์…</span></div>;
 
   const allDone = data && !items.some((x) => isAssessable(x, mode));
-  // What is left OUTSIDE the current mode: in review mode the untouched items still need a first assessment;
-  // in normal mode failed items can be re-assessed. "Everything assessed" is only said when nothing is left.
-  const todoFirst = items.filter((x) => x.status === 'not_done');
   const failed = items.filter((x) => x.status === 'fail');
-  const doneCard = cur && !isAssessable(cur, mode) && (review && cur.status === 'not_done' ? (
-    <div className="abf-note">รายการนี้ยังไม่ได้ประเมิน — ขอประเมินใหม่ได้เฉพาะรายการที่ไม่ผ่าน</div>
-  ) : (
+  // Not assessable here means the item is pass / fail / pending_review, or a reopened item viewed
+  // outside the review link — not_done is always assessable (see isAssessable), so this card never
+  // has to explain "not yet assessed" (2026-12-01).
+  const doneCard = cur && !isAssessable(cur, mode) && (
     <div className="abf-note">
       ประเมินแล้วโดย {cur.doneBy || '—'} เมื่อ {fmtDate(cur.doneAt)}
       <div className="abf-meta">ผลประเมิน: {cur.status === 'pass' ? 'ผ่าน' : `ไม่ผ่าน${(cur.reasons || []).length ? ` (${cur.reasons.map((x) => (x === 'High' ? 'ระดับ High' : x)).join(', ')})` : ''}`}</div>
@@ -180,9 +180,9 @@ export default function AssessBackfillPage() {
         </div>
       )}
     </div>
-  ));
+  );
   // The stored answers of an assessed item, shown read-only (same result panel as right after submit).
-  const doneAnswers = cur && !isAssessable(cur, mode) && cur.status !== 'not_done' ? normalizeAnswers(config, cur.answers || {}) : null;
+  const doneAnswers = cur && !isAssessable(cur, mode) ? normalizeAnswers(config, cur.answers || {}) : null;
 
   return (
     <>
@@ -192,7 +192,7 @@ export default function AssessBackfillPage() {
         {!data && !error && <div className="tl-center"><div className="spin" /></div>}
         {data && (
           <>
-            {review && <div className="abf-note">ประเมินใหม่ — คำตอบเดิมถูกเติมไว้ให้แล้ว แก้ได้ทุกข้อ ตัวเลือกสีแดงคือข้อที่ไม่ผ่านหรือต้องแก้ในครั้งก่อน ผลจะตัดสินทันทีเมื่อกด Submit</div>}
+            {reassessing && <div className="abf-note">ประเมินใหม่ — คำตอบเดิมถูกเติมไว้ให้แล้ว แก้ได้ทุกข้อ ตัวเลือกสีแดงคือข้อที่ไม่ผ่านหรือต้องแก้ในครั้งก่อน ผลจะตัดสินทันทีเมื่อกด Submit</div>}
             <div className="abf-chips">
               {items.map((x) => (
                 <button key={x.id} type="button" className={`abf-chip${x.id === curId ? ' cur' : ''}${['fail', 'pending_review', 'reopened'].includes(x.status) ? ' fail' : x.status !== 'not_done' ? ' done' : ''}`} onClick={() => select(x.id)}>
@@ -203,17 +203,11 @@ export default function AssessBackfillPage() {
             </div>
             {notMine && <div className="abf-note bad">ไม่พบรายการนี้ในความรับผิดชอบของคุณ</div>}
             {items.length === 0 && <div className="empty-state">ไม่มีรายการที่ต้องประเมิน</div>}
-            {allDone && !result && review && todoFirst.length > 0 && (
+            {allDone && !result && (
               <div className="abf-note ok">
-                ไม่มีรายการที่ได้รับอนุญาตให้ประเมินใหม่ · ยังมี {todoFirst.length} รายการที่ยังไม่ได้ประเมิน
-                <div style={{ marginTop: 8 }}><button className="btn btn-primary btn-sm" onClick={() => { window.location.href = '/assess'; }}>ทำรายการที่เหลือ ({todoFirst.length})</button></div>
-              </div>
-            )}
-            {allDone && !result && !(review && todoFirst.length > 0) && (
-              <div className="abf-note ok">
-                {review ? 'ไม่มีรายการที่ได้รับอนุญาตให้ประเมินใหม่' : todoFirst.length === 0 ? 'ประเมินครบทุกรายการแล้ว' : ''}
-                {!review && failed.length > 0 && (
-                  <div style={{ marginTop: todoFirst.length === 0 ? 8 : 0 }}>
+                ประเมินครบทุกรายการแล้ว
+                {failed.length > 0 && (
+                  <div style={{ marginTop: 8 }}>
                     มี {failed.length} รายการที่ไม่ผ่าน — ตรวจคำแนะนำและแก้ไขให้เรียบร้อยก่อน แล้วค่อยขอประเมินใหม่จากเมนู My submissions
                   </div>
                 )}

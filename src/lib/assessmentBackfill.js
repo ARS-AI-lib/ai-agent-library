@@ -2,8 +2,10 @@ import { csvCell } from './csv';
 import { bangkokDay } from './assessments';
 import { normalizeProgress } from './agentUtils';
 
-// Creator /assess page helpers (2026-11-27). mode: 'backfill' (not_done items) | 'review' (re-take allowed by an approver).
-export const isAssessable = (item, mode) => item.status === (mode === 'review' ? 'reopened' : 'not_done');
+// Creator /assess page helpers (2026-11-27). mode: 'backfill' (not_done items) | 'review' (re-take allowed by an
+// approver). A not_done item is always assessable — the review link (?review=1) only ADDS the reopened item on
+// top of the creator's normal backlog, it never removes their other first-time items (2026-12-01).
+export const isAssessable = (item, mode) => item.status === 'not_done' || (mode === 'review' && item.status === 'reopened');
 
 // Next assessable item after `currentId` (wraps round the list), or null when none is left.
 export function nextItem(items, currentId, mode) {

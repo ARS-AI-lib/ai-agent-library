@@ -1784,3 +1784,27 @@ Spec `docs/superpowers/specs/2026-11-27-assessment-backfill-design.md`. ขอ�
 | `functions/fix-featurexray-creator.cjs` | one-off data fix (dry-run default, ต้องมี ADC, รันจาก Terminal ผู้ใช้) — ทำแล้ว |
 | `functions/diag-featurexray.cjs` | one-off diagnostic (read-only) |
 | `functions/fix-sdlc-mapping.cjs` | one-off แก้ `sdlcProcessMapping` 9 ตัว + rewrite description tm-* 9 ตัว (dry-run default, การ์ดชื่อก่อนเขียน) |
+
+---
+
+## 44. Re-assessment notification link + review page blocking other items (2026-12-01)
+
+Two bugs found while a creator actually went through an approved re-assessment:
+
+1. **Notification CTA button went to the wrong page.** `decideReassessment`'s accept notification built
+   `link = /assess?agent=...&review=1` but only embedded it as a markdown line inside the message text —
+   `bfNotify()` always rebuilt the CTA button URL itself as `${BF_APP_URL}/?agent=...` (the Library detail
+   page), ignoring that link entirely. Fixed: `bfNotify(agent, subject, to, lines, linkOverride)` now takes
+   an optional 5th param; `decideReassessment` passes the `/assess?...&review=1` link on accept so the
+   Teams/email **button** goes straight to the assessment, not just the text line.
+2. **`/assess?review=1` blocked the creator's other not_done items.** `isAssessable(item, mode)` required
+   `status === 'reopened'` when `mode === 'review'`, so any other item the same creator owns that simply
+   hasn't been assessed yet (`not_done`) showed "รายการนี้ยังไม่ได้ประเมิน — ขอประเมินใหม่ได้เฉพาะรายการที่ไม่ผ่าน"
+   instead of letting them fill it in. The review link only ever ADDS the reopened item to the creator's
+   list — it was never meant to remove their ability to do everything else. Fixed in
+   `src/lib/assessmentBackfill.js`: `isAssessable = status === 'not_done' || (mode === 'review' && status === 'reopened')`.
+   `AssessBackfillPage.jsx`'s `reassessing` flag now keys off `cur.status === 'reopened'` directly (not
+   `isAssessable`), so a not_done item opened via the review link still gets the plain first-time flow
+   (fresh form, no evidence required) rather than the reassess flow. The now-impossible "allDone but items
+   still pending on review" banner + its "go to normal /assess" button were removed as dead code.
+- No rules/functions-schema change — pure logic + one notify callable. Verify: `node functions/verify-assessment-backfill.cjs` (updated 2 cases for the new `isAssessable`).

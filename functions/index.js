@@ -2494,9 +2494,11 @@ exports.backfillMyItems = onCall({ cors: true, timeoutSeconds: 60 }, async (requ
   return { items, dueDate: camp.exists ? camp.data().dueDate || null : null };
 });
 
-async function bfNotify(agent, subject, to, lines) {
+// linkOverride (2026-12-01): lets a caller point the CTA button straight at the page the recipient needs
+// next (e.g. /assess?...&review=1 for an approved re-assessment) instead of the generic Library detail page.
+async function bfNotify(agent, subject, to, lines, linkOverride) {
   const text = [`Agent/Skill: ${agent.agentName || ''}`, ...lines].join('\n');
-  const link = `${BF_APP_URL}/?agent=${encodeURIComponent(agent.id)}`;
+  const link = linkOverride || `${BF_APP_URL}/?agent=${encodeURIComponent(agent.id)}`;
   if (!to.length) return;
   try { await sendMail(db, { to, subject, text, title: subject, link, cardLines: lines, ctaLabel: 'เปิดรายการ' }); } catch (e) { console.error('assessment notify failed', agent.id); }
 }
@@ -2622,7 +2624,8 @@ exports.decideReassessment = onCall({ cors: true, timeoutSeconds: 60, secrets: [
     const link = `${BF_APP_URL}/assess?agent=${encodeURIComponent(agentNow.id)}&review=1`;
     await bfNotify(agentNow,
       decision === 'accept' ? `Agent/Skill "${agentNow.agentName}" ได้รับอนุญาตให้ประเมินใหม่แล้ว` : `Agent/Skill "${agentNow.agentName}" คำขอประเมินใหม่ไม่ได้รับอนุญาต`,
-      creators, decision === 'accept' ? [`ทำแบบประเมินใหม่ได้ที่ [Assessment](${link})`] : [`เหตุผล: ${reason}`]);
+      creators, decision === 'accept' ? [`ทำแบบประเมินใหม่ได้ที่ [Assessment](${link})`] : [`เหตุผล: ${reason}`],
+      decision === 'accept' ? link : undefined);
   } catch (e) { console.error('assessment notify failed', reviewId); }
   return { ok: true, status };
 });
