@@ -82,6 +82,12 @@ export default function FeedbackReport() {
 
   return (
     <div>
+      {/* Same place as the Usage tab: title left, Download CSV right, above the filters. */}
+      <div className="usage-head">
+        <div><h2>Agent/Skill Feedback</h2></div>
+        <button className="btn btn-secondary" onClick={exportCsv} disabled={!shown.length}>↓ Download CSV</button>
+      </div>
+
       <div className="usage-filters">
         <label>Owner
           <select value={owner} onChange={(e) => setOwner(e.target.value)}>
@@ -107,10 +113,7 @@ export default function FeedbackReport() {
       {items === null && !error && <div className="tl-center"><div className="spin" /><span>กำลังโหลด feedback…</span></div>}
       {items !== null && (
         <>
-          <div className="usage-head">
-            <div className="usage-count">{rows.length} Agent/Skill · {shown.length} ratings</div>
-            <button className="btn btn-secondary" onClick={exportCsv} disabled={!shown.length}>↓ Download CSV</button>
-          </div>
+          <div className="usage-count">{rows.length} Agent/Skill · {shown.length} ratings</div>
           {rows.length === 0 ? <div className="empty-state">ยังไม่มี feedback ตามเงื่อนไขนี้</div> : (
             <div className="usage-scroll">
               <table className="usage-table">

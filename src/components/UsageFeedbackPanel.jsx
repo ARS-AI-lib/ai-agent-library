@@ -17,7 +17,6 @@ export default function UsageFeedbackPanel({ canSeeFeedback }) {
       </div>
       {tab === 'usage' ? <UsageReportPage embedded /> : (
         <div className="usage-page">
-          <div className="usage-head"><div><h2>Agent/Skill Feedback</h2></div></div>
           <FeedbackReport />
         </div>
       )}
