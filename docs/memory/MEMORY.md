@@ -19,3 +19,4 @@
 - [Delay/At-risk alerts](project_delay_alerts_delivery.md) — Mon 13:00 Bangkok weekly; /config/alerts switch; dryRun default
 - [Inbox + announcements](project_inbox_announcements.md) — LIVE 2026-11-17 (rules + hosting); New announcement is in the ☰ menu; allowedAudiences ⇔ audienceOk; git push credential gotcha
 - [User guide /guide](project_user_guide.md) — LIVE 2026-12-01 in-app (sign-in gated frame of public/guide-static); rebuild via scripts/build-user-guide.cjs; zsh clone gotcha
+- [Feedback + endpoint URL](project_feedback_and_endpoint.md) — LIVE 2026-12-02: Usage & Feedback tab, CSV 32,767 cap, Manage Endpoint File (file or URL versions)

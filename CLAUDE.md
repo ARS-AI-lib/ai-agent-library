@@ -105,19 +105,19 @@ Tier:
 
 ---
 
-## 5. สถานะปัจจุบัน (Current State — อัปเดต 2026-11-26)
+## 5. สถานะปัจจุบัน (Current State — อัปเดต 2026-12-02)
 
 > ตัวเลขวัดจริง 2026-11-26 (Firestore + `functions:list` + live bundle) — รายละเอียดเต็มอยู่ใน `docs/SYSTEM-OVERVIEW.md` §9
 
 **ทุกอย่างขึ้น production แล้วและใช้งานจริง · โหมดเฝ้าดู + บำรุงรักษา ไม่มีงานสร้างใหญ่ค้าง**
 - ข้อมูล: **agents 379 doc · live (approved + ไม่ archive) 361** · archived 10 · rejected 8 · pending 0 ·
   users 552 · `sdlcProcesses` 58 · `sdlcUseCases` 82 · category 26 · team 70
-- ฟีเจอร์ล่าสุดบน production: **Inbox + announcements (§36, 2026-11-17)** — bundle `index-CWWlaZK5.js` ทั้ง 2 โดเมน
+- ฟีเจอร์ล่าสุดบน production: **Manage Endpoint File (§47, 2026-12-02)** — bundle `index-DHIYUyGr.js` ทั้ง 2 โดเมน
   (`wolfy-ai-library.web.app`, `wolfy-481609.web.app`) · rules publish ผ่าน Console แล้ว
 - Functions: `functions/index.js` export **21 ตัว** · production มี **~76 ตัว** (แชร์กับ Portfolio/VoteCup/Governance + zombie
   `send-approval-email`) → **scoped deploy เสมอ + รัน `functions:list` ก่อน** (ข้อ 11)
 - Roles 6 ระดับ (`user`/`workshop`/`staff`/`approver`/`committee`/`admin`) · Approve Area **20 ค่า** · โมเดล `gemini-3.5-flash`
-- เส้นทาง SPA: `/` · `/timeline` · `/usage` · `/workshop` · `/f/{agentId}`
+- เส้นทาง SPA: `/` · `/timeline` · `/usage` · `/workshop` · `/f/{agentId}` · `/guide` · `/assessments` · `/assess` · `/assessment-backfill`
 
 ### ไทม์ไลน์ฟีเจอร์ (ดูรายละเอียดตามหมายเลข §)
 | ช่วง | ที่ขึ้นแล้ว |
@@ -126,7 +126,8 @@ Tier:
 | ส.ค. | Archive · `endpoint` field · import 73 รายการ · semantic search (§18) · Approve Area (§20) · use case dedupe (§21) · `internalTool` (§22) · category (§23) · ไฟล์แนบ + SSO gate (§24) · Ready-to-Use gate + rename (§25) · แจ้งเตือน (§26) · ผูก skill + type derived (§27) · card sort (§28) · fix แชท (§29–31) |
 | ก.ย. | Owner edit / Virtual Assistant / merge ทีมนก (§32) · Role Group AI (§33) · Teams/อีเมลผ่าน Flow · link request · gemini-3.5-flash (§7, §15) · หน้า `/workshop` (`docs/WORKSHOP.md`) |
 | ต.ค. | company-account gate 3 ชั้น (9 ต.ค.) · delay alerts (จันทร์ 13:00) · redesign V7 · External Source · Attach file สำหรับ creator · endpoint versioning + Usage report (`functions/CLAUDE.md` §32) · Library star ใน Workshop (spec 29–30 ต.ค.) · รอบสรุป `docs/CHANGELOG-2026-10-28.md` |
-| พ.ย. | category group sidebar (§34) · Usage page (§35) · Inbox + announcements (§36) |
+| พ.ย. | category group sidebar (§34) · Usage page (§35) · Inbox + announcements (§36) · Screening assessment / Workflow skills / Assessment menu + backfill (§37–§41) |
+| ธ.ค. | Ever re-assessed filter (§42) · My Submissions creator filter (§43) · re-assessment notify + review fix (§44) · Usage & Feedback (§45) · User Guide `/guide` (§46) · Manage Endpoint File: ไฟล์หรือ URL (§47) · CSV cell cap 32,767 |
 | ธ.ค. | User Guide ในแอป `/guide` (§46) |
 
 ### ค้างอยู่ / ต้องเฝ้าดู

@@ -1,7 +1,7 @@
 # System Overview — AI Agent Library Suite v2
 
 > **อ่านไฟล์นี้ก่อนเริ่มงานทุกครั้ง** แล้วค่อยดู `CLAUDE.md` สำหรับกฎปฏิบัติและประวัติรายฟีเจอร์
-> ตรวจกับ git ล่าสุด **2026-12-01** (HEAD `c39cd61`) — ถ้าขัดกับเอกสารอื่น **ให้ยึดไฟล์นี้**
+> ตรวจกับ git ล่าสุด **2026-12-02** (HEAD `854be54`) — ถ้าขัดกับเอกสารอื่น **ให้ยึดไฟล์นี้**
 > ตัวเลขที่เปลี่ยนเร็ว (จำนวน agent/function/ผู้ใช้) เป็นค่าที่วัดไว้ **2026-11-26** ยังไม่ได้วัดซ้ำรอบนี้
 > — **รันเช็คใหม่จาก Firestore + `functions:list` ก่อนอ้างอิงตัวเลข** แล้วไปแก้ที่อื่นให้ตรง
 
@@ -327,10 +327,10 @@ Firebase เก็บ release เดิมให้ rollback ได้ (Console 
 
 ---
 
-## 9. สถานะล่าสุด (2026-12-01)
+## 9. สถานะล่าสุด (2026-12-02)
 
-**deploy แล้วและใช้งานจริงทั้งหมด** · bundle ล่าสุดที่ขึ้นทั้ง 2 โดเมน = `index-C_hl3eoe.js`
-(ปรับ copy ปุ่มแนบไฟล์ในหน้า re-assessment + แก้บั๊ก §44, 2026-12-01) ·
+**deploy แล้วและใช้งานจริงทั้งหมด** · bundle ล่าสุดที่ขึ้นทั้ง 2 โดเมน = `index-DHIYUyGr.js`
+(Manage Endpoint File §47, 2026-12-02) ·
 ตัวเลขไลบรารี/ผู้ใช้ด้านล่างเป็นค่าเดิมจาก 2026-11-26 ยังไม่ได้วัดซ้ำ — เครื่องทำงานคือเครื่องบริษัท
 
 ### ไทม์ไลน์ตั้งแต่ ส.ค. (ละเอียดอยู่ใน CLAUDE.md ตามหมายเลข §)
@@ -341,7 +341,7 @@ Firebase เก็บ release เดิมให้ rollback ได้ (Console 
 | ต.ค. | company-account gate 3 ชั้น (rules/functions/client) · delay alerts · redesign V7 · External Source · Attach file สำหรับ creator · endpoint versioning + Usage report (`functions/CLAUDE.md` §32) · Library star ใน Workshop |
 | พ.ย. (ต้นเดือน) | category group sidebar (§34, 6 พ.ย.) · Usage page ปรับ (§35, 10 พ.ย.) · Inbox + announcements (§36, 17 พ.ย.) |
 | พ.ย. (ปลายเดือน) | Screening assessment + deploy checklist (§37) · Workflow skills (§38) · เมนู Assessment Settings/Results/Archive (§39) · Forms & Assessment redesign (§40) · Assessment backfill (§41, ย้อนหลังให้ Pilot/Ready to Use เดิม) |
-| ธ.ค. | Assessment Results: filter "Ever re-assessed" + CSV columns (§42) · My Submissions = กรองด้วย creator จริงไม่ใช่ `createdBy` (§43) · แก้ลิงก์แจ้งเตือน re-assessment + หน้า review บล็อกรายการอื่น (§44) · ปรับ copy ปุ่มแนบหลักฐาน |
+| ธ.ค. | Assessment Results: filter "Ever re-assessed" + CSV columns (§42) · My Submissions = กรองด้วย creator จริงไม่ใช่ `createdBy` (§43) · แก้ลิงก์แจ้งเตือน re-assessment + หน้า review บล็อกรายการอื่น (§44) · ปรับ copy ปุ่มแนบหลักฐาน · แก้ CSV ทุกไฟล์ไม่ให้ cell เกิน 32,767 ตัว (Excel ตัดแล้วแถวเพี้ยน) · **Usage & Feedback** — แท็บ Feedback (admin/committee) ดูว่าใครให้คะแนน/คอมเมนต์ + CSV (§45) · User Guide ในแอป `/guide` (§46) · **Manage Endpoint File** — เปลี่ยนชื่อจาก Attach Endpoint File, เลือกอัปโหลดไฟล์หรือเปลี่ยนเป็น URL เป็นเวอร์ชันใหม่ในประวัติ (§47) |
 
 ### เฝ้าดู (ไม่ใช่งานสร้าง)
 1. **`/metrics/chat-YYYY-MM-DD`** — สัญญาณ 2 ตัว **คนละสาเหตุ**
