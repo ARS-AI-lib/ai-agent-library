@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI Agent Library User Guide</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
@@ -24,7 +29,7 @@
   --td:#9ca3af; --ip:#f5a623; --pilot:#7d9bd1; --ru:#4ade80;
   --warn:#f59e0b; --warn-soft:rgba(245,158,11,.12); color-scheme:dark}
 *{box-sizing:border-box}
-body{background:var(--bg);color:var(--tx);font-family:var(--font);font-size:15.5px;line-height:1.75}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:var(--font);font-size:15.5px;line-height:1.75}
 .wrap{max-width:1180px;margin:0 auto;padding-inline:20px;padding-block:32px 80px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px}
 nav.toc{position:sticky;top:calc(env(safe-area-inset-top,0px) + 24px);align-self:start;font-size:13.5px;max-height:calc(100vh - 48px);overflow:auto}
 nav.toc p{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mu);margin:0 0 8px;font-weight:600}
@@ -87,6 +92,8 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--bd);color:var
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 
 </style>
+</head>
+<body>
 <div class="wrap">
 <nav class="toc" aria-label="สารบัญ"><p>สารบัญ</p><ol><li><a href="#start">เข้าสู่ระบบ</a></li><li><a href="#screen">รู้จักหน้าจอ</a></li><li><a href="#find">ค้นหาและอ่านการ์ด</a></li><li><a href="#detail">ดูรายละเอียด นำไปใช้ และรีวิว</a></li><li><a href="#alpha">ถาม ALPHA</a></li><li><a href="#register">ลงทะเบียน Agent หรือ Skill ใหม่</a></li><li><a href="#track">ติดตามงานของฉัน</a></li><li><a href="#progress">อัปเดต Progress และขอ Deploy</a></li><li><a href="#endpoint-version">อัปเดตไฟล์ Endpoint เป็นเวอร์ชันใหม่</a></li><li><a href="#reassess">ขอ Re-assessment เมื่อแบบประเมินไม่ผ่าน</a></li><li><a href="#faq">คำถามที่พบบ่อย</a></li><li><a href="#glossary">Glossary ศัพท์ที่ใช้ในระบบ</a></li></ol></nav>
 <main>
@@ -263,3 +270,5 @@ footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--bd);color:var
 <footer>AI Agent Library · คู่มือผู้ใช้ ฉบับ ธันวาคม 2026 · ภาพถ่ายจากโค้ดเวอร์ชัน <code>c77f029</code> · หน้าจอจริงอาจต่างเล็กน้อยตามสิทธิ์ของแต่ละคน</footer>
 </main>
 </div>
+</body>
+</html>

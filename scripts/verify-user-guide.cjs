@@ -1,6 +1,6 @@
 // Guards for the user guide (2026-12-01).
 //   node scripts/verify-user-guide.cjs --manifest   screenshots + callouts
-//   node scripts/verify-user-guide.cjs --page       docs/user-guide/index.html against the code
+//   node scripts/verify-user-guide.cjs --page       public/guide-static/index.html against the code
 //   node scripts/verify-user-guide.cjs --menu       the in-app menu entry and the Glossary merge
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +8,8 @@ const assert = require('assert');
 
 const ROOT = path.join(__dirname, '..');
 const GUIDE = path.join(ROOT, 'docs', 'user-guide');
-const IMG = path.join(GUIDE, 'img');
+const OUT = path.join(ROOT, 'public', 'guide-static');
+const IMG = path.join(OUT, 'img');
 const SRC = path.join(ROOT, 'src');
 
 function loadEsm(file, injected = {}) {
@@ -28,7 +29,7 @@ const modes = process.argv.slice(2);
 if (modes.includes('--manifest')) {
   const manifest = JSON.parse(fs.readFileSync(path.join(GUIDE, 'shots.json'), 'utf8'));
   t('every shot has its image file', () => {
-    for (const s of manifest) assert(fs.existsSync(path.join(GUIDE, s.file)), `missing ${s.file}`);
+    for (const s of manifest) assert(fs.existsSync(path.join(OUT, s.file)), `missing ${s.file}`);
   });
   t('callout coordinates are percentages inside the image', () => {
     for (const s of manifest) for (const c of s.callouts) {
@@ -54,7 +55,7 @@ if (modes.includes('--manifest')) {
 
 if (modes.includes('--page')) {
   const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-  const html = read('docs/user-guide/index.html');
+  const html = read('public/guide-static/index.html');
   const manifest = JSON.parse(read('docs/user-guide/shots.json'));
   const text = html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
 
@@ -115,9 +116,9 @@ if (modes.includes('--page')) {
 
 if (modes.includes('--menu')) {
   const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-  t('src/lib/guide.js exports GUIDE_URL pointing at the published artifact', () => {
+  t('src/lib/guide.js exports GUIDE_URL pointing at the in-app /guide route', () => {
     const g = read('src/lib/guide.js');
-    assert(/export const GUIDE_URL = 'https:\/\/claude\.ai\/artifact\/[\w-]+'/.test(g), 'GUIDE_URL missing or not an artifact link');
+    assert(/export const GUIDE_URL = '\/guide'/.test(g), "GUIDE_URL must be the in-app route '/guide' (same origin, behind sign-in)");
   });
   t('Nav menu offers User Guide and no longer offers Glossary', () => {
     const nav = read('src/components/Nav.jsx');
@@ -125,13 +126,24 @@ if (modes.includes('--menu')) {
     assert(!/Glossary/.test(nav), 'Nav still mentions Glossary');
     assert(nav.includes('GUIDE_URL'), 'Nav does not use GUIDE_URL');
   });
+  t('/guide route requires sign-in and frames the static guide', () => {
+    const main = read('src/main.jsx');
+    assert(/path === '\/guide' \? GuidePage/.test(main), "main.jsx does not route '/guide' to GuidePage");
+    const g = read('src/components/GuidePage.jsx');
+    assert(/useAuth\(\)/.test(g) && /signIn/.test(g), 'GuidePage must force sign-in');
+    assert(g.includes('/guide-static/index.html') && /<iframe/.test(g), 'GuidePage must frame /guide-static/index.html');
+  });
+  t('guide page is a standalone document (doctype, viewport, lang)', () => {
+    const h = read('public/guide-static/index.html');
+    assert(/^<!doctype html>/i.test(h) && /<meta name="viewport"/.test(h) && /<html lang="th">/.test(h));
+  });
   t('GlossaryModal and its state are gone from src', () => {
     assert(!fs.existsSync(path.join(SRC, 'components', 'GlossaryModal.jsx')), 'GlossaryModal.jsx still exists');
     for (const f of ['App.jsx', 'components/Nav.jsx', 'styles/v7.css']) assert(!/GlossaryModal|showGlossary|onOpenGlossary|v7-gloss/.test(read(`src/${f}`)), `${f} still references the glossary panel`);
   });
   t('every glossary term appears in the guide page', () => {
     const { GLOSSARY } = loadEsm('lib/glossary.js');
-    const html = read('docs/user-guide/index.html');
+    const html = read('public/guide-static/index.html');
     const sec = html.slice(html.indexOf('id="glossary"'));
     for (const g of GLOSSARY) assert(sec.includes(g.k.replace(/&/g, '&amp;')), `missing term ${g.k}`);
   });

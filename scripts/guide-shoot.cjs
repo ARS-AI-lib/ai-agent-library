@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', 'docs', 'user-guide');
-const IMG = path.join(ROOT, 'img');
+const IMG = path.join(__dirname, '..', 'public', 'guide-static', 'img');
 const MANIFEST = path.join(ROOT, 'shots.json');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

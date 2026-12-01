@@ -238,11 +238,18 @@ const unused = manifest.filter((s) => !used.has(s.id)).map((s) => s.id);
 if (unused.length) throw new Error(`screenshots not used in the guide: ${unused.join(', ')}`);
 
 const css = fs.readFileSync(path.join(GUIDE, 'guide.css'), 'utf8');
-const html = `<title>AI Agent Library User Guide</title>
+const html = `<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Agent Library User Guide</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <style>
 ${css}
 </style>
+</head>
+<body>
 <div class="wrap">
 <nav class="toc" aria-label="สารบัญ"><p>สารบัญ</p><ol>${toc}</ol></nav>
 <main>
@@ -256,6 +263,10 @@ ${body}
 <footer>AI Agent Library · คู่มือผู้ใช้ ฉบับ ธันวาคม 2026 · ภาพถ่ายจากโค้ดเวอร์ชัน <code>${APP_VERSION}</code> · หน้าจอจริงอาจต่างเล็กน้อยตามสิทธิ์ของแต่ละคน</footer>
 </main>
 </div>
+</body>
+</html>
 `;
-fs.writeFileSync(path.join(GUIDE, 'index.html'), html);
-console.log(`wrote docs/user-guide/index.html (${(html.length / 1024).toFixed(0)} KB, ${used.size} figures)`);
+const OUT = path.join(ROOT, 'public', 'guide-static');
+fs.mkdirSync(OUT, { recursive: true });
+fs.writeFileSync(path.join(OUT, 'index.html'), html);
+console.log(`wrote public/guide-static/index.html (${(html.length / 1024).toFixed(0)} KB, ${used.size} figures)`);
