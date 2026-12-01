@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..');
 const GUIDE = path.join(ROOT, 'docs', 'user-guide');
 const manifest = JSON.parse(fs.readFileSync(path.join(GUIDE, 'shots.json'), 'utf8'));
 const byId = Object.fromEntries(manifest.map((s) => [s.id, s]));
-const APP_VERSION = process.env.GUIDE_APP_VERSION || '14a0fbf';
+const APP_VERSION = fs.readFileSync(path.join(GUIDE, 'RUNBOOK.md'), 'utf8').match(/photographed: `([0-9a-f]{7})`/)[1];
 
 function loadGlossary() {
   const code = fs.readFileSync(path.join(ROOT, 'src', 'lib', 'glossary.js'), 'utf8').replace(/^export\s+/gm, '');

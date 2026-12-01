@@ -1,6 +1,6 @@
 # User guide: how to retake the screenshots
 
-App code version photographed: `14a0fbf` (last commit touching `src/`; working tree clean for `src/`).
+App code version photographed: `c77f029` (the commit that added the User Guide menu entry; every other `src/` file is unchanged since the screenshots were taken).
 Everything runs on the local emulator with fictional data. Nothing here touches production.
 
 1. Start the emulators (Firestore 8080, Auth 9099, Functions 5001) and the app (5173):
