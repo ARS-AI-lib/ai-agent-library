@@ -2266,7 +2266,7 @@ function cleanScreeningConfig(cfg) {
   return {
     thresholds: { md: cfg.thresholds.md, hi: cfg.thresholds.hi },
     questions: cfg.questions.map((q) => ({
-      id: s(q.id), code: s(q.code), stage: q.stage, group: s(q.group), th: s(q.th), en: s(q.en), advice: s(q.advice),
+      id: s(q.id), code: s(q.code), stage: q.stage, group: s(q.group), th: s(q.th), en: s(q.en), advice: s(q.advice), description: s(q.description),
       options: q.options.map((o) => ({
         id: s(o.id), th: s(o.th), en: s(o.en), score: o.score, fix: o.fix, blocksPre: o.blocksPre, blocksDeploy: o.blocksDeploy,
         ...(o.recheckAtDeploy === false ? { recheckAtDeploy: false } : {}),

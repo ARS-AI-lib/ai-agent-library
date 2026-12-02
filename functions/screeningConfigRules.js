@@ -24,6 +24,7 @@ function validateScreeningConfig(cfg) {
     if (codes.has(q.code.trim())) return `code คำถามซ้ำ: ${q.code}`;
     codes.add(q.code.trim());
     if (!nonEmpty(q.th)) return `คำถาม ${q.code} ต้องมีข้อความภาษาไทย`;
+    if (q.description !== undefined && (typeof q.description !== 'string' || q.description.length > 1000)) return `คำถาม ${q.code}: คำอธิบายต้องเป็นข้อความไม่เกิน 1000 ตัวอักษร`;
     if (!STAGES.includes(q.stage)) return `คำถาม ${q.code}: stage ต้องเป็น pre หรือ deploy`;
     if (!Array.isArray(q.options) || q.options.length === 0) return `คำถาม ${q.code} ต้องมีตัวเลือกอย่างน้อย 1 ตัว`;
     for (const o of q.options) {

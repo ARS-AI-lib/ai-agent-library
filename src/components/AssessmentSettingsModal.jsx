@@ -52,7 +52,7 @@ function SettingsEditor({ live, onClose }) {
 
   function addQ() {
     const id = uid('q');
-    setDraft((d) => ({ ...d, questions: [...d.questions, { id, code: `Q${d.questions.length + 1}`, stage: 'pre', group: groups[0] || '', th: '', en: '', advice: '', options: [newOption()] }] }));
+    setDraft((d) => ({ ...d, questions: [...d.questions, { id, code: `Q${d.questions.length + 1}`, stage: 'pre', group: groups[0] || '', th: '', en: '', advice: '', description: '', options: [newOption()] }] }));
     setSelId(id);
   }
   function delQ() {
@@ -158,6 +158,7 @@ function SettingsEditor({ live, onClose }) {
                   <div className="fg full"><label>Question (TH)</label><textarea rows={2} value={q.th} onChange={(e) => patchQ({ th: e.target.value })} /></div>
                   <div className="fg"><label>Question (EN)</label><input value={q.en} onChange={(e) => patchQ({ en: e.target.value })} /></div>
                   <div className="fg"><label>Group</label><input list="ast-groups" value={q.group} onChange={(e) => patchQ({ group: e.target.value })} /></div>
+                  <div className="fg full"><label>Description</label><textarea rows={2} maxLength={1000} value={q.description || ''} onChange={(e) => patchQ({ description: e.target.value })} /><div className="fhelp">คำอธิบายคำถาม — ถ้ากรอกจะมีไอคอน ⓘ ต่อท้ายคำถาม เอาเมาส์ชี้เพื่ออ่าน (เว้นว่างได้)</div></div>
                   <div className="fg full"><label>Advice when it needs fixing</label><input value={q.advice} onChange={(e) => patchQ({ advice: e.target.value })} /><div className="fhelp">แสดงเมื่อตัวเลือกที่เลือกบล็อก หรือต้องแก้</div></div>
                 </div>
                 <datalist id="ast-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>

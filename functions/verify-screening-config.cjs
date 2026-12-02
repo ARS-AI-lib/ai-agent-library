@@ -20,6 +20,7 @@ eq('duplicate option id (same question) → error', bad((c) => { c.questions[0].
 eq('duplicate option id across questions → error', bad((c) => { c.questions[1].options[0].id = c.questions[0].options[0].id; }), true);
 eq('question without options → error', bad((c) => { c.questions[0].options = []; }), true);
 eq('score -1 / 101 / 2.5 → error', [bad((c) => { c.questions[0].options[0].score = -1; }), bad((c) => { c.questions[0].options[0].score = 101; }), bad((c) => { c.questions[0].options[0].score = 2.5; })], [true, true, true]);
+eq('description: text and empty are valid; non-string or > 1000 → error', [bad((c) => { c.questions[0].description = 'อธิบาย'; }), bad((c) => { c.questions[0].description = ''; }), bad((c) => { c.questions[0].description = 5; }), bad((c) => { c.questions[0].description = 'x'.repeat(1001); })], [false, false, true, true]);
 eq('bad stage → error', bad((c) => { c.questions[0].stage = 'later'; }), true);
 eq('bad fix value → error', bad((c) => { c.questions[0].options[0].fix = 'maybe'; }), true);
 eq('non-boolean block flag → error', bad((c) => { c.questions[0].options[0].blocksPre = 'yes'; }), true);

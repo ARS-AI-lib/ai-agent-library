@@ -2,6 +2,7 @@ import { evaluate, optionOf, questionById, stageResults, meterPosition, isBlocki
 
 // The deploy gate also counts a registration blocker on a pre question (screening.isBlocking).
 const blocksAt = (q, o, key) => !!o && !!key && (key === 'blocksDeploy' ? isBlocking(q, o) : !!o[key]);
+import Hint from './Hint';
 import { CHECKLIST } from '../lib/deployChecklist';
 import '../styles/Screening.css';
 
@@ -30,7 +31,7 @@ export function ScreeningQuestions({ config, questionIds, answers, onChange, blo
                   <div className="as-qt">
                     <span className="as-code">{q.code}</span>
                     <div>
-                      <div className="as-title">{q.th}</div>
+                      <div className="as-title">{q.th}{q.description ? <> <Hint text={q.description} label="About this question" /></> : null}</div>
                       {q.en && <div className="as-en">{q.en}</div>}
                     </div>
                   </div>
