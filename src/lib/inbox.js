@@ -16,6 +16,11 @@ export const READ_IDS_CAP = 300;
 
 const TITLE_MAX = 120;
 const BODY_MAX = 5000;
+// One optional image per announcement (2026-12-02), stored inline as a data URL (a doc holds <= 1 MiB).
+// Kept in step with validAnnouncement() in firestore.rules. SVG is refused: it can carry script.
+export const IMAGE_MAX_CHARS = 700000;
+export const isValidAnnouncementImage = (v) => typeof v === 'string' && v.length <= IMAGE_MAX_CHARS
+  && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 
 export function allowedAudiences(role) {
   if (role === 'user' || role === 'workshop') return ['all'];
@@ -61,6 +66,7 @@ export function validateAnnouncement(d) {
   if (!body.trim()) return 'กรุณากรอกเนื้อหาประกาศ';
   if (body.length > BODY_MAX) return `เนื้อหาต้องไม่เกิน ${BODY_MAX} ตัวอักษร`;
   if (!AUDIENCES.includes(d?.audience)) return 'กรุณาเลือกกลุ่มผู้รับประกาศ';
+  if (d?.image != null && !isValidAnnouncementImage(d.image)) return 'รูปภาพต้องเป็น png / jpg / webp และไม่ใหญ่เกินไป';
   return null;
 }
 

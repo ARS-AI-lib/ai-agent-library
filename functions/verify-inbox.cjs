@@ -206,5 +206,17 @@ eq([I.safeHttpUrl('HTTPS://Example.com/a?b=1'), I.safeHttpUrl('http://x.io')], [
 eq(I.knownReadIds(['a1'], [], false, ['a1', 'msg:m1']), ['a1', 'msg:m1'], 'knownReadIds keeps stored msg ids before load');
 eq(I.knownReadIds(['a1'], [{ id: 'm2' }], true, ['msg:m1']), ['a1', 'msg:m2'], 'knownReadIds uses loaded messages after load');
 eq(I.pruneReadIds(['msg:m1'], I.knownReadIds([], [], false, ['msg:m1'])), ['msg:m1'], 'msg read survives prune before load');
+// image (2026-12-02): one optional data-URL image per announcement
+const IMG = 'data:image/jpeg;base64,' + 'A'.repeat(100);
+eq(I.isValidAnnouncementImage(IMG), true, 'image: jpeg data URL ok');
+eq(I.isValidAnnouncementImage('data:image/webp;base64,AAAA'), true, 'image: webp ok');
+eq(I.isValidAnnouncementImage('data:image/png;base64,AAAA'), true, 'image: png ok');
+eq(I.isValidAnnouncementImage('data:image/svg+xml;base64,AAAA'), false, 'image: svg refused (can carry script)');
+eq(I.isValidAnnouncementImage('https://x.y/a.png'), false, 'image: remote URL refused');
+eq(I.isValidAnnouncementImage('data:image/jpeg;base64,' + 'A'.repeat(I.IMAGE_MAX_CHARS)), false, 'image: over the size cap refused');
+eq(I.isValidAnnouncementImage('data:image/jpeg;base64,AA"><script>'), false, 'image: non-base64 payload refused');
+eq(I.validateAnnouncement({ ...ok, image: IMG }), null, 'validate: with a valid image');
+eq(typeof I.validateAnnouncement({ ...ok, image: 'data:text/html;base64,AA' }), 'string', 'validate: bad image refused');
+eq(I.validateAnnouncement({ ...ok, image: null }), null, 'validate: image null = no image');
 if (fails) { console.error(`\n✗ ${fails} case(s) failed`); process.exit(1); }
 console.log('\n✓ all inbox cases pass');

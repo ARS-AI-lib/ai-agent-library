@@ -460,6 +460,14 @@ body.v7 .v7-ann-body a { color: var(--accent); text-decoration: underline; }
 body.v7 .v7-ann-rowact { display: flex; justify-content: flex-end; padding: 0 14px 12px; }
 body.v7 .v7-ann-composer { max-width: 520px; width: 100%; }
 body.v7 .v7-ann-count { align-self: flex-end; margin-top: 3px; font-size: 11px; color: var(--mu); }
+/* Announcement image + link hint (2026-12-02) */
+body.v7 .v7-ann-hint { margin-top: 4px; font-size: 11px; color: var(--mu); }
+body.v7 .v7-ann-imgedit { display: flex; align-items: flex-start; gap: 10px; }
+body.v7 .v7-ann-imgedit img { max-width: 220px; max-height: 140px; border-radius: 8px; border: 1px solid var(--bd-soft); object-fit: contain; background: var(--sf); }
+body.v7 .v7-ann-img { display: block; margin: -4px 14px 12px 30px; padding: 0; border: 1px solid var(--bd-soft); border-radius: 8px; background: var(--sf); cursor: zoom-in; overflow: hidden; max-width: calc(100% - 44px); }
+body.v7 .v7-ann-img img { display: block; max-width: 100%; max-height: 320px; object-fit: contain; }
+body.v7 .v7-ann-lightbox { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.78); cursor: zoom-out; padding: 24px; }
+body.v7 .v7-ann-lightbox img { max-width: 100%; max-height: 100%; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
 body.v7 .v7-ann-radios { display: flex; flex-wrap: wrap; gap: 14px; }
 body.v7 .v7-ann-radio { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; cursor: pointer; margin-bottom: 0; }
 body.v7 .v7-ann-error { color: #dc2626; font-size: 12.5px; margin-bottom: 10px; }

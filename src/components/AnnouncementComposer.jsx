@@ -4,6 +4,7 @@ import { goToField } from '../lib/formFocus';
 import { AUDIENCES, AUDIENCE_LABEL, validateAnnouncement } from '../lib/inbox';
 import { createAnnouncement, updateAnnouncement, deleteAnnouncement } from '../lib/announcements';
 import { failMsg } from '../lib/copy';
+import { shrinkImage } from '../lib/imageResize';
 
 // Composer for Inbox announcements (admin + committee only; rules enforce it).
 // `announcement` present = edit mode (prefilled, Save changes + Delete).
@@ -28,6 +29,8 @@ export default function AnnouncementComposer({ user, announcement, onClose }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmDel, setConfirmDel] = useState(false);
+  const [image, setImage] = useState(announcement?.image || null);
+  const [imgBusy, setImgBusy] = useState(false);
 
   // Escape closes only this layer (the Inbox below keeps its own listener).
   useEffect(() => {
@@ -40,7 +43,14 @@ export default function AnnouncementComposer({ user, announcement, onClose }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose, saving]);
 
-  const fields = () => ({ title, body, audience, pinned, expiresAt: expires ? new Date(expires) : null });
+  const fields = () => ({ title, body, audience, pinned, expiresAt: expires ? new Date(expires) : null, image });
+
+  const pickImage = async (file) => {
+    if (!file) return;
+    setImgBusy(true);
+    setError('');
+    try { setImage(await shrinkImage(file)); } catch (err) { setError(err.message || String(err)); } finally { setImgBusy(false); }
+  };
 
   // Show the message and take the user to the field it is about (src/lib/formFocus.js).
   const FIELDS = [['Title', /หัวข้อ/], ['Message', /เนื้อหา/], ['Audience', /กลุ่มผู้รับ/], ['Expires', /วันหมดอายุ/]];
@@ -91,6 +101,20 @@ export default function AnnouncementComposer({ user, announcement, onClose }) {
           <label htmlFor="ann-body">Message</label>
           <textarea id="ann-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
           <span className="v7-ann-count">{body.length}/{BODY_MAX}</span>
+          <span className="v7-ann-hint">แทรกลิงก์ได้: วาง https://… ตรงๆ หรือเขียน [ข้อความที่แสดง](https://…)</span>
+        </div>
+        <div className="fg">
+          <label htmlFor="ann-img">Image (optional)</label>
+          {image ? (
+            <div className="v7-ann-imgedit">
+              <img src={image} alt="Announcement attachment preview" />
+              <button type="button" className="v7-sub-btn" disabled={saving} onClick={() => setImage(null)}>Remove image</button>
+            </div>
+          ) : (
+            <input id="ann-img" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={saving || imgBusy}
+              onChange={(e) => { pickImage(e.target.files?.[0]); e.target.value = ''; }} />
+          )}
+          <span className="v7-ann-hint">{imgBusy ? 'กำลังย่อรูป…' : '1 รูปต่อประกาศ · png, jpg, webp, gif · ระบบย่อให้อัตโนมัติ'}</span>
         </div>
         <div className="fg">
           <label id="ann-aud-l">Audience</label>
@@ -125,7 +149,7 @@ export default function AnnouncementComposer({ user, announcement, onClose }) {
         ) : (
           <div className="v7-ann-actions">
             {edit && <button type="button" className="v7-sub-btn v7-ann-danger" disabled={saving} onClick={() => setConfirmDel(true)}>Delete</button>}
-            <button type="submit" className="v7-sub-btn pri" disabled={saving}>{edit ? 'Save changes' : 'Post'}</button>
+            <button type="submit" className="v7-sub-btn pri" disabled={saving || imgBusy}>{edit ? 'Save changes' : 'Post'}</button>
           </div>
         )}
       </form>

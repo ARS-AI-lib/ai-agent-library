@@ -1852,3 +1852,14 @@ Spec `docs/superpowers/specs/2026-12-01-user-guide-design.md` · plan `docs/supe
 - File History (`AgentDetailModal`) shows URL rows as a link; it now loads when `endpointFileVersion > 0` (not only when a file is attached). `listEndpointVersions` returns `kind`/`url`; URL rows are never downloadable and never "file deleted".
 - Notification: `file.updated` also fires for a URL switch (`endpointUrlSetAt` fresh) with "Endpoint changed" wording.
 - Verified end to end on the emulator (file v2 → URL v3: history shows v3 current URL, v2 with Download). Deploy: scoped `functions:setEndpointUrl,listEndpointVersions,notifyEvent` + hosting; no rules change.
+
+---
+
+## 48. Announcement image + link hint (2026-12-02)
+
+- Composer (☰ New announcement / Edit): **one optional image** per announcement + a hint that links work (`https://…` or `[text](https://…)` — `splitLinks` already supported both). **No email** (user dropped it).
+- Stored **inline** as field `image` = data URL (user picked this over a private-bucket upload). `src/lib/imageResize.js` shrinks in the browser: longest side ≤ 1280 px, WebP (JPEG fallback), quality steps down until ≤ `IMAGE_MAX_CHARS` (700,000 chars ≈ 512 KB; Firestore doc ≤ 1 MiB). GIF → first frame. Remove = `image: null`.
+- `isValidAnnouncementImage()` in `src/lib/inbox.js` ⇔ `validAnnouncement()` in `firestore.rules` (key `image` added to `hasOnly`; png/jpeg/webp base64 only, **SVG refused**, ≤ 700,000 chars) — edit both together. Inbox re-validates before putting it in `<img src>`; click → lightbox.
+- ⚠️ **Publish `firestore.rules` via Console (named DB `ai-agent-lib`) BEFORE the hosting deploy** — otherwise posting with an image is denied.
+- Verify: `node functions/verify-inbox.cjs` (+10) · emulator `verify-inbox-rules.cjs` (+8, all pass) · checked in the browser on the emulator (post → Inbox shows image aligned with text, links clickable, lightbox).
+- Note: Inbox "All" lists unread items only; read announcements are under the "Announcements" tab.

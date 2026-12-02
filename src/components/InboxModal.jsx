@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { toJsDate, fmtDate } from '../lib/agentUtils';
 import {
-  activeAnnouncements, splitLinks, msgReadId, myRequestItems, inboxQueueCount, showToApprove, AUDIENCE_LABEL,
+  activeAnnouncements, splitLinks, isValidAnnouncementImage, msgReadId, myRequestItems, inboxQueueCount, showToApprove, AUDIENCE_LABEL,
 } from '../lib/inbox';
 import useEscapeKey from '../hooks/useEscapeKey';
 import useMyRejected from '../hooks/useMyRejected';
@@ -48,6 +48,24 @@ function AnnouncementBody({ text }) {
   );
 }
 
+// Inline image (2026-12-02). Re-validated at render: only png/jpeg/webp data URLs are ever put in src.
+function AnnouncementImage({ src, title }) {
+  const [big, setBig] = useState(false);
+  return (
+    <>
+      <button type="button" className="v7-ann-img" onClick={() => setBig(true)} aria-label="Enlarge image">
+        <img src={src} alt={title} />
+      </button>
+      {big && (
+        <div className="v7-ann-lightbox" role="dialog" aria-label={title}
+          onClick={(e) => { e.stopPropagation(); setBig(false); }}>
+          <img src={src} alt={title} />
+        </div>
+      )}
+    </>
+  );
+}
+
 function AnnouncementRow({ a, unread, open, onToggle, onEdit }) {
   return (
     <div className={`v7-ann-row ${unread ? 'unread' : ''} ${open ? 'open' : ''}`}>
@@ -63,6 +81,7 @@ function AnnouncementRow({ a, unread, open, onToggle, onEdit }) {
         </span>
       </button>
       {open && <AnnouncementBody text={a.body} />}
+      {open && isValidAnnouncementImage(a.image) && <AnnouncementImage src={a.image} title={a.title} />}
       {open && onEdit && (
         <div className="v7-ann-rowact">
           <button type="button" className="v7-sub-btn" onClick={() => onEdit(a)}>Edit</button>

@@ -139,6 +139,17 @@ function valid(uid, over = {}) {
   await allowed('composer update five fields + updatedAt (null)', fsdk.updateDoc(ref('committee', 'c1'), updatePayload(null)));
   await allowed('composer update five fields + updatedAt (Timestamp)', fsdk.updateDoc(ref('admin', 'c2'), updatePayload(fsdk.Timestamp.now())));
 
+  // ── image (2026-12-02): one optional inline data URL ──
+  const IMG = 'data:image/jpeg;base64,' + 'A'.repeat(1000);
+  await allowed('create with jpeg image', fsdk.setDoc(ref('committee', 'i1'), valid(u('committee'), { image: IMG })));
+  await allowed('create with image null', fsdk.setDoc(ref('committee', 'i2'), valid(u('committee'), { image: null })));
+  await allowed('update adds image', fsdk.updateDoc(ref('committee', 'c1'), { ...updatePayload(null), image: IMG }));
+  await allowed('update removes image (null)', fsdk.updateDoc(ref('committee', 'c1'), { ...updatePayload(null), image: null }));
+  await denied('create svg image denied', fsdk.setDoc(ref('committee', 'i3'), valid(u('committee'), { image: 'data:image/svg+xml;base64,AAAA' })));
+  await denied('create remote image URL denied', fsdk.setDoc(ref('committee', 'i4'), valid(u('committee'), { image: 'https://x.y/a.png' })));
+  await denied('create oversize image denied', fsdk.setDoc(ref('committee', 'i5'), valid(u('committee'), { image: 'data:image/jpeg;base64,' + 'A'.repeat(700000) })));
+  await denied('create non-base64 image denied', fsdk.setDoc(ref('committee', 'i6'), valid(u('committee'), { image: 'data:image/png;base64,AA"><b>' })));
+
   // ── update / delete ──
   await allowed('update committee edits other author doc', fsdk.updateDoc(ref('committee', 'n2'), { title: 'Edited', updatedAt: ts() }));
   await denied('update changing createdBy denied', fsdk.updateDoc(ref('committee', 'n2'), { createdBy: u('committee') }));

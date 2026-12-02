@@ -77,12 +77,16 @@ service cloud.firestore {
     function validAnnouncement() {
       let d = request.resource.data;
       return d.keys().hasAll(['title', 'body', 'audience', 'pinned', 'expiresAt', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['title', 'body', 'audience', 'pinned', 'expiresAt', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['title', 'body', 'audience', 'pinned', 'expiresAt', 'image', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'])
         && d.get('title', null) is string && d.get('title', '').size() >= 1 && d.get('title', '').size() <= 120
         && d.get('body', null) is string && d.get('body', '').size() >= 1 && d.get('body', '').size() <= 5000
         && d.get('audience', null) in ['all', 'approvers', 'leads']
         && d.get('pinned', null) is bool
-        && (d.get('expiresAt', null) == null || d.get('expiresAt', null) is timestamp);
+        && (d.get('expiresAt', null) == null || d.get('expiresAt', null) is timestamp)
+        // One optional inline image (2026-12-02) — same rule as isValidAnnouncementImage() in src/lib/inbox.js.
+        && (d.get('image', null) == null
+            || (d.get('image', null) is string && d.get('image', '').size() <= 700000
+                && d.get('image', '').matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+')));
     }
     function affectedKeys() {
       return request.resource.data.diff(resource.data).affectedKeys();
