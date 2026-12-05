@@ -48,8 +48,8 @@ export function recordSearchHits(agentIds, limit = 10) {
 /** Submit/replace the caller's rating. NOT fire-and-forget — the user is
  *  waiting on this one and must see whether it landed (or why it didn't:
  *  rating your own agent is rejected server-side). */
-export async function submitRating({ agentId, rating, comment }) {
+export async function submitRating({ agentId, rating, comment, usability, outcomes }) {
   const fn = httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'submitRating');
-  const { data } = await fn({ agentId, rating, comment: comment || '' });
+  const { data } = await fn({ agentId, rating, comment: comment || '', usability, ...(outcomes ? { outcomes } : {}) });
   return data; // { ok, updated }
 }

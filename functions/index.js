@@ -836,6 +836,7 @@ exports.recordAgentEvent = onCall(
  * uid-free copy goes to /agentStats/{id}/reviews for peers. The split is what
  * makes "anonymous" true at the data layer instead of a UI convention.
  */
+const { checkSurvey } = require('./ratingSurveyRules');
 exports.submitRating = onCall(
   { cors: true, timeoutSeconds: 20 },
   async (request) => {
@@ -852,6 +853,9 @@ exports.submitRating = onCall(
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
       throw new HttpsError('invalid-argument', 'rating must be an integer 1-5.');
     }
+    // Survey answers (2026-12-05): required with every rating. Stored on the private /agentRatings doc only.
+    const survey = checkSurvey(request.data?.usability, request.data?.outcomes);
+    if (survey.error) throw new HttpsError('invalid-argument', survey.error);
 
     const agentSnap = await db.collection('agents').doc(agentId).get();
     if (!agentSnap.exists) throw new HttpsError('not-found', 'Agent not found.');
@@ -896,6 +900,8 @@ exports.submitRating = onCall(
 
       tx.set(ratingRef, {
         agentId, uid, rating, comment, reviewId,
+        usability: survey.usability,
+        outcomes: survey.outcomes || FieldValue.delete(),   // "unusable" has no outcomes — clear any earlier ones
         ...(prev.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
@@ -1515,6 +1521,7 @@ exports.feedbackReport = onCall(
         area: (Array.isArray(a.approveArea) ? a.approveArea : []).join(', '),
         uid: x.uid || '', name: u.displayName || '', email: u.email || '',
         rating: Number(x.rating) || 0, comment: String(x.comment || ''),
+        usability: x.usability || null, outcomes: x.outcomes || null,
         createdAt: ms(x.createdAt), updatedAt: ms(x.updatedAt) || ms(x.createdAt),
       });
     });

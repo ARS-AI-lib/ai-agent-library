@@ -1863,3 +1863,18 @@ Spec `docs/superpowers/specs/2026-12-01-user-guide-design.md` · plan `docs/supe
 - ⚠️ **Publish `firestore.rules` via Console (named DB `ai-agent-lib`) BEFORE the hosting deploy** — otherwise posting with an image is denied.
 - Verify: `node functions/verify-inbox.cjs` (+10) · emulator `verify-inbox-rules.cjs` (+8, all pass) · checked in the browser on the emulator (post → Inbox shows image aligned with text, links clickable, lightbox).
 - Note: Inbox "All" lists unread items only; read announcements are under the "Announcements" tab.
+
+---
+
+## 49. Rating survey popup + survey results in Usage & Feedback (2026-12-05)
+
+Spec `docs/superpowers/specs/2026-12-05-rating-survey-design.md`. Clicking a star now opens a popup (`RatingSurveyModal.jsx`) instead of the inline comment box:
+- **Q1** (required) usability: ใช้ได้ทันที · ใช้ได้ แต่ต้องปรับเพิ่ม · ใช้ไม่ได้ → `usability` = `immediate | needs_work | unusable`.
+- **Q2** (required unless Q1 = unusable, then hidden and not sent) four rows scored 1–5 (accuracy, fit, speed, quality) → `outcomes`.
+- Comment optional. The word "skill"/"Agent" follows the item's type (`surveyNoun()`).
+- **Stored** on `/agentRatings/{agentId}__{uid}` by `submitRating` (server validates with `functions/ratingSurveyRules.js` `checkSurvey`; `unusable` deletes any earlier `outcomes`). **Never** copied to `/agentStats/{id}/reviews`, so peers and creators still see only stars + comment (user decision: creators do NOT see survey answers). No rules change.
+- Single source: labels/keys in `src/lib/ratingSurvey.js`; server key list in `ratingSurveyRules.js` — `functions/verify-rating-survey.cjs` fails if they drift. Ratings given before the survey have no answers; changing such a rating requires completing the survey.
+- **Usage & Feedback → Feedback tab (admin/committee):** a KPI strip over the filtered ratings (% of each usability answer + the four averages, "n answered of m ratings"), a per-agent "Usable for my work?" column, per-rater answers in the expanded row, and 5 extra CSV columns. Pure logic `surveySummary()` in `src/lib/feedbackReport.js` (`verify-feedback-report.cjs`). The `feedbackReport` callable now returns `usability`/`outcomes`.
+- User Guide: rating section text + `detail_rate.webp` retaken (guide-shots section 4).
+- ⚠️ Local emulator: `npm run emulators` (firebase.json has no Firestore rules → open). If an emulator started from `firebase.rules-test.json` is still running, the emulator sign-in token is denied and the app says "ยังไม่มี role"; restart it with `npm run emulators`.
+- Deploy: scoped `functions:submitRating,feedbackReport` + hosting.

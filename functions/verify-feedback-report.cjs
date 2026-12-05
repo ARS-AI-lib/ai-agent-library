@@ -5,14 +5,15 @@ const fs = require('fs');
 const path = require('path');
 
 const SRC = path.join(__dirname, '..', 'src', 'lib');
-function loadEsm(file) {
-  const code = fs.readFileSync(path.join(SRC, file), 'utf8')
+function loadEsm(file, ...preludes) {
+  const strip = (f) => fs.readFileSync(path.join(SRC, f), 'utf8')
     .replace(/^\s*import\s[^;]*;\s*$/gm, '')
     .replace(/^export\s+/gm, '');
+  const code = [...preludes.map(strip), strip(file)].join('\n');
   const decls = [...code.matchAll(/^(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
   return new Function(`${code}\n;return { ${[...new Set(decls)].join(', ')} };`)();
 }
-const { filterFeedback, feedbackRows, groupFeedbackRows, FEEDBACK_CSV_COLUMNS, FEEDBACK_CSV_HEADERS, feedbackCsvRows } = loadEsm('feedbackReport.js');
+const { filterFeedback, feedbackRows, groupFeedbackRows, FEEDBACK_CSV_COLUMNS, FEEDBACK_CSV_HEADERS, feedbackCsvRows, surveySummary } = loadEsm('feedbackReport.js', 'ratingSurvey.js');
 
 let fails = 0;
 const eq = (a, b, msg) => {
@@ -65,5 +66,22 @@ eq(csv.find((r) => r.email === 'e' && r.rating === 3).comment, '', 'empty commen
 const evil = feedbackCsvRows([it({ uid: 'z', name: '=HYPERLINK("x")', comment: '+cmd|calc', email: '@x' })])[0];
 eq([evil.rater, evil.comment, evil.email], ["'=HYPERLINK(\"x\")", "'+cmd|calc", "'@x"], 'formula-looking cells are quote-prefixed');
 
+// survey summary (2026-12-05)
+const sv = (o) => it({ usability: 'immediate', outcomes: { accuracy: 4, fit: 4, speed: 4, quality: 4 }, ...o });
+const S = surveySummary([
+  sv({ uid: 's1' }),
+  sv({ uid: 's2', usability: 'needs_work', outcomes: { accuracy: 2, fit: 3, speed: 5, quality: 1 } }),
+  sv({ uid: 's3', usability: 'unusable', outcomes: null }),
+  it({ uid: 's4' }),   // legacy rating, no survey
+]);
+eq([S.total, S.answered], [4, 3], 'summary counts all ratings, but only answered ones feed the split');
+eq(S.usability, { immediate: 1, needs_work: 1, unusable: 1 }, 'usability split');
+eq(Math.round(S.pct.immediate), 33, 'percent is of answered ratings, not of all');
+eq(S.avg, { accuracy: 3, fit: 3.5, speed: 4.5, quality: 2.5 }, 'outcome averages skip the unusable answer');
+eq(surveySummary([]).avg.accuracy, null, 'no answers → null average, not 0');
+eq(surveySummary([it({ uid: 'z' })]).pct.immediate, null, 'only legacy ratings → no percentages');
+eq(feedbackRows([sv({ uid: 'a' }), sv({ uid: 'b', usability: 'unusable', outcomes: null })])[0].survey.answered, 2, 'each agent row carries its own summary');
+const csv2 = feedbackCsvRows([sv({ uid: 'q' }), it({ uid: 'old', updatedAt: D('2026-01-01T00:00:00Z') })]);
+eq([csv2[0].usability, csv2[0].accuracy, csv2[1].usability, csv2[1].accuracy], ['ใช้ได้ทันที', 4, '', ''], 'csv carries the answers, blank for legacy ratings');
 console.log(fails ? `\n${fails} failed` : '\n✓ all feedback-report cases pass');
 process.exit(fails ? 1 : 0);

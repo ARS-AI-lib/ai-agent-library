@@ -226,17 +226,25 @@ const sections = {
       ],
     });
     await s.click('.mbox .v7-stars button', null, 3);
-    await s.sleep(600);
-    await s.ev(modalScroll('99999'));
+    await s.waitFor('.rs-box');
+    await s.click('.rs-radio', 'ใช้ได้ แต่ต้องปรับเพิ่ม');
+    await s.waitFor('.rs-grid');
+    for (const [row, col] of [[0, 3], [1, 3], [2, 4], [3, 2]]) {
+      await s.click(`.rs-box .rs-row:not(.rs-head):nth-of-type(${row + 2}) .rs-cell`, null, col);
+    }
     await s.sleep(500);
-    await s.shot('detail_rate', 4, 'หลังกดดาว จะมีช่องเขียนความเห็นแบบไม่เปิดเผยชื่อ และปุ่มส่งคะแนน', {
-      clip: ['.mbox', null],
+    await s.shot('detail_rate', 4, 'หลังกดดาว จะมีหน้าต่างแบบสอบถามสั้นๆ 2 ข้อ และช่องความเห็นแบบไม่เปิดเผยชื่อ', {
+      clip: ['.rs-box', null],
       callouts: [
-        { n: 1, text: 'กดดาวที่ต้องการ (1 ถึง 5)', at: el('.mbox .v7-stars') },
-        { n: 2, text: 'เขียนความเห็นเพิ่มได้ ไม่บังคับ ผู้อื่นจะไม่เห็นชื่อคุณ', at: el('.mbox textarea') },
-        { n: 3, text: 'กดส่งคะแนน (ถ้าเคยให้แล้ว ปุ่มนี้จะเป็นการแก้คะแนนเดิม)', at: ['.mbox button', 'Rating'] },
+        { n: 1, text: 'ดาวที่คุณเลือก แก้ได้ในหน้าต่างนี้', at: el('.rs-box .v7-stars') },
+        { n: 2, text: 'ข้อ 1: ใช้ได้กับงานของคุณหรือไม่ (ต้องตอบ)', at: el('.rs-box .rs-radios') },
+        { n: 3, text: 'ข้อ 2: ให้คะแนนผลลัพธ์ 4 ด้าน ด้านละ 1 ถึง 5 (ต้องตอบ แต่ถ้าตอบข้อ 1 ว่า ใช้ไม่ได้ ข้อนี้จะไม่แสดง)', at: el('.rs-box .rs-grid') },
+        { n: 4, text: 'ความเห็นเพิ่มเติม ไม่บังคับ ผู้อื่นจะไม่เห็นชื่อคุณ', at: el('.rs-box textarea') },
+        { n: 5, text: 'กดส่งได้เมื่อตอบข้อบังคับครบ (ถ้าเคยให้แล้ว ปุ่มนี้จะเป็นการแก้คะแนนเดิม)', at: ['.rs-box button', 'Rating'] },
       ],
     });
+    await s.key('Escape');
+    await s.sleep(400);
 
     await openDetail(s, 'Meeting Summarizer');
     await s.waitFor('.mbox *', 'File History');

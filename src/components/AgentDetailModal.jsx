@@ -18,6 +18,7 @@ import { fmtDate, skillsOfAgent, agentsOfSkill, canUpdateProgress, canEditDetail
 import { agentApproveAreas } from '../lib/approveAreas';
 import useEscapeKey from '../hooks/useEscapeKey';
 import { recordAgentEvent, submitRating } from '../lib/agentEvents';
+import RatingSurveyModal from './RatingSurveyModal';
 import { handleEndpointClick, isLibraryFileUrl, markAgentReady, attachEndpointFile, validateUploadFile, formatBytes, listEndpointVersions, downloadEndpointFile, ACCEPT_ATTR, ALLOWED_EXT, MAX_UPLOAD_BYTES } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
 import { readStats, ratingDisplay, canRateAgent, STAR_LEVELS } from '../lib/agentStats';
@@ -90,7 +91,9 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
   const [reviews, setReviews] = useState([]);
   const [myRating, setMyRating] = useState(0);
   const [myComment, setMyComment] = useState('');
+  const [mySurvey, setMySurvey] = useState({ usability: '', outcomes: {} });
   const [rateOpen, setRateOpen] = useState(false);
+  const [pendingStar, setPendingStar] = useState(0);   // star clicked, not saved until the popup is submitted
   const [rating, setRating] = useState(false);
   useEscapeKey(onClose);
 
@@ -142,17 +145,17 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
         const d = snap.exists() ? snap.data() : null;
         setMyRating(d?.rating || 0);
         setMyComment(d?.comment || '');
+        setMySurvey({ usability: d?.usability || '', outcomes: d?.outcomes || {} });
       },
-      () => { setMyRating(0); setMyComment(''); });
+      () => { setMyRating(0); setMyComment(''); setMySurvey({ usability: '', outcomes: {} }); });
     return unsub;
   }, [viewedId, user?.uid]);
 
-  async function handleSubmitRating() {
-    if (!myRating) return;
+  async function handleSubmitRating(answers) {
     setRating(true);
     setSaveError('');
     try {
-      await submitRating({ agentId: agent.id, rating: myRating, comment: myComment });
+      await submitRating({ agentId: agent.id, ...answers });
       setRateOpen(false);
     } catch (e) {
       setSaveError(failMsg('ส่งคะแนน', e));
@@ -1027,27 +1030,20 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
                       aria-checked={n === myRating}
                       aria-label={`${n} stars`}
                       className={n <= myRating ? 'on' : ''}
-                      onClick={() => { setMyRating(n); setRateOpen(true); }}
+                      onClick={() => { setPendingStar(n); setRateOpen(true); }}
                     >★</button>
                   ))}
                 </div>
                 {rateOpen && (
-                  <div className="v7-fb-form">
-                    <textarea
-                      rows={2}
-                      value={myComment}
-                      onChange={(e) => setMyComment(e.target.value)}
-                      maxLength={1000}
-                      placeholder="Add a comment (optional) — shown anonymously"
-                      aria-label="Comment"
-                    />
-                    <div className="btn-row">
-                      <button className="btn btn-secondary" disabled={rating} onClick={() => setRateOpen(false)}>Cancel</button>
-                      <button className="btn btn-primary" disabled={rating || !myRating} onClick={handleSubmitRating}>
-                        {rating ? 'Submitting…' : (myRating && reviews.length ? 'Update Rating' : 'Submit Rating')}
-                      </button>
-                    </div>
-                  </div>
+                  <RatingSurveyModal
+                    agent={agent}
+                    isUpdate={myRating > 0}
+                    initial={{ rating: pendingStar, comment: myComment, ...mySurvey }}
+                    busy={rating}
+                    error={saveError}
+                    onSubmit={handleSubmitRating}
+                    onClose={() => setRateOpen(false)}
+                  />
                 )}
               </div>
             )}

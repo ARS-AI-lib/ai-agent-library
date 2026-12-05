@@ -1,0 +1,30 @@
+/* Rating survey popup (2026-12-05) — prefix .rs- */
+body.v7 .rs-box { max-width: 680px; width: 100%; max-height: 90vh; overflow-y: auto; }
+.rs-agent { font-size: 12.5px; color: var(--mu); margin: -4px 0 14px; }
+.rs-q { margin-bottom: 18px; }
+.rs-qt { font-size: 13.5px; font-weight: 600; color: var(--tx); margin-bottom: 8px; line-height: 1.5; }
+.rs-req { color: #c0392b; }
+.rs-opt { font-weight: 400; color: var(--mu); font-size: 12px; }
+.rs-radios { display: flex; flex-direction: column; gap: 6px; }
+.rs-radio { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--bd-soft); border-radius: 10px; cursor: pointer; font-size: 13px; color: var(--tx); background: var(--sf); }
+.rs-radio.on { border-color: var(--accent); background: var(--accent-tint, rgba(47,107,255,.07)); }
+.rs-radio input { accent-color: var(--accent); }
+.rs-grid { border: 1px solid var(--bd-soft); border-radius: 12px; overflow: hidden; }
+.rs-row { display: grid; grid-template-columns: minmax(150px, 1.6fr) repeat(5, 1fr); align-items: center; }
+.rs-row:nth-child(even) { background: var(--bg); }
+.rs-head { font-size: 11.5px; color: var(--mu); text-align: center; padding: 8px 4px; background: var(--sf); }
+.rs-rl { font-size: 12.5px; color: var(--tx); padding: 10px 12px; line-height: 1.45; }
+.rs-cell { display: flex; justify-content: center; padding: 10px 0; cursor: pointer; }
+.rs-cell input { position: absolute; opacity: 0; pointer-events: none; }
+.rs-dot { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--bd2); background: var(--sf); box-sizing: border-box; }
+.rs-cell input:checked + .rs-dot { border-color: var(--accent); background: radial-gradient(var(--accent) 0 5px, var(--sf) 6px); }
+.rs-cell input:focus-visible + .rs-dot { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rs-cl { display: none; }
+.rs-box textarea { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--bd-soft); border-radius: 8px; background: var(--sf); color: var(--tx); resize: vertical; }
+@media (max-width: 640px) {
+  .rs-head { display: none; }
+  .rs-row { grid-template-columns: repeat(5, 1fr); padding: 8px 6px; row-gap: 6px; }
+  .rs-rl { grid-column: 1 / -1; padding: 4px 6px; font-weight: 600; }
+  .rs-cell { flex-direction: column; align-items: center; gap: 4px; padding: 4px 0; }
+  .rs-cl { display: block; font-size: 9.5px; color: var(--mu); text-align: center; }
+}
