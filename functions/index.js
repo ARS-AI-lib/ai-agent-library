@@ -854,7 +854,7 @@ exports.submitRating = onCall(
       throw new HttpsError('invalid-argument', 'rating must be an integer 1-5.');
     }
     // Survey answers (2026-12-05): required with every rating. Stored on the private /agentRatings doc only.
-    const survey = checkSurvey(request.data?.usability, request.data?.outcomes);
+    const survey = checkSurvey(request.data?.usability, request.data?.outcomes, comment);
     if (survey.error) throw new HttpsError('invalid-argument', survey.error);
 
     const agentSnap = await db.collection('agents').doc(agentId).get();

@@ -19,15 +19,18 @@ eq([S.surveyNoun({ aiAgent: false, skillMd: true }), S.surveyNoun({ aiAgent: tru
 
 eq(S.surveyComplete('immediate', full), true, 'complete: immediate + 4 answers');
 eq(S.surveyComplete('needs_work', { ...full, fit: undefined }), false, 'incomplete: a row missing');
-eq(S.surveyComplete('unusable', {}), true, 'unusable needs no outcomes');
+eq(S.surveyComplete('unusable', {}, 'ใช้ไม่ได้เพราะ…'), true, 'unusable needs no outcomes, only a comment');
+eq([S.surveyComplete('unusable', {}), S.surveyComplete('unusable', {}, '   ')], [false, false], 'unusable without a (non-blank) comment is incomplete');
+eq(S.surveyComplete('immediate', full), true, 'comment stays optional for the other answers');
 eq(S.surveyComplete(null, full), false, 'no usability answer → incomplete');
 eq(S.surveyComplete('immediate', { ...full, speed: 6 }), false, 'out-of-range score → incomplete');
 eq(S.surveyPayload('unusable', full), { usability: 'unusable' }, 'payload drops outcomes when unusable');
 eq(S.surveyPayload('immediate', { ...full, extra: 1 }), { usability: 'immediate', outcomes: full }, 'payload keeps only the 4 keys');
 
 eq(checkSurvey('immediate', full), { usability: 'immediate', outcomes: full }, 'server accepts a valid survey');
-eq(checkSurvey('unusable', undefined), { usability: 'unusable', outcomes: null }, 'server accepts unusable without outcomes');
-eq(!!checkSurvey('unusable', full).error, true, 'server rejects outcomes together with unusable');
+eq(checkSurvey('unusable', undefined, 'ไม่ตรงงาน'), { usability: 'unusable', outcomes: null }, 'server accepts unusable with a comment and no outcomes');
+eq([!!checkSurvey('unusable', undefined).error, !!checkSurvey('unusable', undefined, '  ').error], [true, true], 'server rejects unusable without a comment');
+eq(!!checkSurvey('unusable', full, 'x').error, true, 'server rejects outcomes together with unusable');
 eq(!!checkSurvey(undefined, full).error, true, 'server rejects a missing usability');
 eq(!!checkSurvey('maybe', full).error, true, 'server rejects an unknown usability');
 eq(!!checkSurvey('immediate', undefined).error, true, 'server rejects missing outcomes');

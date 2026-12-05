@@ -14,7 +14,8 @@ export default function RatingSurveyModal({ agent, isUpdate, initial, busy, erro
   const [comment, setComment] = useState(initial.comment || '');
   const noun = surveyNoun(agent);
   const showQ2 = usability && usability !== 'unusable';
-  const ready = rating >= 1 && surveyComplete(usability, outcomes);
+  const needComment = usability === 'unusable';
+  const ready = rating >= 1 && surveyComplete(usability, outcomes, comment);
 
   // Escape closes only this popup, not the detail modal underneath.
   useEffect(() => {
@@ -89,7 +90,8 @@ export default function RatingSurveyModal({ agent, isUpdate, initial, busy, erro
         )}
 
         <div className="rs-q">
-          <div className="rs-qt">Comment <span className="rs-opt">(optional)</span></div>
+          <div className="rs-qt">Comment {needComment ? <span className="rs-req">*</span> : <span className="rs-opt">(optional)</span>}</div>
+          {needComment && <div className="rs-note">เลือก “ใช้ไม่ได้” กรุณาบอกเหตุผล เพื่อให้เจ้าของงานนำไปปรับปรุง</div>}
           <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000}
             placeholder="Add a comment (optional) — shown anonymously" aria-label="Comment" />
         </div>

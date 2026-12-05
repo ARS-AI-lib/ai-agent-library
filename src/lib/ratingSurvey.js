@@ -25,10 +25,11 @@ export function surveyNoun(agent) {
   return agent?.aiAgent === false && agent?.skillMd === true ? 'skill' : 'Agent';
 }
 
-/** Is the survey complete enough to submit? Q2 is only required when Q1 is not "unusable". */
-export function surveyComplete(usability, outcomes) {
+/** Is the survey complete enough to submit? Q2 is only required when Q1 is not "unusable";
+ *  "unusable" instead requires a comment (the creator needs to know why). */
+export function surveyComplete(usability, outcomes, comment = '') {
   if (!USABILITY.some((u) => u.key === usability)) return false;
-  if (usability === 'unusable') return true;
+  if (usability === 'unusable') return String(comment || '').trim() !== '';
   return OUTCOMES.every((o) => Number.isInteger(outcomes?.[o.key]) && outcomes[o.key] >= 1 && outcomes[o.key] <= 5);
 }
 

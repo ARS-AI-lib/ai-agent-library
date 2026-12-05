@@ -4,9 +4,11 @@ const USABILITY_KEYS = ['immediate', 'needs_work', 'unusable'];
 const OUTCOME_KEYS = ['accuracy', 'fit', 'speed', 'quality'];
 
 // Returns { error } or { usability, outcomes } (outcomes null when unusable).
-function checkSurvey(usability, outcomes) {
+// "unusable" also requires a non-empty comment (2026-12-05).
+function checkSurvey(usability, outcomes, comment = '') {
   if (!USABILITY_KEYS.includes(usability)) return { error: 'ต้องตอบว่าใช้ได้กับงานหรือไม่' };
   if (usability === 'unusable') {
+    if (String(comment || '').trim() === '') return { error: 'ตอบว่าใช้ไม่ได้ ต้องเขียน Comment บอกเหตุผลด้วย' };
     if (outcomes !== undefined && outcomes !== null) return { error: 'ตอบว่าใช้ไม่ได้ จึงไม่ต้องให้คะแนนผลลัพธ์' };
     return { usability, outcomes: null };
   }

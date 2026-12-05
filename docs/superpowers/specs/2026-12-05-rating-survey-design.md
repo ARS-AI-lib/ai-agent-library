@@ -21,7 +21,7 @@ Clicking a star opens a modal pre-set to that star (stars editable inside). Copy
 2. **ผลลัพธ์ที่ได้จากการนำ {skill|Agent} มาใช้ \*** — grid, columns น้อยที่สุด · น้อย · ปานกลาง · มาก · มากที่สุด (=1–5), rows:
    ความถูกต้องแม่นยำ · ตรงกับสิ่งที่งานต้องการจริง · ทำให้งานของฉันเร็วขึ้น สะดวกขึ้น · คุณภาพของงานดีขึ้น เมื่อเทียบกับวิธีเดิม
    **Hidden when Q1 = ใช้ไม่ได้** (and its answers are dropped on submit).
-3. **Comment** — optional, same textarea + "shown anonymously" note.
+3. **Comment** — optional, **but required when Q1 = ใช้ไม่ได้** (added 2026-12-05 by user), same textarea + "shown anonymously" note.
 
 Word "skill"/"Agent" follows `getType()` of the item (my call). Submit is enabled only when stars ≥1, Q1 answered, and (Q1 ≠ ใช้ไม่ได้ ⇒ all 4 rows answered). Re-opening pre-fills the person's previous answers. Existing raters without answers must complete the survey when they change their rating. Mobile: grid stacks one row per dimension.
 
