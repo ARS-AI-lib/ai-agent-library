@@ -91,9 +91,8 @@ export default function RatingSurveyModal({ agent, isUpdate, initial, busy, erro
 
         <div className="rs-q">
           <div className="rs-qt">Comment {needComment ? <span className="rs-req">*</span> : <span className="rs-opt">(optional)</span>}</div>
-          {needComment && <div className="rs-note">เลือก “ใช้ไม่ได้” กรุณาบอกเหตุผล เพื่อให้เจ้าของงานนำไปปรับปรุง</div>}
           <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000}
-            placeholder="Add a comment (optional) — shown anonymously" aria-label="Comment" />
+            placeholder={needComment ? 'กรุณาให้เหตุผลที่ Agent/Skill นี้ใช้งานไม่ได้' : 'Add a comment (optional) — shown anonymously'} aria-label="Comment" />
         </div>
 
         {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}
