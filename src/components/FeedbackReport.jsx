@@ -15,7 +15,7 @@ import '../styles/Screening.css';
  * the `feedbackReport` callable, which re-checks the role server-side.
  */
 const stars = (n) => '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
-const COLS = 7;
+const COLS = 6;
 const pct = (v) => (v === null ? '—' : `${Math.round(v)}%`);
 const avg = (v) => (v === null ? '—' : v.toFixed(1));
 const USABILITY_LABEL = Object.fromEntries(USABILITY.map((u) => [u.key, u.label]));
@@ -70,7 +70,6 @@ export default function FeedbackReport() {
           <td className="usage-mono" title="จำนวนคะแนนแยกตามดาว">
             {r.ratingCount} · {[5, 4, 3, 2, 1].filter((s) => r.dist[s]).map((s) => `${s}★×${r.dist[s]}`).join(' ')}
           </td>
-          <td><SurveyLine s={r.survey} /></td>
           <td className="usage-mono">{r.commentCount}</td>
           <td className="usage-mono">{r.lastAt ? fmtDate(new Date(r.lastAt)) : '—'}</td>
         </tr>
@@ -80,6 +79,7 @@ export default function FeedbackReport() {
               <div className="asr-detail">
                 {r.survey.answered > 0 && (
                   <div className="fb-avgs">
+                    <span>Usable for my work? <SurveyLine s={r.survey} /></span>
                     {OUTCOMES.map((o) => <span key={o.key}>{o.label}: <b>{avg(r.survey.avg[o.key])}</b>/5</span>)}
                   </div>
                 )}
@@ -162,7 +162,7 @@ export default function FeedbackReport() {
           {rows.length === 0 ? <div className="empty-state">ยังไม่มี feedback ตามเงื่อนไขนี้</div> : (
             <div className="usage-scroll">
               <table className="usage-table">
-                <thead><tr><th>Agent/Skill Name</th><th>Owner</th><th>Area</th><th>Ratings</th><th>Usable for my work?</th><th>Comments</th><th>Last feedback</th></tr></thead>
+                <thead><tr><th>Agent/Skill Name</th><th>Owner</th><th>Area</th><th>Ratings</th><th>Comments</th><th>Last feedback</th></tr></thead>
                 {groups.map((g) => (
                   <tbody key={g.owner ?? 'all'}>
                     {g.owner !== null && <tr className="usage-group"><td colSpan={COLS}>{g.owner}<span className="usage-badge">{g.rows.length}</span></td></tr>}
