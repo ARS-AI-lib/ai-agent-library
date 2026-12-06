@@ -105,15 +105,15 @@ Tier:
 
 ---
 
-## 5. สถานะปัจจุบัน (Current State — อัปเดต 2026-12-02)
+## 5. สถานะปัจจุบัน (Current State — อัปเดต 2026-12-06)
 
 > ตัวเลขวัดจริง 2026-11-26 (Firestore + `functions:list` + live bundle) — รายละเอียดเต็มอยู่ใน `docs/SYSTEM-OVERVIEW.md` §9
 
 **ทุกอย่างขึ้น production แล้วและใช้งานจริง · โหมดเฝ้าดู + บำรุงรักษา ไม่มีงานสร้างใหญ่ค้าง**
 - ข้อมูล: **agents 379 doc · live (approved + ไม่ archive) 361** · archived 10 · rejected 8 · pending 0 ·
   users 552 · `sdlcProcesses` 58 · `sdlcUseCases` 82 · category 26 · team 70
-- ฟีเจอร์ล่าสุดบน production: **Manage Endpoint File (§47, 2026-12-02)** — bundle `index-DHIYUyGr.js` ทั้ง 2 โดเมน
-  (`wolfy-ai-library.web.app`, `wolfy-481609.web.app`) · rules publish ผ่าน Console แล้ว
+- ฟีเจอร์ล่าสุดบน production: **Rating survey popup (§49, 2026-12-05)** + คำอธิบายคำถาม Assessment (§50) — bundle `index-Bp2pAdZq.js`
+  ที่ **`https://wolfy-ai-library.web.app` เท่านั้น** (`wolfy-481609.web.app` เลิกใช้ 2026-12-06 → redirect 301 ดูท้าย §49) · rules publish ผ่าน Console แล้ว
 - Functions: `functions/index.js` export **21 ตัว** · production มี **~76 ตัว** (แชร์กับ Portfolio/VoteCup/Governance + zombie
   `send-approval-email`) → **scoped deploy เสมอ + รัน `functions:list` ก่อน** (ข้อ 11)
 - Roles 6 ระดับ (`user`/`workshop`/`staff`/`approver`/`committee`/`admin`) · Approve Area **20 ค่า** · โมเดล `gemini-3.5-flash`
@@ -128,7 +128,7 @@ Tier:
 | ต.ค. | company-account gate 3 ชั้น (9 ต.ค.) · delay alerts (จันทร์ 13:00) · redesign V7 · External Source · Attach file สำหรับ creator · endpoint versioning + Usage report (`functions/CLAUDE.md` §32) · Library star ใน Workshop (spec 29–30 ต.ค.) · รอบสรุป `docs/CHANGELOG-2026-10-28.md` |
 | พ.ย. | category group sidebar (§34) · Usage page (§35) · Inbox + announcements (§36) · Screening assessment / Workflow skills / Assessment menu + backfill (§37–§41) |
 | ธ.ค. | Ever re-assessed filter (§42) · My Submissions creator filter (§43) · re-assessment notify + review fix (§44) · Usage & Feedback (§45) · User Guide `/guide` (§46) · Manage Endpoint File: ไฟล์หรือ URL (§47) · CSV cell cap 32,767 |
-| ธ.ค. | User Guide ในแอป `/guide` (§46) |
+| ธ.ค. | User Guide ในแอป `/guide` (§46) · คำอธิบายคำถาม Assessment ⓘ (§50) · Rating survey popup + ผลใน Feedback (§49) · เลิกใช้ URL `wolfy-481609.web.app` (redirect 301) |
 
 ### ค้างอยู่ / ต้องเฝ้าดู
 - **ต้อง publish `firestore.rules` ทุกครั้งที่แก้** ผ่าน Console (named DB `ai-agent-lib`) คู่กับ deploy hosting เสมอ
@@ -1874,10 +1874,16 @@ Spec `docs/superpowers/specs/2026-12-05-rating-survey-design.md`. Clicking a sta
 - Comment optional — **except when Q1 = unusable: then the comment is required** (client `surveyComplete(…, comment)` + server `checkSurvey(…, comment)`). The word "skill"/"Agent" follows the item's type (`surveyNoun()`).
 - **Stored** on `/agentRatings/{agentId}__{uid}` by `submitRating` (server validates with `functions/ratingSurveyRules.js` `checkSurvey`; `unusable` deletes any earlier `outcomes`). **Never** copied to `/agentStats/{id}/reviews`, so peers and creators still see only stars + comment (user decision: creators do NOT see survey answers). No rules change.
 - Single source: labels/keys in `src/lib/ratingSurvey.js`; server key list in `ratingSurveyRules.js` — `functions/verify-rating-survey.cjs` fails if they drift. Ratings given before the survey have no answers; changing such a rating requires completing the survey.
-- **Usage & Feedback → Feedback tab (admin/committee):** a KPI strip over the filtered ratings (% of each usability answer + the four averages, "n answered of m ratings"), a per-agent "Usable for my work?" column, per-rater answers in the expanded row, and 5 extra CSV columns. Pure logic `surveySummary()` in `src/lib/feedbackReport.js` (`verify-feedback-report.cjs`). The `feedbackReport` callable now returns `usability`/`outcomes`.
+- **Usage & Feedback → Feedback tab (admin/committee):** a KPI strip over the filtered ratings (% of each usability answer + the four averages, "n answered of m ratings"), per-rater answers in the expanded row, and 5 extra CSV columns. (The per-agent "Usable for my work?" column and the per-agent split/averages line were removed 2026-12-06 — user: redundant with the rater list.) Hint text in the comment box when Q1 = unusable: "กรุณาให้เหตุผลที่ Agent/Skill นี้ใช้งานไม่ได้". Pure logic `surveySummary()` in `src/lib/feedbackReport.js` (`verify-feedback-report.cjs`). The `feedbackReport` callable now returns `usability`/`outcomes`.
 - User Guide: rating section text + `detail_rate.webp` retaken (guide-shots section 4).
 - ⚠️ Local emulator: `npm run emulators` (firebase.json has no Firestore rules → open). If an emulator started from `firebase.rules-test.json` is still running, the emulator sign-in token is denied and the app says "ยังไม่มี role"; restart it with `npm run emulators`.
 - Deploy: scoped `functions:submitRating,feedbackReport` + hosting.
 
 ### Retired URL `wolfy-481609.web.app` (2026-12-06)
 Only **`https://wolfy-ai-library.web.app`** serves the app now. The `main` hosting target (`wolfy-481609.web.app`, the project's default site, which cannot be deleted) was found serving a different bundle from `pretty`, so it now only holds a **301 redirect** (`^/(.*)$` → `https://wolfy-ai-library.web.app/:1`, path and query kept) in `firebase.json`. Old shared links and old `/f/{id}` endpoints keep working. Code still recognises that host as "ours" (`endpointFiles.js`, `functions/index.js` origins, `migrate-skill-files.cjs`) on purpose. `firebase deploy --only hosting` still updates both sites, so they can no longer drift. Rollback: restore the `rewrites`/`headers` block of the `main` entry from git history.
+
+---
+
+## 50. Assessment question description — ⓘ tooltip (2026-12-02)
+
+Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each question in `/config/screening` has an optional `description` (≤ 1000 chars, one language). Admin/committee edit it in Assessment Settings (field "Description" under Question (EN)); `functions/screeningConfigRules.js` validates it and `cleanScreeningConfig` in `functions/index.js` keeps it. When set, `ScreeningQuestions.jsx` shows the existing `Hint` (ⓘ, hover) after the question title — registration Assessment step, deploy dialog step 2 and `/assess`. **Not** shown on Assessment Results. Existing questions have none until an admin writes one. Deploy was scoped `functions:manageScreeningConfig` + hosting; no rules change. Test: `node functions/verify-screening-config.cjs` (25).
