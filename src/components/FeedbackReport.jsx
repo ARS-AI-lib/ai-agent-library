@@ -19,17 +19,7 @@ const COLS = 6;
 const pct = (v) => (v === null ? '—' : `${Math.round(v)}%`);
 const avg = (v) => (v === null ? '—' : v.toFixed(1));
 const USABILITY_LABEL = Object.fromEntries(USABILITY.map((u) => [u.key, u.label]));
-const USABILITY_SHORT = { immediate: 'Immediate', needs_work: 'Needs work', unusable: 'Unusable' };
 
-// Survey split + the four outcome averages, as one line of chips (KPI strip and per-agent rows).
-function SurveyLine({ s }) {
-  if (!s.answered) return <span className="asr-muted">ยังไม่มีคำตอบ</span>;
-  return (
-    <span className="fb-chips">
-      {USABILITY.map((u) => <span key={u.key} className={`fb-chip fb-${u.key}`}>{USABILITY_SHORT[u.key]} {pct(s.pct[u.key])}</span>)}
-    </span>
-  );
-}
 
 export default function FeedbackReport() {
   const [items, setItems] = useState(null);
@@ -77,12 +67,6 @@ export default function FeedbackReport() {
           <tr>
             <td colSpan={COLS} className="asr-detail-cell">
               <div className="asr-detail">
-                {r.survey.answered > 0 && (
-                  <div className="fb-avgs">
-                    <span>Usable for my work? <SurveyLine s={r.survey} /></span>
-                    {OUTCOMES.map((o) => <span key={o.key}>{o.label}: <b>{avg(r.survey.avg[o.key])}</b>/5</span>)}
-                  </div>
-                )}
                 <div className="asr-sec">Ratings & comments<span>{r.ratingCount} ratings · {r.commentCount} comments</span></div>
                 {r.entries.map((e) => (
                   <div key={e.uid} className="asr-hist">
