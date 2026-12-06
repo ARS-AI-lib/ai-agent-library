@@ -64,10 +64,10 @@ repo นี้ = SPA เดียว (Vite + React, ไม่ใช้ router li
 ### Hosting (จาก `.firebaserc` + `firebase.json`)
 | target | site | หมายเหตุ |
 |---|---|---|
-| `main` | `wolfy-481609.web.app` | โดเมนหลักตาม project id |
+| `main` | `wolfy-481609.web.app` | **เลิกใช้ (2026-12-06):** redirect ถาวร 301 ไป `wolfy-ai-library.web.app` (คง path + query) — ไม่ได้เสิร์ฟแอปแล้ว |
 | `pretty` | `wolfy-ai-library.web.app` | ตัวที่ใช้จริง/แชร์ให้คนอื่น |
 
-ทั้งสอง deploy จาก `dist/` ชุดเดียวกัน มี rewrite `**` → `/index.html` (SPA)
+`pretty` เป็นตัวเดียวที่เสิร์ฟแอป (deploy จาก `dist/`) มี rewrite `**` → `/index.html` (SPA)
 
 ### Cloud Functions (asia-southeast1, Node 22)
 `functions/index.js` ของ repo นี้ export **21 ตัว** (นับ 2026-11-26) แต่บน production project `wolfy-481609` มี **~76 ตัว**

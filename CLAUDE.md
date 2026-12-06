@@ -1878,3 +1878,6 @@ Spec `docs/superpowers/specs/2026-12-05-rating-survey-design.md`. Clicking a sta
 - User Guide: rating section text + `detail_rate.webp` retaken (guide-shots section 4).
 - ⚠️ Local emulator: `npm run emulators` (firebase.json has no Firestore rules → open). If an emulator started from `firebase.rules-test.json` is still running, the emulator sign-in token is denied and the app says "ยังไม่มี role"; restart it with `npm run emulators`.
 - Deploy: scoped `functions:submitRating,feedbackReport` + hosting.
+
+### Retired URL `wolfy-481609.web.app` (2026-12-06)
+Only **`https://wolfy-ai-library.web.app`** serves the app now. The `main` hosting target (`wolfy-481609.web.app`, the project's default site, which cannot be deleted) was found serving a different bundle from `pretty`, so it now only holds a **301 redirect** (`^/(.*)$` → `https://wolfy-ai-library.web.app/:1`, path and query kept) in `firebase.json`. Old shared links and old `/f/{id}` endpoints keep working. Code still recognises that host as "ours" (`endpointFiles.js`, `functions/index.js` origins, `migrate-skill-files.cjs`) on purpose. `firebase deploy --only hosting` still updates both sites, so they can no longer drift. Rollback: restore the `rewrites`/`headers` block of the `main` entry from git history.
