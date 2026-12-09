@@ -28,32 +28,53 @@ eq(T.checkToken(good, { role: 'user', email: 'a@arise.tech.evil.com' }, now).ok,
 eq(T.isCompanyEmail('X@INFINITASKT.com'), true, 'case-insensitive company email');
 eq(T.cleanLabel('  \u0007 my laptop  '), 'my laptop', 'label cleaned');
 
-// ── installable
-const base = { approvalStatus: 'approved', archived: false, agentName: 'Meeting Summarizer', endpointFile: { name: 'x.zip', storagePath: 'p/x.zip' } };
-eq(I.isInstallable(base).ok, true, 'approved zip is installable');
-eq(I.isInstallable({ ...base, endpointFile: { name: 'SKILL.md', storagePath: 'p' } }).ok, true, 'md is installable');
+// ── installable (the stored upload-time check decides)
+const pkgOk = { ok: true, name: 'meeting-summarizer' };
+const base = { approvalStatus: 'approved', archived: false, agentName: 'Meeting Summarizer', endpointFile: { name: 'x.zip', storagePath: 'p/x.zip', skillPackage: pkgOk } };
+eq(I.isInstallable(base), { ok: true, ext: 'zip', name: 'meeting-summarizer' }, 'approved zip with a checked package is installable');
+eq(I.isInstallable({ ...base, endpointFile: { name: 'SKILL.md', storagePath: 'p', skillPackage: pkgOk } }).ok, true, 'md is installable');
 eq([I.isInstallable({ ...base, approvalStatus: 'pending' }).ok, I.isInstallable({ ...base, archived: true }).ok, I.isInstallable({ ...base, endpointFile: undefined }).ok, I.isInstallable({ ...base, endpointFile: { name: 'a.pdf', storagePath: 'p' } }).ok, I.isInstallable(null).ok], [false, false, false, false, false], 'pending / archived / no file / pdf / missing are not installable');
-eq(I.slugify('Meeting Summarizer!', 'guide_my_meeting_summarizer'), 'meeting-summarizer-arizer', 'slug has name + short id');
-eq(I.slugify('สรุปประชุม', 'abc123'), 'skill-abc123', 'non-latin name falls back to "skill"');
+eq(I.isInstallable({ ...base, endpointFile: { name: 'x.zip', storagePath: 'p' } }).reason, 'the package has not been checked yet', 'unchecked package is not installable');
+eq(/no SKILL.md/.test(I.isInstallable({ ...base, endpointFile: { name: 'x.zip', storagePath: 'p', skillPackage: { ok: false, reason: 'no SKILL.md in the package' } } }).reason), true, 'bad package reason is passed on');
 
-// ── zip extraction
-const zip = zipSync({ 'figma-use/SKILL.md': strToU8('# hi ✓'), 'figma-use/scripts/a.js': strToU8('1'), 'figma-use/img.bin': new Uint8Array([0xff, 0xfe, 0x00, 0x80]), '__MACOSX/x': strToU8('junk') });
-const files = I.extractSkillFiles(Buffer.from(zip), 'zip');
-eq(files.map((f) => f.path), ['SKILL.md', 'img.bin', 'scripts/a.js'], 'single top folder is stripped, macOS junk skipped');
-eq([files[0].encoding, files[0].content, files[1].encoding], ['utf8', '# hi ✓', 'base64'], 'text as utf8, binary as base64');
-eq(I.extractSkillFiles(Buffer.from('# md'), 'md'), [{ path: 'SKILL.md', content: '# md', encoding: 'utf8' }], 'md becomes SKILL.md');
-const flat = I.extractSkillFiles(Buffer.from(zipSync({ 'SKILL.md': strToU8('a'), 'b.md': strToU8('b') })), 'zip');
-eq(flat.map((f) => f.path), ['SKILL.md', 'b.md'], 'flat zip keeps paths');
-const bad = (z) => { try { I.extractSkillFiles(Buffer.from(z), 'zip'); return 'accepted'; } catch (e) { return e.message; } };
-eq(/unsafe/.test(bad(zipSync({ '../evil.sh': strToU8('x') }))), true, '.. path refused');
-eq(/unsafe/.test(bad(zipSync({ '/etc/passwd': strToU8('x') }))), true, 'absolute path refused');
-eq(/5 MB/.test(bad(zipSync({ 'big.txt': new Uint8Array(6 * 1024 * 1024) }))), true, 'unpacked size cap');
-eq(/empty/.test(bad(zipSync({}))), true, 'empty zip refused');
+// ── names + frontmatter
+eq([I.skillName('cc-figma-tokens'), I.skillName('AutoSpec'), I.skillName('qse-testcase-reviewer-v2.5.0'), I.skillName('สรุปประชุม')], ['cc-figma-tokens', 'autospec', 'qse-testcase-reviewer-v2-5-0', ''], 'skill name is lowercase [a-z0-9-]');
+const fm = (n, d) => `---\nname: ${n}\ndescription: ${d}\n---\n# body`;
+eq(I.parseFrontmatter(fm('"x-y"', 'does x')), { name: 'x-y', description: 'does x' }, 'frontmatter name/description (quotes removed)');
+eq(I.parseFrontmatter('---\nname: x\ndescription: >\n  folded line one\n  two\n---\n').description, 'folded line one two', 'folded description');
+eq(I.parseFrontmatter('# no frontmatter'), null, 'no frontmatter → null');
+
+// ── package inspection, shapes taken from the prod scan (2026-12-09)
+const P = (entries, ext = 'zip') => I.inspectSkillPackage(Buffer.from(ext === 'zip' ? zipSync(entries) : entries), ext);
+const zip = zipSync({ 'figma-use/SKILL.md': strToU8(fm('figma-use', 'Figma ✓')), 'figma-use/scripts/a.js': strToU8('1'), 'figma-use/img.bin': new Uint8Array([0xff, 0xfe, 0x00, 0x80]), '__MACOSX/x': strToU8('junk') });
+const one = I.inspectSkillPackage(Buffer.from(zip), 'zip');
+eq([one.ok, one.name, one.files.map((f) => f.path)], [true, 'figma-use', ['SKILL.md', 'img.bin', 'scripts/a.js']], 'top folder re-rooted, macOS junk skipped');
+eq([one.files[1].encoding, one.files[2].encoding], ['base64', 'utf8'], 'binary as base64, text as utf8');
+const deep = P({ '.claude/skills/tshirt-sizing/SKILL.md': strToU8(fm('tshirt-sizing', 'size')), '.claude/skills/tshirt-sizing/ref/a.md': strToU8('a'), 'README.md': strToU8('r') });
+eq([deep.ok, deep.name, deep.files.map((f) => f.path)], [true, 'tshirt-sizing', ['SKILL.md', 'ref/a.md']], 'nested .claude/skills/<x>/SKILL.md is the root; files outside it are dropped');
+const snap = P({ 'rus/SKILL.md': strToU8(fm('resolving-user-story', 'r')), 'rus/Evaluation/skill-snapshot/SKILL.md': strToU8(fm('resolving-user-story', 'old')) });
+eq([snap.ok, snap.files.map((f) => f.path)], [true, ['SKILL.md', 'Evaluation/skill-snapshot/SKILL.md']], 'shallowest SKILL.md wins; a deeper snapshot stays a plain file');
+eq(/more than one skill/.test(P({ 'sprint-planner-skill/SKILL.md': strToU8(fm('a', 'a')), 'sp-build/SKILL.md': strToU8(fm('b', 'b')) }).reason), true, 'two SKILL.md at the same level → not ok');
+eq(P({ 'Skill/skill.md': strToU8(fm('handover-service', 'h')) }).files?.[0].path, 'SKILL.md', 'lowercase skill.md accepted and renamed');
+eq(P({ 'lib/a.js': strToU8('1') }).reason, 'no SKILL.md in the package', 'zip without SKILL.md → not ok');
+eq(P(Buffer.from('# Review testcase'), 'md').reason, 'SKILL.md has no frontmatter (--- name / description ---)', '.md without frontmatter → not ok');
+eq(P(Buffer.from('---\nname: x\n---\n'), 'md').reason, 'SKILL.md frontmatter has no description', 'missing description → not ok');
+eq(P(Buffer.from(fm('strict-answer', 's')), 'md').files.map((f) => f.path), ['SKILL.md'], '.md upload becomes SKILL.md');
+eq(I.inspectSkillPackage(Buffer.from('x'), 'pdf').ok, false, 'pdf is not a package');
+eq(/unsafe/.test(P({ '../evil.sh': strToU8('x') }).reason), true, '.. path refused');
+eq(/unsafe/.test(P({ '/etc/passwd': strToU8('x') }).reason), true, 'absolute path refused');
+eq(/5 MB/.test(P({ 'big.txt': new Uint8Array(6 * 1024 * 1024) }).reason), true, 'unpacked size cap');
+eq(/empty/.test(P({}).reason), true, 'empty zip refused');
+const junky = { 'r/SKILL.md': strToU8(fm('r', 'r')) };
+for (let k = 0; k < 400; k += 1) junky[`__MACOSX/r/._f${k}`] = strToU8('j');
+eq(P(junky).ok, true, '__MACOSX junk does not count toward the file cap');
+eq(I.packageSummary(one), { ok: true, name: 'figma-use' }, 'summary stored on endpointFile has no contents');
 eq(I.safeRelPath('a/b.txt'), 'a/b.txt', 'safeRelPath ok');
 eq([I.safeRelPath('a\\b'), I.safeRelPath('a//b'), I.safeRelPath('C:/x')], [null, null, null], 'safeRelPath refuses odd paths');
-const ins = I.installInstructions({ tool: 'claude-code', slug: 's', files: [1, 2] });
-eq([/~\/\.claude\/skills\/s\//.test(ins), /Do NOT run/.test(ins)], [true, true], 'claude-code instructions: folder + never execute');
-eq([/ask the user which folder/i.test(I.installInstructions({ tool: 'hermes', slug: 's', files: [1] })), /confirm/.test(I.installInstructions({ tool: 'codex', slug: 's', files: [1] }))], [true, true], 'hermes asks for a folder; codex asks to confirm');
+const ins = I.installInstructions({ tool: 'claude-code', name: 's', agentId: 'a1', files: [1, 2] });
+eq([/~\/\.claude\/skills\/s\//.test(ins), /Do NOT run/.test(ins), /\.ailib\.json/.test(ins), /"a1"/.test(ins)], [true, true, true, true], 'claude-code instructions: folder, never execute, marker check');
+eq([/ask the user which folder/i.test(I.installInstructions({ tool: 'hermes', name: 's', agentId: 'a', files: [1] })), /confirm/.test(I.installInstructions({ tool: 'codex', name: 's', agentId: 'a', files: [1] }))], [true, true], 'hermes asks for a folder; codex asks to confirm');
+eq(JSON.parse(I.markerFile('a1', 3).content), { source: 'ai-agent-library', agentId: 'a1', version: 3 }, 'marker file content');
 
 // ── protocol, end to end through the real handler on a local port
 const tokenDoc = { uid: 'u1', email: 'a@arise.tech', expiresAt: ts(now + 1e9), revokedAt: null, lastUsedAt: ts(now) };
@@ -68,7 +89,7 @@ const ds = {
   getSkill: async (id) => (id === 'a1' ? { id, name: 'Meeting Summarizer', installable: true } : null),
   getAgent: async (id) => (id === 'a1' ? base : id === 'p1' ? { ...base, approvalStatus: 'pending' } : null),
   readFile: async () => Buffer.from(zip),
-  recordInstall: async (id, u) => { installed.push([id, u.uid]); },
+  recordInstall: async (id, u, v) => { installed.push([id, u.uid, v]); },
 };
 let limited = false;
 const handler = makeHandler({ db, FieldValue: { serverTimestamp: () => 0 }, enforceRateLimit: async () => { if (limited) throw new Error('x'); }, ds });
@@ -103,8 +124,8 @@ server.listen(0, async () => {
   eq(g.result.isError, true, 'get_skill unknown → tool error');
   const i = dataOf(await call(port, rpc(4, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'claude-code' } }), A));
   const out = JSON.parse(i.result.content[0].text);
-  eq([out.folderName, out.files.map((f) => f.path)], ['meeting-summarizer-a1', ['SKILL.md', 'img.bin', 'scripts/a.js']], 'install_skill returns slug + files');
-  eq(installed, [['a1', 'u1']], 'install is recorded once for the token owner');
+  eq([out.folderName, out.skillName, out.libraryName, out.files.map((f) => f.path)], ['figma-use', 'figma-use', 'Meeting Summarizer', ['SKILL.md', 'img.bin', 'scripts/a.js', '.ailib.json']], 'install_skill: folder = SKILL.md name, files + marker');
+  eq(installed, [['a1', 'u1', 1]], 'install is recorded once for the token owner, with the version');
   const n = dataOf(await call(port, rpc(5, 'tools/call', { name: 'install_skill', arguments: { id: 'p1', tool: 'claude-code' } }), A));
   eq([n.result.isError, installed.length], [true, 1], 'a pending skill cannot be installed and is not recorded');
   const badTool = dataOf(await call(port, rpc(6, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'vim' } }), A));

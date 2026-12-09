@@ -5,7 +5,8 @@ const norm = (s) => String(s || '').toLowerCase();
 
 function row(id, a) {
   return {
-    id, name: a.agentName || '', description: String(a.description || '').slice(0, 300), owner: a.owner || '',
+    id, name: a.agentName || '', skillName: a.endpointFile?.skillPackage?.ok ? a.endpointFile.skillPackage.name : null,
+    description: String(a.description || '').slice(0, 300), owner: a.owner || '',
     status: a.devProgress === 100 || String(a.devProgress) === '100%' ? 'Ready to Use' : 'In development',
     file: a.endpointFile ? { name: a.endpointFile.name, size: a.endpointFile.size } : null,
   };
@@ -44,13 +45,25 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey }) {
       return snap.exists ? snap.data() : null;
     },
     readFile: readBucketFile,
-    /** One marker per user+agent+week (same scheme as an endpoint click) so the Usage report counts it. */
-    async recordInstall(id, user) {
-      const marker = db.collection('agentEvents').doc(`${id}__${user.uid}__${weekKey()}__endpoint`);
-      try {
-        await marker.create({ agentId: id, uid: user.uid, kind: 'endpoint', period: weekKey(), via: 'mcp', createdAt: FieldValue.serverTimestamp() });
-      } catch (e) { if (e?.code === 6 || /already exists/i.test(e?.message || '')) return; throw e; }
-      await db.collection('agentStats').doc(id).set({ endpointClicks: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    /**
+     * One marker per user+agent (kind 'mcp-install'). The first install counts as adoption (+1 endpointClicks,
+     * like the other adoption sources); later installs are updates: installCount/lastVersion only.
+     */
+    async recordInstall(id, user, version) {
+      const marker = db.collection('agentEvents').doc(`${id}__${user.uid}__mcp`);
+      const first = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(marker);
+        if (snap.exists) {
+          tx.update(marker, { installCount: FieldValue.increment(1), lastVersion: version || 1, lastAt: FieldValue.serverTimestamp() });
+          return false;
+        }
+        tx.create(marker, {
+          agentId: id, uid: user.uid, kind: 'mcp-install', installCount: 1, firstVersion: version || 1, lastVersion: version || 1,
+          createdAt: FieldValue.serverTimestamp(), lastAt: FieldValue.serverTimestamp(),
+        });
+        return true;
+      });
+      if (first) await db.collection('agentStats').doc(id).set({ endpointClicks: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     },
   };
 }

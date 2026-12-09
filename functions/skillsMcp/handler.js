@@ -5,7 +5,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
 const { z } = require('zod');
 const { hashToken, looksLikeToken, checkToken } = require('./tokenRules');
-const { TARGET_KEYS, slugify, extractSkillFiles, installInstructions, isInstallable } = require('./installRules');
+const { TARGET_KEYS, inspectSkillPackage, installInstructions, isInstallable, markerFile } = require('./installRules');
 
 const text = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
 const fail = (msg) => ({ isError: true, content: [{ type: 'text', text: msg }] });
@@ -36,12 +36,17 @@ function buildServer(ds, user) {
     const agent = await ds.getAgent(id);
     const ok = isInstallable(agent);
     if (!ok.ok) return fail(`This skill cannot be installed: ${ok.reason}.`);
-    let files;
-    try { files = extractSkillFiles(await ds.readFile(agent.endpointFile.storagePath), ok.ext); }
+    let pkg;
+    try { pkg = inspectSkillPackage(await ds.readFile(agent.endpointFile.storagePath), ok.ext); }
     catch (e) { return fail(`The skill package could not be read: ${e.message}.`); }
-    const slug = slugify(agent.agentName, id);
-    await ds.recordInstall(id, user).catch(() => {});
-    return text({ skill: agent.agentName, folderName: slug, tool, instructions: installInstructions({ tool, slug, files }), files });
+    if (!pkg.ok) return fail(`This skill cannot be installed: ${pkg.reason}.`);
+    const version = agent.endpointFileVersion || 1;
+    const files = [...pkg.files, markerFile(id, version)];
+    await ds.recordInstall(id, user, version).catch(() => {});
+    return text({
+      libraryName: agent.agentName, skillName: pkg.name, folderName: pkg.name, version, tool,
+      instructions: installInstructions({ tool, name: pkg.name, agentId: id, files }), files,
+    });
   });
 
   return server;

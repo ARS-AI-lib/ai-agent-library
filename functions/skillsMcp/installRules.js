@@ -1,36 +1,23 @@
 // What can be installed and how it is packaged for the AI tool (2026-12-09). Pure CommonJS.
 // The MCP server cannot write on the user's machine, so install_skill returns file contents and the
 // AI tool writes them. Everything here is testable offline (verify-skills-mcp.cjs).
+//
+// Package rule (user decision 2026-12-09): a skill package is a .md file or a .zip that contains a SKILL.md with
+// frontmatter `name` + `description`. The installed folder is named after that `name` (that is what the AI tool
+// shows and the user types), not after the Library name. A bad package is only warned about at upload.
 const { unzipSync } = require('fflate');
 const { extOf } = require('./../endpointFileRules');
 
 const MAX_TOTAL_BYTES = 5 * 1024 * 1024;   // same cap as an upload
 const MAX_FILES = 300;
+const MAX_NAME = 64;
 const INSTALLABLE_EXT = new Set(['zip', 'md']);
-
-/** { ok } or { ok:false, reason } — only approved, non-archived skills with a zip/md file in the bucket. */
-function isInstallable(agent) {
-  if (!agent) return { ok: false, reason: 'not found' };
-  if (agent.approvalStatus !== 'approved') return { ok: false, reason: 'not approved yet' };
-  if (agent.archived === true) return { ok: false, reason: 'archived' };
-  const f = agent.endpointFile;
-  if (!f || !f.storagePath) return { ok: false, reason: 'no file in the Library (the endpoint is a link)' };
-  const ext = extOf(f.name);
-  if (!INSTALLABLE_EXT.has(ext)) return { ok: false, reason: `a .${ext || '?'} file is not a skill package — download it from the web instead` };
-  return { ok: true, ext };
-}
-
-/** folder name: [a-z0-9-] from the name, with a short id suffix to keep it unique */
-function slugify(name, id) {
-  const base = String(name || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-  const tail = String(id || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(-6);
-  return [base || 'skill', tail].filter(Boolean).join('-');
-}
+const MARKER_FILE = '.ailib.json';
 
 /** Where each tool keeps skills. null folder = the AI must ask the user. */
 const TARGETS = {
-  'claude-code': { label: 'Claude Code', folder: (slug) => `~/.claude/skills/${slug}/`, verified: true },
-  codex: { label: 'Codex', folder: (slug) => `~/.codex/skills/${slug}/`, verified: false },
+  'claude-code': { label: 'Claude Code', folder: (name) => `~/.claude/skills/${name}/`, verified: true },
+  codex: { label: 'Codex', folder: (name) => `~/.codex/skills/${name}/`, verified: false },
   hermes: { label: 'Hermes', folder: null, verified: false },
   other: { label: 'Other', folder: null, verified: false },
 };
@@ -50,17 +37,41 @@ function encode(buf) {
   catch { return { content: Buffer.from(buf).toString('base64'), encoding: 'base64' }; }
 }
 
-/**
- * zip → [{path, content, encoding}] ; md → one SKILL.md. Throws Error with a plain message on bad input.
- * A single common top-level folder inside the zip is stripped (files install under <slug>/).
- */
-function extractSkillFiles(buf, ext) {
-  if (ext === 'md') return [{ path: 'SKILL.md', ...encode(buf) }];
+const isJunk = (p) => /(^|\/)(__MACOSX|\.DS_Store)(\/|$)/.test(p);
+const isSkillMd = (p) => /(^|\/)skill\.md$/i.test(p);
+const depth = (p) => p.split('/').length - 1;
+
+/** Folder/skill name from frontmatter: lowercase [a-z0-9-], max 64. '' when nothing usable is left. */
+function skillName(raw) {
+  return String(raw || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, MAX_NAME).replace(/-+$/, '');
+}
+
+/** { name, description } from a leading `---` YAML block, or null when there is none. */
+function parseFrontmatter(text) {
+  const m = /^﻿?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/.exec(String(text || ''));
+  if (!m) return null;
+  const field = (key) => {
+    const f = new RegExp(`^${key}:[ \\t]*(.*)$`, 'm').exec(m[1]);
+    if (!f) return '';
+    const v = f[1].trim().replace(/^["']|["']$/g, '').trim();
+    if (v && !/^[>|][-+]?$/.test(v)) return v;
+    // folded/literal block or value on the next indented lines
+    const after = m[1].slice(f.index + f[0].length).split(/\r?\n/);
+    const lines = [];
+    for (const l of after.slice(1)) { if (/^\s+\S/.test(l)) lines.push(l.trim()); else if (l.trim()) break; }
+    return lines.join(' ');
+  };
+  return { name: field('name'), description: field('description') };
+}
+
+/** Unpack to [{ path, bytes }] (junk removed). Throws Error with a plain message on unsafe/oversized input. */
+function unpack(buf, ext) {
+  if (ext === 'md') return [{ path: 'SKILL.md', bytes: new Uint8Array(buf) }];
   let total = 0;
   let count = 0;
   const entries = unzipSync(new Uint8Array(buf), {
     filter: (f) => {
-      if (f.name.endsWith('/')) return false;
+      if (f.name.endsWith('/') || isJunk(f.name)) return false;   // junk must not count toward the caps
       count += 1;
       total += f.originalSize;
       if (count > MAX_FILES) throw new Error(`the package has more than ${MAX_FILES} files`);
@@ -68,29 +79,88 @@ function extractSkillFiles(buf, ext) {
       return true;
     },
   });
-  let paths = Object.keys(entries).filter((p) => !/(^|\/)(__MACOSX|\.DS_Store)(\/|$)/.test(p) && !p.endsWith('/.DS_Store'));
-  const safe = paths.map((p) => [p, safeRelPath(p)]);
-  if (safe.some(([, s]) => s === null)) throw new Error('the package contains an unsafe file path');
-  const tops = new Set(safe.map(([, s]) => s.split('/')[0]));
-  const strip = tops.size === 1 && safe.every(([, s]) => s.includes('/'));
-  const out = safe.map(([orig, s]) => ({ path: strip ? s.split('/').slice(1).join('/') : s, ...encode(entries[orig]) }));
+  const out = [];
+  for (const p of Object.keys(entries)) {
+    if (isJunk(p)) continue;
+    const s = safeRelPath(p);
+    if (s === null) throw new Error('the package contains an unsafe file path');
+    out.push({ path: s, bytes: entries[p] });
+  }
   if (!out.length) throw new Error('the package is empty');
-  // SKILL.md first, then plain code-point order (stable across locales)
-  return out.sort((a, b) => (a.path === 'SKILL.md' ? -1 : b.path === 'SKILL.md' ? 1 : (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)));
+  return out;
+}
+
+/**
+ * Check a package and build the files to install. Never throws.
+ * → { ok:true, name, description, files:[{path,content,encoding}] }  (files re-rooted at the SKILL.md folder)
+ * → { ok:false, reason }
+ */
+function inspectSkillPackage(buf, ext) {
+  if (!INSTALLABLE_EXT.has(ext)) return { ok: false, reason: `a .${ext || '?'} file is not a skill package` };
+  let entries;
+  try { entries = unpack(buf, ext); } catch (e) { return { ok: false, reason: e.message }; }
+  const skills = entries.filter((e) => isSkillMd(e.path));
+  if (!skills.length) return { ok: false, reason: 'no SKILL.md in the package' };
+  const min = Math.min(...skills.map((e) => depth(e.path)));
+  const top = skills.filter((e) => depth(e.path) === min);
+  if (top.length > 1) return { ok: false, reason: 'more than one skill in the package (several SKILL.md at the same level)' };
+  const main = top[0];
+  const fm = parseFrontmatter(Buffer.from(main.bytes).toString('utf8'));
+  if (!fm) return { ok: false, reason: 'SKILL.md has no frontmatter (--- name / description ---)' };
+  if (!fm.name) return { ok: false, reason: 'SKILL.md frontmatter has no name' };
+  if (!fm.description) return { ok: false, reason: 'SKILL.md frontmatter has no description' };
+  const name = skillName(fm.name);
+  if (!name) return { ok: false, reason: 'the name in SKILL.md must contain English letters or numbers' };
+  const root = main.path.includes('/') ? main.path.slice(0, main.path.lastIndexOf('/') + 1) : '';
+  const files = entries
+    .filter((e) => e.path.startsWith(root))
+    .map((e) => ({ path: e === main ? 'SKILL.md' : e.path.slice(root.length), ...encode(e.bytes) }))
+    .sort((a, b) => (a.path === 'SKILL.md' ? -1 : b.path === 'SKILL.md' ? 1 : (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)));
+  return { ok: true, name, description: fm.description, files };
+}
+
+/** What gets stored on endpointFile.skillPackage (no file contents). */
+function packageSummary(r) {
+  return r.ok ? { ok: true, name: r.name } : { ok: false, reason: r.reason };
+}
+
+/** { ok, ext, name } or { ok:false, reason } — approved, non-archived, zip/md file whose package passed the check. */
+function isInstallable(agent) {
+  if (!agent) return { ok: false, reason: 'not found' };
+  if (agent.approvalStatus !== 'approved') return { ok: false, reason: 'not approved yet' };
+  if (agent.archived === true) return { ok: false, reason: 'archived' };
+  const f = agent.endpointFile;
+  if (!f || !f.storagePath) return { ok: false, reason: 'no file in the Library (the endpoint is a link)' };
+  const ext = extOf(f.name);
+  if (!INSTALLABLE_EXT.has(ext)) return { ok: false, reason: `a .${ext || '?'} file is not a skill package — download it from the web instead` };
+  const pkg = f.skillPackage;
+  if (!pkg) return { ok: false, reason: 'the package has not been checked yet' };
+  if (!pkg.ok) return { ok: false, reason: `the package is not a valid skill: ${pkg.reason}` };
+  return { ok: true, ext, name: pkg.name };
+}
+
+/** The marker the AI writes next to SKILL.md, so a later install of the same Library item is an update. */
+function markerFile(agentId, version) {
+  return { path: MARKER_FILE, content: JSON.stringify({ source: 'ai-agent-library', agentId, version: version || 1 }, null, 2), encoding: 'utf8' };
 }
 
 /** The message that goes back to the AI tool with the files. Never asks it to run anything. */
-function installInstructions({ tool, slug, files }) {
+function installInstructions({ tool, name, agentId, files }) {
   const t = TARGETS[tool] || TARGETS.other;
-  const folder = t.folder ? t.folder(slug) : null;
+  const folder = t.folder ? t.folder(name) : null;
+  const how = 'keeping each "path" relative to that folder (UTF-8 for encoding "utf8", decode base64 for "base64")';
   const where = folder
-    ? `Create the folder ${folder} and write every file below into it, keeping each "path" relative to that folder (UTF-8 for encoding "utf8", decode base64 for "base64").${t.verified ? '' : ` If you are not sure ${t.label} reads skills from that folder, ask the user to confirm it first.`}`
-    : `Ask the user which folder ${t.label} reads skills from (suggest a folder named "${slug}"), then write every file below into it, keeping each "path" relative to that folder (UTF-8 for encoding "utf8", decode base64 for "base64").`;
+    ? `Write every file below into the folder ${folder}, ${how}.${t.verified ? '' : ` If you are not sure ${t.label} reads skills from that folder, ask the user to confirm it first.`}`
+    : `Ask the user which folder ${t.label} reads skills from (suggest a folder named "${name}"), then write every file below into it, ${how}.`;
   return [
+    `Before writing: if the folder already exists, read its ${MARKER_FILE}. If it has "agentId": "${agentId}", this is an update — replace the files. Otherwise (no marker, or another agentId) a different skill already uses the name "${name}": ask the user before overwriting anything.`,
     where,
     'Only write the files. Do NOT run, source or execute anything from the skill, and do not change other files.',
-    `Tell the user which ${files.length} file(s) you created and where, and that the skill may need a restart of the tool to appear.`,
+    `Tell the user which ${files.length} file(s) you wrote and where, that the skill is called "${name}", and that the tool may need a restart for it to appear.`,
   ].join(' ');
 }
 
-module.exports = { MAX_TOTAL_BYTES, MAX_FILES, INSTALLABLE_EXT, TARGETS, TARGET_KEYS, isInstallable, slugify, safeRelPath, extractSkillFiles, installInstructions };
+module.exports = {
+  MAX_TOTAL_BYTES, MAX_FILES, MAX_NAME, INSTALLABLE_EXT, MARKER_FILE, TARGETS, TARGET_KEYS,
+  safeRelPath, skillName, parseFrontmatter, inspectSkillPackage, packageSummary, isInstallable, markerFile, installInstructions,
+};
