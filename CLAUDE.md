@@ -1915,6 +1915,24 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
 - **Lesson learned the hard way:** a raw token was pasted into chat twice during testing (once as a literal placeholder,
   once as a real value) — both times the advice was to revoke and reissue. `claude mcp add` also defaults to **local
   scope** (tied to the exact folder a session was opened in); use **`--scope user`** so it works from any directory.
+- **Package + naming rules (2026-12-09, `functions/skillsMcp/installRules.js` `inspectSkillPackage`):**
+  a package is a `.md` or a `.zip` with a `SKILL.md` (any depth, `skill.md` ok); the **shallowest** one is the skill
+  and files are re-rooted at its folder (files outside it are dropped; deeper SKILL.md stay plain files); two at the
+  same level = not ok. Frontmatter needs `name` + `description`. **Installed folder = invoke name = frontmatter
+  `name`** (lowercased `[a-z0-9-]`), NOT the Library name — user decision. `install_skill` adds `.ailib.json`
+  `{agentId, version}`: same agentId in an existing folder = update, otherwise the AI must ask before overwriting.
+- **Upload check is warn-only** (user decision): `attachEndpointFile` stores `endpointFile.skillPackage
+  {ok,name|reason}`; the Install box and the MCP server only offer `ok` packages. Prod scan: 77 ok / 15 not
+  (9 no SKILL.md — mostly ALPHA's own tool files —, Sprint Planner has two, 3 `.md` without frontmatter, size caps).
+  Existing files need `node functions/backfill-skill-package.cjs --db ai-agent-lib --apply` when this ships.
+- **Usage:** own marker `agentEvents/{agentId}__{uid}__mcp` kind `mcp-install` (`installCount`, `lastVersion`).
+  First install = +1 `agentStats.endpointClicks`; reinstall (update) does not count again. Shown on the Usage page in
+  the Project / Task cell ("MCP install · ×N") — no Source column (removed on purpose, §35).
+- **Test data:** `node functions/copy-prod-files-to-test.cjs [--apply]` copies production files of the test-DB sample
+  into `test-endpointFiles/` (run after every `seed-test-db.cjs`). 2026-12-09: 14 files, 7 installable.
+- ⚠️ **Open problem — payload size:** install sends file contents inside the tool result. Claude Code caps MCP output
+  (~25k tokens): Figma Use Slide (29 KB zip → 72 KB text) already overflows into a file. Prod: 42 packages < 50 KB,
+  33 bigger (up to 1.2 MB). Needs a download-link delivery for large packages before this can ship.
 - **To finish before prod:**
   1. Decide whether the Claude Desktop tab should exist at all, given it is unverified.
   2. Deploy to prod in order: Firestore rules (new `/mcpTokens` deny-all block) via Console (named DB `ai-agent-lib`) →
