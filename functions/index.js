@@ -1561,10 +1561,12 @@ exports.usageReport = onCall(
     const fullAccess = role === 'admin' || role === 'committee';
     const myAreas = new Set(Array.isArray(userDoc.approveAreas) ? userDoc.approveAreas : []);
 
-    const [evSnap, taskSnap, agentSnap, userSnap] = await Promise.all([
+    const [evSnap, taskSnap, mcpSnap, agentSnap, userSnap] = await Promise.all([
       db.collection('agentEvents').where('kind', '==', 'endpoint').get(),
       // Portfolio task links (2026-09-25) — one row per task, see portfolioAdoption.js.
       db.collection('agentEvents').where('kind', '==', 'task').get(),
+      // Installs through the MCP server (2026-12-09) — one marker per (agent, person), see skillsMcp/dataSource.js.
+      db.collection('agentEvents').where('kind', '==', 'mcp-install').get(),
       db.collection('agents').get(),
       db.collection('users').get(),
     ]);
@@ -1626,6 +1628,30 @@ exports.usageReport = onCall(
         adoptedAt: e.createdAt?.toMillis ? e.createdAt.toMillis() : null,
         source: 'Portfolio',
         project: [e.projectName, e.taskName].filter(Boolean).join(' · '),
+        rowKey: d.id,
+      });
+    });
+
+    mcpSnap.docs.forEach((d) => {
+      const e = d.data() || {};
+      const a = agents.get(e.agentId);
+      if (!a) return;
+      const areas = Array.isArray(a.approveArea) ? a.approveArea : [];
+      if (!fullAccess && !areas.some((x) => myAreas.has(x))) return;
+      const u = users.get(e.uid) || {};
+      rows.push({
+        agentId: e.agentId,
+        agentName: a.agentName || '',
+        owner: a.owner || '',
+        area: areas.join(', '),
+        category: (Array.isArray(a.category) ? a.category : []).join(', '),
+        adopterName: u.displayName || '',
+        adopterEmail: u.email || '',
+        adoptedAt: e.createdAt?.toMillis ? e.createdAt.toMillis() : null,
+        source: 'MCP install',
+        installCount: e.installCount || 1,
+        // The Source column was removed from the page (§35); the channel shows in the Project / Task cell.
+        project: `MCP install · ×${e.installCount || 1}`,
         rowKey: d.id,
       });
     });
