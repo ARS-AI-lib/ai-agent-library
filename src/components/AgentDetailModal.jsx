@@ -19,7 +19,7 @@ import { agentApproveAreas } from '../lib/approveAreas';
 import useEscapeKey from '../hooks/useEscapeKey';
 import { recordAgentEvent, submitRating } from '../lib/agentEvents';
 import RatingSurveyModal from './RatingSurveyModal';
-import { isInstallableSkill, installPrompt } from '../lib/mcpConnect';
+import { isInstallableSkill, installPrompt, skillPackageWarning } from '../lib/mcpConnect';
 import CopyBox from './CopyBox';
 import ConnectModal from './ConnectModal';
 import { handleEndpointClick, isLibraryFileUrl, markAgentReady, attachEndpointFile, validateUploadFile, formatBytes, listEndpointVersions, downloadEndpointFile, ACCEPT_ATTR, ALLOWED_EXT, MAX_UPLOAD_BYTES } from '../lib/endpointFiles';
@@ -317,8 +317,10 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
         // the transition passes. Both callables share one permission test
         // (checkAgentActor), so anyone allowed to do the second is allowed the
         // first — there is no half-authorised state between them.
+        let pkgWarning = '';
         if (editFile) {
-          await attachEndpointFile({ agentId: agent.id, file: editFile });
+          const up = await attachEndpointFile({ agentId: agent.id, file: editFile });
+          pkgWarning = skillPackageWarning(up?.skillPackage);
         }
         const parentRes = await markAgentReady({
           agentId: agent.id,
@@ -352,7 +354,7 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
           }).catch(() => {});
         }
         setEditing(false);
-        toast(`Saved · ${agent.agentName}`);
+        toast(pkgWarning ? `Saved · ${agent.agentName} — ${pkgWarning}` : `Saved · ${agent.agentName}`);
       } catch (e) {
         setSaveError(failMsg('ปรับเป็น 100%', e));
       } finally {

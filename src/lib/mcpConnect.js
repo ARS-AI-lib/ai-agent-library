@@ -92,5 +92,11 @@ export function isInstallableSkill(agent) {
   if (!f || !f.storagePath) return false;
   const m = /\.([A-Za-z0-9]+)$/.exec(String(f.name || '').trim());
   const ext = m ? m[1].toLowerCase() : '';
-  return ext === 'zip' || ext === 'md';
+  return (ext === 'zip' || ext === 'md') && f.skillPackage?.ok === true;
+}
+
+/** Warning shown after uploading a zip/md that is not a valid skill package (upload still succeeds). */
+export function skillPackageWarning(skillPackage) {
+  if (!skillPackage || skillPackage.ok) return '';
+  return `ไฟล์นี้อัปโหลดแล้ว แต่ติดตั้งผ่าน AI tool (Connect AI Tools) ไม่ได้: ${skillPackage.reason}`;
 }

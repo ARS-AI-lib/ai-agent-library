@@ -966,6 +966,13 @@ const USAGE_REPORT_ROLES = new Set(['admin', 'committee', 'staff', 'approver']);
 const BUCKET = 'wolfy-481609.appspot.com';
 const ENDPOINT_FILE_PREFIX = IS_TEST ? 'test-endpointFiles' : 'endpointFiles';
 
+/** { ok, name } | { ok:false, reason } for a zip/md upload, null for other types (not a skill package). */
+function skillPackageOf(buf, filename) {
+  const { INSTALLABLE_EXT, inspectSkillPackage, packageSummary } = require('./skillsMcp/installRules');
+  const ext = require('./endpointFileRules').extOf(filename);
+  return INSTALLABLE_EXT.has(ext) ? packageSummary(inspectSkillPackage(buf, ext)) : null;
+}
+
 // Origins that serve this SPA. The client sends its own origin so a preview
 // channel builds a working link, but it is NEVER trusted verbatim — an
 // unrecognised origin falls back to canonical. Storing a client-supplied
@@ -1107,6 +1114,9 @@ exports.attachEndpointFile = onCall(
     raise(checkUploadFile({ filename, buf }));
 
     const name = safeName(filename);
+    // Warn-only (user decision 2026-12-09): a zip/md that is not a valid skill package still uploads, but
+    // the result is stored so the MCP server never offers it and the uploader is told why.
+    const skillPackage = skillPackageOf(buf, name);
     const bucket = getStorage(adminApp).bucket(BUCKET);
     const sha256 = createHash('sha256').update(buf).digest('hex');
     const versionsRef = agentRef.collection('endpointVersions');
@@ -1122,6 +1132,7 @@ exports.attachEndpointFile = onCall(
         ok: true, endpoint: agent.endpoint || '', replacedEndpoint: agent.endpoint || '',
         name: agent.endpointFile.name, size: agent.endpointFile.size,
         version: agent.endpointFileVersion || null, unchanged: true,
+        skillPackage: agent.endpointFile.skillPackage || skillPackage,
       };
     }
 
@@ -1219,6 +1230,7 @@ exports.attachEndpointFile = onCall(
         storagePath: reserved.path,
         uploadedAt: FieldValue.serverTimestamp(),
         uploadedBy: uid,
+        ...(skillPackage ? { skillPackage } : {}),
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -1228,7 +1240,7 @@ exports.attachEndpointFile = onCall(
     // ── Step 4: prune, best-effort, never fails the call ─────────────────
     await pruneEndpointVersions(agentId, reserved.version, reserved.path);
 
-    return { ok: true, endpoint, replacedEndpoint, name, size: buf.length, version: reserved.version };
+    return { ok: true, endpoint, replacedEndpoint, name, size: buf.length, version: reserved.version, skillPackage };
   },
 );
 
