@@ -43,9 +43,6 @@ export default function ConnectPanel() {
   return (
     <div className="cn-page">
       <h1>Connect AI Tools</h1>
-      <p className="cn-lead">ติดตั้ง Skill จาก AI Agent Library ลงใน Claude Code, Codex หรือเครื่องมือ AI อื่นที่รองรับ MCP ได้โดยตรง
-        สร้าง token ส่วนตัวหนึ่งอัน แล้วเพิ่มเป็น MCP server ในเครื่องมือของคุณหนึ่งครั้ง จากนั้นสั่งเครื่องมือว่า
-        “Install the skill … from ai-lib” ได้เลย (เฉพาะ Skill ที่อนุมัติแล้วและมีไฟล์ zip หรือ md ใน Library)</p>
 
       {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}
 
