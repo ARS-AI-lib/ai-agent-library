@@ -10,6 +10,13 @@
       ],
       "rewrites": [
         {
+          "source": "/mcp",
+          "function": {
+            "functionId": "test-skillsMcp",
+            "region": "asia-southeast1"
+          }
+        },
+        {
           "source": "**",
           "destination": "/index.html"
         }

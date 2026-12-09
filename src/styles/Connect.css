@@ -1,0 +1,16 @@
+/* Connect AI Tools page (2026-12-09) — prefix .cn- */
+.cn-page { max-width: 880px; margin: 0 auto; padding: 24px 20px 60px; }
+.cn-page h1 { font-size: 20px; font-weight: 700; color: var(--tx); margin-bottom: 8px; }
+.cn-lead { font-size: 13px; color: var(--tx2); line-height: 1.7; margin-bottom: 18px; }
+.cn-sec { border: 1px solid var(--bd-soft); border-radius: 12px; background: var(--sf); padding: 16px 18px; margin-bottom: 16px; }
+.cn-sec h2 { font-size: 14px; font-weight: 700; color: var(--tx); margin-bottom: 10px; }
+.cn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.cn-row input { flex: 1; min-width: 220px; height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--bd-soft); border-radius: 8px; background: var(--bg); color: var(--tx); font-family: inherit; font-size: 13px; }
+.cn-help { font-size: 12px; color: var(--mu); margin-top: 8px; line-height: 1.6; }
+.cn-fresh { margin-top: 12px; padding: 12px 14px; border: 1px solid #f5d9a8; background: #fff8ea; border-radius: 10px; font-size: 12.5px; color: #7a4a05; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+:root[data-theme="dark"] .cn-fresh { background: rgba(245,166,35,.1); border-color: rgba(245,166,35,.35); color: #f5c97a; }
+.cn-fresh code, .cn-code { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--bd-soft); color: var(--tx); overflow-x: auto; white-space: pre; word-break: normal; }
+.cn-code { margin: 10px 0 8px; }
+.cn-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.cn-actions { white-space: nowrap; display: flex; gap: 6px; }
+.cn-bad { color: #b3261e; font-weight: 600; }

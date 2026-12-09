@@ -12,7 +12,7 @@
 // the four fields above; the prompt asks for short Thai reasoning
 // (≤180 chars per candidate). Total prompt typically stays under 8K tokens.
 
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { GoogleGenAI } = require('@google/genai');
 const { initializeApp } = require('firebase-admin/app');
@@ -664,6 +664,8 @@ const RATE_LIMITS = {
   listArchivedAssessments: 60,
   backfillList: 30, backfillSend: 10, backfillMyItems: 60, backfillSubmit: 30, decideReassessment: 30, listAssessmentHistory: 60, getAssessmentEvidence: 60,
   listReassessedAgentIds: 30,
+  // Library MCP server (2026-12-09): mcpRequest is per token owner; the token callables are human actions.
+  mcpRequest: 120, createMcpToken: 10, listMcpTokens: 60, renewMcpToken: 20, revokeMcpToken: 20,
 };
 
 async function enforceRateLimit(uid, fnName) {
@@ -2839,3 +2841,87 @@ if (IS_TEST) {
   delete exports.delayAlertsMon;
   delete exports.sendDelayDigest;
 }
+
+
+// ── Library MCP server + personal access tokens (2026-12-09) ─────────────────────────────────────
+// Employees install Library skills into Claude Code / Codex / … through an MCP server. Auth = a personal
+// token created on the web (/connect) by a signed-in company user. Only sha256(token) is stored. The server
+// is read-only (apart from the adoption marker) and returns file CONTENTS — the AI tool writes the files.
+const mcpTokens = require('./skillsMcp/tokenRules');
+const { makeHandler: makeMcpHandler } = require('./skillsMcp/handler');
+const { makeDataSource: makeMcpDataSource } = require('./skillsMcp/dataSource');
+
+async function mcpCaller(request, fnName) {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
+  requireCompanyUser(request);
+  assertOrgEmail(request);
+  await enforceRateLimit(request.auth.uid, fnName);
+  const user = (await db.collection('users').doc(request.auth.uid).get()).data() || {};
+  if (!user.role) throw new HttpsError('permission-denied', 'This account has no access yet.');
+  return { uid: request.auth.uid, email: String(request.auth.token?.email || user.email || '').toLowerCase() };
+}
+const mcpTokenView = (id, d, now) => ({
+  id, label: d.label || '', hint: d.hint || '',
+  createdAt: mcpTokens.ms(d.createdAt), expiresAt: mcpTokens.ms(d.expiresAt), lastUsedAt: mcpTokens.ms(d.lastUsedAt),
+  revoked: !!mcpTokens.ms(d.revokedAt), active: mcpTokens.isActive(d, now),
+});
+
+exports.createMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid, email } = await mcpCaller(request, 'createMcpToken');
+  const now = Date.now();
+  const mine = await db.collection('mcpTokens').where('uid', '==', uid).get();
+  if (mine.docs.filter((d) => mcpTokens.isActive(d.data(), now)).length >= mcpTokens.MAX_ACTIVE_TOKENS) {
+    throw new HttpsError('failed-precondition', `มี token ที่ใช้งานอยู่ครบ ${mcpTokens.MAX_ACTIVE_TOKENS} อันแล้ว กรุณาเพิกถอนอันที่ไม่ใช้ก่อน`);
+  }
+  const token = mcpTokens.generateToken();
+  const expiresAt = new Date(now + mcpTokens.TOKEN_DAYS * 864e5);
+  await db.collection('mcpTokens').doc(mcpTokens.hashToken(token)).create({
+    uid, email, label: mcpTokens.cleanLabel(request.data?.label), hint: token.slice(-4),
+    createdAt: FieldValue.serverTimestamp(), expiresAt, lastUsedAt: null, revokedAt: null,
+  });
+  return { token, expiresAt: expiresAt.getTime(), days: mcpTokens.TOKEN_DAYS };   // the raw token is shown once
+});
+
+exports.listMcpTokens = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid } = await mcpCaller(request, 'listMcpTokens');
+  const now = Date.now();
+  const snap = await db.collection('mcpTokens').where('uid', '==', uid).get();
+  const rows = snap.docs.map((d) => mcpTokenView(d.id, d.data(), now)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return { rows, days: mcpTokens.TOKEN_DAYS, max: mcpTokens.MAX_ACTIVE_TOKENS };
+});
+
+async function mcpOwnTokenRef(request, fnName) {
+  const { uid } = await mcpCaller(request, fnName);
+  const id = String(request.data?.id || '');
+  if (!/^[0-9a-f]{64}$/.test(id)) throw new HttpsError('invalid-argument', 'id is required.');
+  const ref = db.collection('mcpTokens').doc(id);
+  const snap = await ref.get();
+  if (!snap.exists || snap.data().uid !== uid) throw new HttpsError('not-found', 'Token not found.');
+  return { ref, data: snap.data() };
+}
+
+exports.revokeMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { ref } = await mcpOwnTokenRef(request, 'revokeMcpToken');
+  await ref.update({ revokedAt: FieldValue.serverTimestamp() });
+  return { ok: true };
+});
+
+exports.renewMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { ref, data } = await mcpOwnTokenRef(request, 'renewMcpToken');
+  if (mcpTokens.ms(data.revokedAt)) throw new HttpsError('failed-precondition', 'Token ถูกเพิกถอนแล้ว ต่ออายุไม่ได้');
+  const expiresAt = new Date(Date.now() + mcpTokens.TOKEN_DAYS * 864e5);
+  await ref.update({ expiresAt });
+  return { ok: true, expiresAt: expiresAt.getTime() };
+});
+
+// Public HTTPS entry; every request is authenticated by the Bearer token inside the handler.
+// Reached as https://<site>/mcp through a Hosting rewrite (firebase.json), so moving the server later only changes that URL.
+const mcpDataSource = makeMcpDataSource({
+  db, FieldValue,
+  readBucketFile: async (path) => (await getStorage(adminApp).bucket(BUCKET).file(path).download())[0],
+  weekKey: () => bangkokWeekKey(),
+});
+exports.skillsMcp = onRequest(
+  { cors: false, timeoutSeconds: 60, memory: '512MiB', invoker: 'public' },
+  makeMcpHandler({ db, FieldValue, enforceRateLimit, ds: mcpDataSource }),
+);
