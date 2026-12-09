@@ -1,5 +1,7 @@
 // Firestore + bucket implementation of the MCP data source (2026-12-09). The intranet version replaces this file.
+const { randomBytes } = require('crypto');
 const { isInstallable } = require('./installRules');
+const { hashToken } = require('./tokenRules');
 
 const norm = (s) => String(s || '').toLowerCase();
 
@@ -45,6 +47,27 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey }) {
       return snap.exists ? snap.data() : null;
     },
     readFile: readBucketFile,
+    /** One-time download ticket (raw value returned once; only its hash is stored, server-only collection). */
+    async createDownloadTicket(agentId, uid, ttlMs) {
+      const ticket = `dl_${randomBytes(32).toString('base64url')}`;
+      await db.collection('mcpDownloads').doc(hashToken(ticket)).create({
+        agentId, uid, createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(Date.now() + ttlMs), usedAt: null,
+      });
+      return ticket;
+    },
+    /** Marks the ticket used (first caller wins). → { agentId, uid } or { error } */
+    async consumeDownloadTicket(ticket) {
+      const ref = db.collection('mcpDownloads').doc(hashToken(ticket));
+      return db.runTransaction(async (tx) => {
+        const d = (await tx.get(ref)).data();
+        if (!d) return { error: 'unknown link' };
+        if (d.usedAt) return { error: 'this link was already used — ask the AI to run install_skill again' };
+        const exp = d.expiresAt?.toMillis ? d.expiresAt.toMillis() : 0;
+        if (exp <= Date.now()) return { error: 'this link has expired — ask the AI to run install_skill again' };
+        tx.update(ref, { usedAt: FieldValue.serverTimestamp() });
+        return { agentId: d.agentId, uid: d.uid };
+      });
+    },
     /**
      * One marker per user+agent (kind 'mcp-install'). The first install counts as adoption (+1 endpointClicks,
      * like the other adoption sources); later installs are updates: installCount/lastVersion only.

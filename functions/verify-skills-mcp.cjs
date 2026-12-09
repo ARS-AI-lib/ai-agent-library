@@ -88,11 +88,19 @@ const ds = {
   searchSkills: async (q) => (q.includes('meeting') ? [{ id: 'a1', name: 'Meeting Summarizer' }] : []),
   getSkill: async (id) => (id === 'a1' ? { id, name: 'Meeting Summarizer', installable: true } : null),
   getAgent: async (id) => (id === 'a1' ? base : id === 'p1' ? { ...base, approvalStatus: 'pending' } : null),
-  readFile: async () => Buffer.from(zip),
+  readFile: async (p) => Buffer.from(p === 'big' ? bigZip : zip),
   recordInstall: async (id, u, v) => { installed.push([id, u.uid, v]); },
+  createDownloadTicket: async (agentId, uid) => { const t = `dl_${'t'.repeat(30)}${tickets.size}`; tickets.set(t, { agentId, uid, used: false }); return t; },
+  consumeDownloadTicket: async (t) => { const d = tickets.get(t); if (!d) return { error: 'unknown link' }; if (d.used) return { error: 'already used' }; d.used = true; return d; },
 };
+const tickets = new Map();
+const bigFiles = { 'big/SKILL.md': strToU8(fm('big-skill', 'b')) };
+for (let k = 0; k < 30; k += 1) bigFiles[`big/ref/${k}.md`] = strToU8('x'.repeat(2000));
+const bigZip = zipSync(bigFiles);
+const origGetAgent = ds.getAgent;
+ds.getAgent = async (id) => (id === 'b1' ? { ...base, endpointFile: { ...base.endpointFile, storagePath: 'big' } } : origGetAgent(id));
 let limited = false;
-const handler = makeHandler({ db, FieldValue: { serverTimestamp: () => 0 }, enforceRateLimit: async () => { if (limited) throw new Error('x'); }, ds });
+const handler = makeHandler({ db, FieldValue: { serverTimestamp: () => 0 }, enforceRateLimit: async () => { if (limited) throw new Error('x'); }, ds, origin: 'https://lib.test' });
 const server = http.createServer((req, res) => {
   let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => {
     req.body = b ? JSON.parse(b) : undefined;
@@ -126,8 +134,18 @@ server.listen(0, async () => {
   const out = JSON.parse(i.result.content[0].text);
   eq([out.folderName, out.skillName, out.libraryName, out.files.map((f) => f.path)], ['figma-use', 'figma-use', 'Meeting Summarizer', ['SKILL.md', 'img.bin', 'scripts/a.js', '.ailib.json']], 'install_skill: folder = SKILL.md name, files + marker');
   eq(installed, [['a1', 'u1', 1]], 'install is recorded once for the token owner, with the version');
+  eq([/^https:\/\/lib\.test\/mcp\/download\/dl_/.test(out.download.url), out.download.singleUse, /curl -fsSL/.test(out.instructions), /unzip -o -q/.test(out.instructions)], [true, true, true, true], 'install_skill returns a one-time link + shell steps');
+  const path = new URL(out.download.url).pathname;
+  const get = (p) => new Promise((resolve) => { http.get({ port, path: p }, (r) => { const ch = []; r.on('data', (c) => ch.push(c)); r.on('end', () => resolve({ code: r.statusCode, type: r.headers['content-type'], body: Buffer.concat(ch) })); }); });
+  const dl1 = await get(path);
+  const { unzipSync } = require('fflate');
+  eq([dl1.code, dl1.type, Object.keys(unzipSync(new Uint8Array(dl1.body))).sort()], [200, 'application/zip', ['.ailib.json', 'SKILL.md', 'img.bin', 'scripts/a.js']], 'link serves the re-rooted zip with the marker (no token needed)');
+  eq((await get(path)).code, 410, 'the same link cannot be used twice');
+  eq((await get('/mcp/download/dl_' + 'z'.repeat(30))).code, 410, 'unknown link → 410');
+  const big = JSON.parse(dataOf(await call(port, rpc(9, 'tools/call', { name: 'install_skill', arguments: { id: 'b1', tool: 'claude-code' } }), A)).result.content[0].text);
+  eq([big.files, big.fileCount, /too large to send inline/.test(big.instructions)], [undefined, 32, true], 'a large package is link-only (no inline files)');
   const n = dataOf(await call(port, rpc(5, 'tools/call', { name: 'install_skill', arguments: { id: 'p1', tool: 'claude-code' } }), A));
-  eq([n.result.isError, installed.length], [true, 1], 'a pending skill cannot be installed and is not recorded');
+  eq([n.result.isError, installed.length], [true, 2], 'a pending skill cannot be installed and is not recorded (2 = a1 + b1 above)');
   const badTool = dataOf(await call(port, rpc(6, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'vim' } }), A));
   eq(!!(badTool.error || badTool.result?.isError), true, 'unknown tool name is rejected');
   limited = true;

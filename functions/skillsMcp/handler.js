@@ -5,12 +5,12 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
 const { z } = require('zod');
 const { hashToken, looksLikeToken, checkToken } = require('./tokenRules');
-const { TARGET_KEYS, inspectSkillPackage, installInstructions, isInstallable, markerFile } = require('./installRules');
+const { TARGET_KEYS, inspectSkillPackage, installInstructions, isInstallable, markerFile, zipPackage, inlineOk, DOWNLOAD_TTL_MS } = require('./installRules');
 
 const text = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
 const fail = (msg) => ({ isError: true, content: [{ type: 'text', text: msg }] });
 
-function buildServer(ds, user) {
+function buildServer(ds, user, origin) {
   const server = new McpServer({ name: 'ai-agent-library', version: '1.0.0' });
 
   server.registerTool('search_skills', {
@@ -42,21 +42,48 @@ function buildServer(ds, user) {
     if (!pkg.ok) return fail(`This skill cannot be installed: ${pkg.reason}.`);
     const version = agent.endpointFileVersion || 1;
     const files = [...pkg.files, markerFile(id, version)];
+    const ticket = await ds.createDownloadTicket(id, user.uid, DOWNLOAD_TTL_MS);
+    const url = `${origin}/mcp/download/${ticket}`;
     await ds.recordInstall(id, user, version).catch(() => {});
+    const inline = inlineOk(files);
     return text({
       libraryName: agent.agentName, skillName: pkg.name, folderName: pkg.name, version, tool,
-      instructions: installInstructions({ tool, name: pkg.name, agentId: id, files }), files,
+      download: { url, format: 'zip', singleUse: true, expiresInMinutes: DOWNLOAD_TTL_MS / 60000 },
+      instructions: installInstructions({ tool, name: pkg.name, agentId: id, files, url }),
+      ...(inline ? { files } : { fileCount: files.length }),
     });
   });
 
   return server;
 }
 
-/** Express-style (req, res) handler. deps: { db, FieldValue, enforceRateLimit, ds } */
-function makeHandler({ db, FieldValue, enforceRateLimit, ds }) {
+/**
+ * GET /mcp/download/<ticket>: the one-time link install_skill hands out. The ticket itself is the credential
+ * (random, hashed at rest, single use, 10 minutes, issued only to a valid token holder for one agent).
+ */
+async function serveDownload(ds, ticket, res, json) {
+  const t = await ds.consumeDownloadTicket(ticket);
+  if (t.error) return json(410, { error: t.error });
+  const agent = await ds.getAgent(t.agentId);
+  const ok = isInstallable(agent);
+  if (!ok.ok) return json(410, { error: `This skill cannot be installed: ${ok.reason}.` });
+  const pkg = inspectSkillPackage(await ds.readFile(agent.endpointFile.storagePath), ok.ext);
+  if (!pkg.ok) return json(410, { error: `This skill cannot be installed: ${pkg.reason}.` });
+  const zip = zipPackage([...pkg.files, markerFile(t.agentId, agent.endpointFileVersion || 1)]);
+  res.setHeader('content-type', 'application/zip');
+  res.setHeader('content-disposition', `attachment; filename="${pkg.name}.zip"`);
+  res.setHeader('cache-control', 'no-store');
+  res.status(200);
+  return res.end(zip);
+}
+
+/** Express-style (req, res) handler. deps: { db, FieldValue, enforceRateLimit, ds, origin } */
+function makeHandler({ db, FieldValue, enforceRateLimit, ds, origin }) {
   return async (req, res) => {
     const json = (code, body) => { if (!res.headersSent) res.status(code).json(body); };
     try {
+      const dl = /\/download\/(dl_[A-Za-z0-9_-]{20,80})$/.exec(String(req.path || req.url || '').split('?')[0]);
+      if (req.method === 'GET' && dl) return await serveDownload(ds, dl[1], res, json);
       if (req.method !== 'POST') return json(405, { error: 'Use POST (stateless MCP over HTTP).' });
       const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
       if (!m || !looksLikeToken(m[1])) return json(401, { error: 'Missing or invalid token. Create one at the AI Library → Connect AI Tools page.' });
@@ -72,7 +99,7 @@ function makeHandler({ db, FieldValue, enforceRateLimit, ds }) {
       const last = tokenDoc.lastUsedAt?.toMillis ? tokenDoc.lastUsedAt.toMillis() : 0;
       if (Date.now() - last > 3600e3) tokenRef.update({ lastUsedAt: FieldValue.serverTimestamp() }).catch(() => {});
 
-      const server = buildServer(ds, { uid: tokenDoc.uid, email: tokenDoc.email });
+      const server = buildServer(ds, { uid: tokenDoc.uid, email: tokenDoc.email }, origin);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on('close', () => { transport.close().catch(() => {}); server.close().catch(() => {}); });
       await server.connect(transport);

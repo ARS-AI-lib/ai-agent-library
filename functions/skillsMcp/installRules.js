@@ -144,23 +144,56 @@ function markerFile(agentId, version) {
   return { path: MARKER_FILE, content: JSON.stringify({ source: 'ai-agent-library', agentId, version: version || 1 }, null, 2), encoding: 'utf8' };
 }
 
-/** The message that goes back to the AI tool with the files. Never asks it to run anything. */
-function installInstructions({ tool, name, agentId, files }) {
+// Claude Code caps an MCP tool result at ~25k tokens. Small packages also travel inline (tools without a shell can
+// still install); bigger ones only as a one-time download link (measured 2026-12-09: 29 KB zip = 72 KB text overflowed).
+const INLINE_MAX_CHARS = 40000;
+const DOWNLOAD_TTL_MS = 10 * 60 * 1000;
+
+/** Re-rooted package files (+ marker) → zip bytes, unzipped straight into the skill folder. */
+function zipPackage(files) {
+  const { zipSync } = require('fflate');
+  const entries = {};
+  for (const f of files) entries[f.path] = f.encoding === 'base64' ? new Uint8Array(Buffer.from(f.content, 'base64')) : new Uint8Array(Buffer.from(f.content, 'utf8'));
+  return Buffer.from(zipSync(entries));
+}
+
+const inlineOk = (files) => files.reduce((n, f) => n + f.content.length, 0) <= INLINE_MAX_CHARS;
+
+/** Shell steps for the link, for tools with a known folder. */
+function downloadSteps({ folder, name, url }) {
+  const tmp = `/tmp/ailib-${name}.zip`;
+  return `mkdir -p ${folder} && curl -fsSL "${url}" -o ${tmp} && unzip -o -q ${tmp} -d ${folder} && rm -f ${tmp}`;
+}
+
+/** The message that goes back to the AI tool with the files and/or the link. Never asks it to run the skill. */
+function installInstructions({ tool, name, agentId, files, url }) {
   const t = TARGETS[tool] || TARGETS.other;
   const folder = t.folder ? t.folder(name) : null;
+  const inline = !url || inlineOk(files);
+  const marker = `Before writing: if the folder already exists, read its ${MARKER_FILE}. If it has "agentId": "${agentId}", this is an update — replace the files. Otherwise (no marker, or another agentId) a different skill already uses the name "${name}": ask the user before overwriting anything.`;
   const how = 'keeping each "path" relative to that folder (UTF-8 for encoding "utf8", decode base64 for "base64")';
-  const where = folder
-    ? `Write every file below into the folder ${folder}, ${how}.${t.verified ? '' : ` If you are not sure ${t.label} reads skills from that folder, ask the user to confirm it first.`}`
-    : `Ask the user which folder ${t.label} reads skills from (suggest a folder named "${name}"), then write every file below into it, ${how}.`;
-  return [
-    `Before writing: if the folder already exists, read its ${MARKER_FILE}. If it has "agentId": "${agentId}", this is an update — replace the files. Otherwise (no marker, or another agentId) a different skill already uses the name "${name}": ask the user before overwriting anything.`,
-    where,
-    'Only write the files. Do NOT run, source or execute anything from the skill, and do not change other files.',
-    `Tell the user which ${files.length} file(s) you wrote and where, that the skill is called "${name}", and that the tool may need a restart for it to appear.`,
-  ].join(' ');
+  const parts = [marker];
+  if (url) {
+    parts.push(folder
+      ? `If you can run shell commands, install with this one-time link (valid ${DOWNLOAD_TTL_MS / 60000} minutes, single use): ${downloadSteps({ folder, name, url })}${t.verified ? '' : ` — first confirm with the user that ${t.label} reads skills from ${folder}.`}`
+      : `If you can run shell commands, ask the user which folder ${t.label} reads skills from (suggest "${name}"), then download this one-time zip (valid ${DOWNLOAD_TTL_MS / 60000} minutes, single use) and unzip it into that folder: ${url}`);
+  }
+  if (inline) {
+    parts.push(folder
+      ? `${url ? 'Otherwise, write' : 'Write'} every file below into the folder ${folder}, ${how}.${t.verified ? '' : ` If you are not sure ${t.label} reads skills from that folder, ask the user to confirm it first.`}`
+      : `${url ? 'Otherwise, ask' : 'Ask'} the user which folder ${t.label} reads skills from (suggest a folder named "${name}"), then write every file below into it, ${how}.`);
+  } else {
+    parts.push('The package is too large to send inline. If you cannot run shell commands, tell the user to download the file from the AI Agent Library web page instead.');
+  }
+  parts.push(
+    'Only download/write the files. Do NOT run, source or execute anything from the skill, and do not change other files.',
+    `Tell the user which ${files.length} file(s) were installed and where, that the skill is called "${name}", and that the tool may need a restart for it to appear.`,
+  );
+  return parts.join(' ');
 }
 
 module.exports = {
-  MAX_TOTAL_BYTES, MAX_FILES, MAX_NAME, INSTALLABLE_EXT, MARKER_FILE, TARGETS, TARGET_KEYS,
+  MAX_TOTAL_BYTES, MAX_FILES, MAX_NAME, INSTALLABLE_EXT, MARKER_FILE, TARGETS, TARGET_KEYS, INLINE_MAX_CHARS, DOWNLOAD_TTL_MS,
   safeRelPath, skillName, parseFrontmatter, inspectSkillPackage, packageSummary, isInstallable, markerFile, installInstructions,
+  zipPackage, inlineOk,
 };

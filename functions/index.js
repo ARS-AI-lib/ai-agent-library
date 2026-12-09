@@ -2961,5 +2961,5 @@ const mcpDataSource = makeMcpDataSource({
 });
 exports.skillsMcp = onRequest(
   { cors: false, timeoutSeconds: 60, memory: '512MiB', invoker: 'public' },
-  makeMcpHandler({ db, FieldValue, enforceRateLimit, ds: mcpDataSource }),
+  makeMcpHandler({ db, FieldValue, enforceRateLimit, ds: mcpDataSource, origin: CANONICAL_ORIGIN }),
 );
