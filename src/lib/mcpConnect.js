@@ -12,6 +12,9 @@ export const TOOLS = [
   { key: 'other', label: 'Hermes / other' },
 ];
 
+// Tokens last 90 days (server: TOKEN_DAYS). The page warns, and the server sends reminders, this many days before expiry.
+export const EXPIRY_WARN_DAYS = 7;
+
 export function mcpUrl(origin) { return `${String(origin || '').replace(/\/+$/, '')}/mcp`; }
 
 /** Text a user copies for the given tool. */
@@ -76,8 +79,11 @@ export const CAPABILITIES = [
   },
 ];
 
-/** "install the skill …" prompt the user types to their AI tool. */
-export function installPrompt(skillName) { return `Install the skill "${skillName}" from ai-lib`; }
+/**
+ * The sentence the user types to their AI tool. The id is included because Library names are not unique
+ * (the AI passes it straight to install_skill); "ai-lib" is the server name used in the Connect AI Tools commands.
+ */
+export function installPrompt(skillName, agentId) { return `Install the skill "${skillName}"${agentId ? ` (id: ${agentId})` : ''} from ai-lib`; }
 
 /** Days left until expiry (rounded up), or 0 when expired. */
 export function daysLeft(expiresAt, now = Date.now()) {

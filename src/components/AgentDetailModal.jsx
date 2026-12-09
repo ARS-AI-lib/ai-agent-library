@@ -951,7 +951,8 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
               <div className="msec">Install in your AI tool</div>
               <div className="v7-install-box">
                 <p>ติดตั้ง {type === 'skill' ? 'Skill' : 'Agent/Skill'} นี้ลง Claude Code, Codex หรือเครื่องมือ AI อื่นผ่าน MCP: เชื่อมเครื่องมือกับ Library หนึ่งครั้งที่ <button type="button" className="v7-link-btn" onClick={() => setConnectOpen(true)}>Connect AI Tools</button> แล้วพิมพ์สั่งในเครื่องมือว่า</p>
-                <CopyBox text={installPrompt(agent.agentName)} label="Copy prompt" />
+                <CopyBox text={installPrompt(agent.agentName, agent.id)} label="Copy prompt" />
+                <p className="cn-help" style={{ marginTop: 0 }}>หลังติดตั้ง เรียกใช้ด้วยชื่อ <code>{agent.endpointFile?.skillPackage?.name}</code> (ชื่อใน SKILL.md ซึ่งเป็นชื่อโฟลเดอร์ด้วย) · ติดตั้งแล้วอยากอัปเดต ให้สั่งประโยคเดิมซ้ำ ไฟล์เดิมจะถูกแทนที่</p>
               </div>
             </>
           )}

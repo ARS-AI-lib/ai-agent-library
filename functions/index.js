@@ -2948,7 +2948,7 @@ exports.renewMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (reques
   const { ref, data } = await mcpOwnTokenRef(request, 'renewMcpToken');
   if (mcpTokens.ms(data.revokedAt)) throw new HttpsError('failed-precondition', 'Token ถูกเพิกถอนแล้ว ต่ออายุไม่ได้');
   const expiresAt = new Date(Date.now() + mcpTokens.TOKEN_DAYS * 864e5);
-  await ref.update({ expiresAt });
+  await ref.update({ expiresAt, expiryNotices: FieldValue.delete() });   // a renewed token warns again next cycle
   return { ok: true, expiresAt: expiresAt.getTime() };
 });
 
@@ -2963,3 +2963,14 @@ exports.skillsMcp = onRequest(
   { cors: false, timeoutSeconds: 60, memory: '512MiB', invoker: 'public' },
   makeMcpHandler({ db, FieldValue, enforceRateLimit, ds: mcpDataSource, origin: CANONICAL_ORIGIN }),
 );
+
+// Daily 09:00 (Bangkok): remind token owners 7 days and 1 day before their token expires (inbox + Teams/email).
+// Delivery goes through /config/mail like every other notification (provider none = logged, not sent).
+exports.mcpTokenExpiryAlerts = onSchedule(
+  { schedule: '0 9 * * *', timeZone: 'Asia/Bangkok', timeoutSeconds: 300, secrets: [TEAMS_FLOW_URL] },
+  async () => {
+    const r = await require('./skillsMcp/expiryRun').runExpiryAlerts({ db, FieldValue, sendMail, origin: CANONICAL_ORIGIN });
+    console.log('mcpTokenExpiryAlerts', JSON.stringify(r));
+  },
+);
+if (IS_TEST) delete exports.mcpTokenExpiryAlerts;   // the test site never sends scheduled messages

@@ -42,7 +42,7 @@ function buildServer(ds, user, origin) {
     if (!pkg.ok) return fail(`This skill cannot be installed: ${pkg.reason}.`);
     const version = agent.endpointFileVersion || 1;
     const files = [...pkg.files, markerFile(id, version)];
-    const ticket = await ds.createDownloadTicket(id, user.uid, DOWNLOAD_TTL_MS);
+    const ticket = await ds.createDownloadTicket(id, user.uid, DOWNLOAD_TTL_MS, user.tokenHash);
     const url = `${origin}/mcp/download/${ticket}`;
     await ds.recordInstall(id, user, version).catch(() => {});
     const inline = inlineOk(files);
@@ -61,9 +61,16 @@ function buildServer(ds, user, origin) {
  * GET /mcp/download/<ticket>: the one-time link install_skill hands out. The ticket itself is the credential
  * (random, hashed at rest, single use, 10 minutes, issued only to a valid token holder for one agent).
  */
-async function serveDownload(ds, ticket, res, json) {
+async function serveDownload({ ds, db }, ticket, res, json) {
   const t = await ds.consumeDownloadTicket(ticket);
   if (t.error) return json(410, { error: t.error });
+  // Same gate as an MCP call, re-checked now: the token that asked for this link must still be valid and its owner
+  // must still hold a role on a company (@arise.tech / @infinitaskt.com) account. A curl download carries no
+  // credentials of its own, so this — plus single use, 10 minutes and a 256-bit ticket — is the strongest check possible.
+  const tokenDoc = t.tokenHash ? ((await db.collection('mcpTokens').doc(t.tokenHash).get()).data() || null) : null;
+  const userDoc = (await db.collection('users').doc(t.uid).get()).data() || null;
+  const verdict = checkToken(tokenDoc, userDoc, Date.now());
+  if (!verdict.ok) return json(403, { error: `Download not allowed: ${verdict.reason}.` });
   const agent = await ds.getAgent(t.agentId);
   const ok = isInstallable(agent);
   if (!ok.ok) return json(410, { error: `This skill cannot be installed: ${ok.reason}.` });
@@ -83,7 +90,7 @@ function makeHandler({ db, FieldValue, enforceRateLimit, ds, origin }) {
     const json = (code, body) => { if (!res.headersSent) res.status(code).json(body); };
     try {
       const dl = /\/download\/(dl_[A-Za-z0-9_-]{20,80})$/.exec(String(req.path || req.url || '').split('?')[0]);
-      if (req.method === 'GET' && dl) return await serveDownload(ds, dl[1], res, json);
+      if (req.method === 'GET' && dl) return await serveDownload({ ds, db }, dl[1], res, json);
       if (req.method !== 'POST') return json(405, { error: 'Use POST (stateless MCP over HTTP).' });
       const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
       if (!m || !looksLikeToken(m[1])) return json(401, { error: 'Missing or invalid token. Create one at the AI Library → Connect AI Tools page.' });
@@ -99,7 +106,7 @@ function makeHandler({ db, FieldValue, enforceRateLimit, ds, origin }) {
       const last = tokenDoc.lastUsedAt?.toMillis ? tokenDoc.lastUsedAt.toMillis() : 0;
       if (Date.now() - last > 3600e3) tokenRef.update({ lastUsedAt: FieldValue.serverTimestamp() }).catch(() => {});
 
-      const server = buildServer(ds, { uid: tokenDoc.uid, email: tokenDoc.email }, origin);
+      const server = buildServer(ds, { uid: tokenDoc.uid, email: tokenDoc.email, tokenHash: hash }, origin);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on('close', () => { transport.close().catch(() => {}); server.close().catch(() => {}); });
       await server.connect(transport);

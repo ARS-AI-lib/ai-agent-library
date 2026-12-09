@@ -4,7 +4,7 @@
 const crypto = require('crypto');
 
 const TOKEN_PREFIX = 'ailib_';
-const TOKEN_DAYS = 30;          // user decision 2026-12-09 (+ Renew button)
+const TOKEN_DAYS = 90;          // user decision 2026-12-10 (was 30 on 2026-12-09); Renew resets it to a full 90
 const MAX_ACTIVE_TOKENS = 5;
 const MAX_LABEL = 60;
 // Same allowlist as the company-account gate (rules + requireCompanyUser). Edit all together.

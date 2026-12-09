@@ -1902,7 +1902,7 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
   `docs/superpowers/specs/2026-12-09-connect-capabilities-design.md` ("What you can do" section on `/connect`).
 - **What it is:** a remote MCP server (`skillsMcp`, Streamable HTTP) so an employee's AI tool (Claude Code, Codex, …)
   can `search_skills` / `get_skill` / `install_skill` straight from the Library, authenticated with a personal
-  access token (`/mcpTokens`, 30-day expiry, `createMcpToken`/`listMcpTokens`/`renewMcpToken`/`revokeMcpToken`).
+  access token (`/mcpTokens`, 90-day expiry, `createMcpToken`/`listMcpTokens`/`renewMcpToken`/`revokeMcpToken`).
   New page `/connect` (☰ Connect AI Tools) creates the token and shows per-tool setup commands (Claude Code,
   Claude Desktop, Codex, Hermes/other) plus a "What you can do" explainer with copy-ready prompts.
 - **Verified working (test site, 2026-12-09):** token create/renew/revoke, `claude mcp add --transport http … --scope user`
@@ -1936,6 +1936,16 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
   re-rooted zip + `.ailib.json`; the AI runs `curl … && unzip -o …` into the skill folder. Packages ≤ 40k chars also
   carry `files` inline (for tools without a shell); larger ones are link-only. Needs the `/mcp/**` hosting rewrite
   (in `firebase.json` + `firebase.test.json`). Verified on test: Figma Use Slide installed (8 files), 2nd use → 410.
+- **Token = 90 days + expiry reminders (2026-12-10):** `TOKEN_DAYS` 90 (Renew resets to a full 90; existing 30-day tokens
+  keep their date until renewed). Reminders at 7 days and 1 day before: daily 09:00 Bangkok scheduler
+  `mcpTokenExpiryAlerts` (`skillsMcp/expiryRun.js` + `tokenExpiry.js`) → inbox message + Teams/email through
+  `sendMail` (`/config/mail` rules apply; test env never runs the scheduler), stamped on the token as
+  `expiryNotices.d7/d1` (cleared by Renew). `/connect` also shows an amber banner + highlight when ≤ 7 days.
+  Deploy the new scheduler scoped: `functions:mcpTokenExpiryAlerts` (needs Cloud Scheduler, same as delayAlertsMon).
+- **Download link re-check:** the ticket stores the token hash; when the link is used the token must still be active
+  and its owner must still hold a role on an `@arise.tech` / `@infinitaskt.com` account (else 403). A `curl` carries no
+  credentials of its own, so who is downloading cannot be proven — single use + 10 min + 256-bit ticket + this re-check.
+- **Install prompt** on the skill detail now includes the Library id (names are not unique) and shows the invoke name.
 - **To finish before prod:**
   1. Decide whether the Claude Desktop tab should exist at all, given it is unverified.
   2. Deploy to prod in order: Firestore rules (new `/mcpTokens` deny-all block) via Console (named DB `ai-agent-lib`) →

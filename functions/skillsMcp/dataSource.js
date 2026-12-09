@@ -48,10 +48,10 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey }) {
     },
     readFile: readBucketFile,
     /** One-time download ticket (raw value returned once; only its hash is stored, server-only collection). */
-    async createDownloadTicket(agentId, uid, ttlMs) {
+    async createDownloadTicket(agentId, uid, ttlMs, tokenHash) {
       const ticket = `dl_${randomBytes(32).toString('base64url')}`;
       await db.collection('mcpDownloads').doc(hashToken(ticket)).create({
-        agentId, uid, createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(Date.now() + ttlMs), usedAt: null,
+        agentId, uid, tokenHash: tokenHash || null, createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(Date.now() + ttlMs), usedAt: null,
       });
       return ticket;
     },
@@ -65,7 +65,7 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey }) {
         const exp = d.expiresAt?.toMillis ? d.expiresAt.toMillis() : 0;
         if (exp <= Date.now()) return { error: 'this link has expired — ask the AI to run install_skill again' };
         tx.update(ref, { usedAt: FieldValue.serverTimestamp() });
-        return { agentId: d.agentId, uid: d.uid };
+        return { agentId: d.agentId, uid: d.uid, tokenHash: d.tokenHash };
       });
     },
     /**

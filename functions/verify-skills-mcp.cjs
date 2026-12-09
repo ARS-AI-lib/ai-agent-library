@@ -14,7 +14,7 @@ const ts = (n) => ({ toMillis: () => n });
 const tok = T.generateToken();
 eq([tok.startsWith('ailib_'), T.looksLikeToken(tok), T.looksLikeToken('abc'), T.looksLikeToken(undefined)], [true, true, false, false], 'token shape');
 eq([T.hashToken(tok).length, T.hashToken(tok) === T.hashToken(tok), T.hashToken(tok) === T.hashToken(tok + 'x')], [64, true, false], 'hash is sha256 hex and deterministic');
-eq(T.TOKEN_DAYS, 30, 'token lifetime is 30 days (user decision)');
+eq(T.TOKEN_DAYS, 90, 'token lifetime is 90 days (user decision 2026-12-10)');
 const good = { uid: 'u', email: 'a@arise.tech', expiresAt: ts(now + 1e6), revokedAt: null };
 const user = { role: 'user', email: 'a@arise.tech' };
 eq(T.checkToken(good, user, now), { ok: true }, 'valid token + user');
@@ -27,6 +27,34 @@ eq(T.checkToken(good, { role: 'user', email: 'a@gmail.com' }, now).reason, 'acco
 eq(T.checkToken(good, { role: 'user', email: 'a@arise.tech.evil.com' }, now).ok, false, 'lookalike domain');
 eq(T.isCompanyEmail('X@INFINITASKT.com'), true, 'case-insensitive company email');
 eq(T.cleanLabel('  \u0007 my laptop  '), 'my laptop', 'label cleaned');
+
+// ── expiry reminders
+const X = require('./skillsMcp/tokenExpiry');
+const { runExpiryAlerts } = require('./skillsMcp/expiryRun');
+const DAYMS = 864e5;
+const tk = (daysFromNow, extra = {}) => ({ uid: 'u', email: 'a@arise.tech', label: 'Laptop', hint: 'ab12', expiresAt: ts(now + daysFromNow * DAYMS), revokedAt: null, ...extra });
+eq([X.dueStage(tk(30), now), X.dueStage(tk(8), now)], [null, null], 'no reminder before 7 days');
+eq([X.dueStage(tk(7), now)?.key, X.dueStage(tk(5), now)?.left, X.dueStage(tk(1), now)?.key, X.dueStage(tk(0.4), now)?.key], ['d7', 5, 'd1', 'd1'], 'd7 at 7 days, d1 at 1 day');
+eq([X.dueStage(tk(5, { expiryNotices: { d7: 1 } }), now), X.dueStage(tk(1, { expiryNotices: { d7: 1 } }), now)?.key, X.dueStage(tk(1, { expiryNotices: { d7: 1, d1: 1 } }), now)], [null, 'd1', null], 'each stage is sent once');
+eq([X.dueStage(tk(-1), now), X.dueStage(tk(3, { revokedAt: ts(now) }), now), X.dueStage(null, now)], [null, null, null], 'expired / revoked / missing → nothing');
+eq([X.stampsFor('d1'), X.stampsFor('d7')], [['d7', 'd1'], ['d7']], 'sending d1 also closes d7');
+const note = X.renderExpiry({ displayName: 'Tinnapat P', label: 'Laptop', hint: 'ab12', left: 5, expiresMs: now + 5 * DAYMS, connectUrl: 'https://lib/connect' });
+eq([/5 วัน/.test(note.subject), /Renew/.test(note.text), note.link, /ต่ออายุ Token/.test(note.html), note.cardLines.length], [true, true, 'https://lib/connect', true, 2], 'message: when, what happens, link, button');
+eq(/ภายในพรุ่งนี้/.test(X.renderExpiry({ displayName: '', label: 'x', hint: 'y', left: 1, expiresMs: now + DAYMS, connectUrl: 'u' }).subject), true, 'day-before wording');
+const runnerTest = (async () => {
+  const docs = [
+    { id: 't1', data: tk(5), updates: [] }, { id: 't2', data: tk(40), updates: [] }, { id: 't3', data: tk(1, { uid: 'gone' }), updates: [] },
+  ];
+  const added = []; const sent = [];
+  const fdb = { collection: (c) => ({
+    where: () => ({ where: () => ({ get: async () => ({ size: 2, docs: docs.filter((d) => d.id !== 't2').map((d) => ({ data: () => d.data, ref: { update: async (u) => { d.updates.push(u); } } })) }) }) }),
+    doc: (id) => ({ get: async () => ({ data: () => (c === 'users' && id === 'u' ? { role: 'user', displayName: 'Tinnapat P' } : undefined) }) }),
+    add: async (o) => { added.push([c, o.kind || o.type]); },
+  }) };
+  const r = await runExpiryAlerts({ db: fdb, FieldValue: { serverTimestamp: () => 'TS' }, sendMail: async (_d, m) => { sent.push(m.to); return { status: 'sent', provider: 'x' }; }, origin: 'https://lib', nowMs: now });
+  eq([r.notified, r.skipped, sent, docs[0].updates.length, docs[2].updates.length], [1, 1, [['a@arise.tech']], 1, 0], 'runner: reminds the active owner once, skips a removed account');
+  eq(added.map((a) => a.join(':')), ['inboxMessages:mcp-token-expiry', 'mailLog:mcp.tokenExpiring'], 'runner: inbox message + mail log');
+})();
 
 // ── installable (the stored upload-time check decides)
 const pkgOk = { ok: true, name: 'meeting-summarizer' };
@@ -90,7 +118,7 @@ const ds = {
   getAgent: async (id) => (id === 'a1' ? base : id === 'p1' ? { ...base, approvalStatus: 'pending' } : null),
   readFile: async (p) => Buffer.from(p === 'big' ? bigZip : zip),
   recordInstall: async (id, u, v) => { installed.push([id, u.uid, v]); },
-  createDownloadTicket: async (agentId, uid) => { const t = `dl_${'t'.repeat(30)}${tickets.size}`; tickets.set(t, { agentId, uid, used: false }); return t; },
+  createDownloadTicket: async (agentId, uid, _ttl, tokenHash) => { const t = `dl_${'t'.repeat(30)}${tickets.size}`; tickets.set(t, { agentId, uid, tokenHash, used: false }); return t; },
   consumeDownloadTicket: async (t) => { const d = tickets.get(t); if (!d) return { error: 'unknown link' }; if (d.used) return { error: 'already used' }; d.used = true; return d; },
 };
 const tickets = new Map();
@@ -119,6 +147,7 @@ const rpc = (id, method, params) => ({ jsonrpc: '2.0', id, method, params });
 const dataOf = (r) => { const m = /data: (.*)/.exec(r.body); return JSON.parse(m ? m[1] : r.body); };
 
 server.listen(0, async () => {
+  await runnerTest;
   const port = server.address().port;
   const A = `Bearer ${tok}`;
   eq((await call(port, rpc(1, 'tools/list', {}))).code, 401, 'no token → 401');
@@ -142,10 +171,15 @@ server.listen(0, async () => {
   eq([dl1.code, dl1.type, Object.keys(unzipSync(new Uint8Array(dl1.body))).sort()], [200, 'application/zip', ['.ailib.json', 'SKILL.md', 'img.bin', 'scripts/a.js']], 'link serves the re-rooted zip with the marker (no token needed)');
   eq((await get(path)).code, 410, 'the same link cannot be used twice');
   eq((await get('/mcp/download/dl_' + 'z'.repeat(30))).code, 410, 'unknown link → 410');
+  // A link is re-checked when used: revoking the token that asked for it (or removing the account) kills it.
+  const out2 = JSON.parse(dataOf(await call(port, rpc(10, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'claude-code' } }), A)).result.content[0].text);
+  tokenDoc.revokedAt = ts(now);
+  eq((await get(new URL(out2.download.url).pathname)).code, 403, 'link stops working when its token is revoked');
+  tokenDoc.revokedAt = null;
   const big = JSON.parse(dataOf(await call(port, rpc(9, 'tools/call', { name: 'install_skill', arguments: { id: 'b1', tool: 'claude-code' } }), A)).result.content[0].text);
   eq([big.files, big.fileCount, /too large to send inline/.test(big.instructions)], [undefined, 32, true], 'a large package is link-only (no inline files)');
   const n = dataOf(await call(port, rpc(5, 'tools/call', { name: 'install_skill', arguments: { id: 'p1', tool: 'claude-code' } }), A));
-  eq([n.result.isError, installed.length], [true, 2], 'a pending skill cannot be installed and is not recorded (2 = a1 + b1 above)');
+  eq([n.result.isError, installed.length], [true, 3], 'a pending skill cannot be installed and is not recorded (3 = a1, a1 again, b1 above)');
   const badTool = dataOf(await call(port, rpc(6, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'vim' } }), A));
   eq(!!(badTool.error || badTool.result?.isError), true, 'unknown tool name is rejected');
   limited = true;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { failMsg } from '../lib/copy';
 import { fmtDate } from '../lib/agentUtils';
-import { TOOLS, TOOL_NOTE, CAPABILITIES, mcpUrl, setupCommand, daysLeft } from '../lib/mcpConnect';
+import { TOOLS, TOOL_NOTE, CAPABILITIES, EXPIRY_WARN_DAYS, mcpUrl, setupCommand, daysLeft } from '../lib/mcpConnect';
 import CopyBox from './CopyBox';
 import '../styles/Connect.css';
 
@@ -39,12 +39,19 @@ export default function ConnectPanel() {
 
   const cmd = setupCommand(tool, url, fresh?.token);
   const activeCount = (rows || []).filter((r) => r.active).length;
+  const soon = (rows || []).filter((r) => r.active && daysLeft(r.expiresAt) <= EXPIRY_WARN_DAYS);
 
   return (
     <div className="cn-page">
       <h1>Connect AI Tools</h1>
 
       {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}
+      {soon.length > 0 && (
+        <div className="msg warn" role="status" style={{ marginBottom: 12 }}>
+          <span className="dot" style={{ background: 'var(--msg-warn-fg)' }} />
+          Token {soon.map((r) => `${r.label} (…${r.hint}) เหลือ ${daysLeft(r.expiresAt)} วัน`).join(', ')} — กด Renew ที่ตาราง Your tokens เพื่อต่ออายุ (ไม่ต้องตั้งค่าเครื่องมือใหม่ ใช้ token เดิมต่อได้)
+        </div>
+      )}
 
       <section className="cn-sec">
         <h2>What you can do</h2>
@@ -100,7 +107,7 @@ export default function ConnectPanel() {
                     <td className="usage-strong">{r.label}</td>
                     <td className="usage-mono">…{r.hint}</td>
                     <td>{r.createdAt ? fmtDate(new Date(r.createdAt)) : '—'}</td>
-                    <td>{r.revoked ? <span className="cn-bad">Revoked</span> : r.active ? `${fmtDate(new Date(r.expiresAt))} (${daysLeft(r.expiresAt)} days)` : <span className="cn-bad">Expired</span>}</td>
+                    <td>{r.revoked ? <span className="cn-bad">Revoked</span> : r.active ? <span className={daysLeft(r.expiresAt) <= EXPIRY_WARN_DAYS ? 'cn-soon' : ''}>{`${fmtDate(new Date(r.expiresAt))} (${daysLeft(r.expiresAt)} days)`}</span> : <span className="cn-bad">Expired</span>}</td>
                     <td>{r.lastUsedAt ? fmtDate(new Date(r.lastUsedAt)) : 'Never'}</td>
                     <td className="cn-actions">
                       {!r.revoked && <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => act(`r${r.id}`, () => call('renewMcpToken', { id: r.id }))}>Renew</button>}

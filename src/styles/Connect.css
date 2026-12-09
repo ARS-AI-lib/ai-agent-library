@@ -30,6 +30,7 @@
 .cn-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
 .cn-actions { white-space: nowrap; display: flex; gap: 6px; }
 .cn-bad { color: #b3261e; font-weight: 600; }
+.cn-soon { color: var(--msg-warn-fg); font-weight: 600; }
 
 /* Inside the popup (.mbox.xl) */
 .mbox.xl .cn-page { max-width: none; padding: 22px 26px 30px; }
