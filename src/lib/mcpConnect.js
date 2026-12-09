@@ -17,15 +17,15 @@ export function mcpUrl(origin) { return `${String(origin || '').replace(/\/+$/, 
 /** Text a user copies for the given tool. */
 export function setupCommand(tool, url, token) {
   const t = token || TOKEN_PLACEHOLDER;
-  if (tool === 'claude-code') return `claude mcp add --transport http ai-lib ${url} --header "Authorization: Bearer ${t}"`;
+  if (tool === 'claude-code') return `claude mcp add --transport http ai-lib ${url} --header "Authorization: Bearer ${t}" --scope user`;
   if (tool === 'claude-desktop') return `{\n  "mcpServers": {\n    "ai-lib": {\n      "url": "${url}",\n      "headers": { "Authorization": "Bearer ${t}" }\n    }\n  }\n}`;
   if (tool === 'codex') return `[mcp_servers.ai-lib]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${t}" }`;
   return `URL: ${url}\nTransport: Streamable HTTP\nHeader: Authorization: Bearer ${t}`;
 }
 
 export const TOOL_NOTE = {
-  'claude-code': 'รันคำสั่งนี้ใน Terminal หนึ่งครั้ง แล้วเปิด Claude Code ใหม่',
-  'claude-desktop': 'เพิ่มบล็อกนี้ในไฟล์ตั้งค่าของ Claude Desktop ที่ ~/Library/Application Support/Claude/claude_desktop_config.json (ถ้ามี mcpServers อื่นอยู่แล้ว ให้เพิ่มเฉพาะ key "ai-lib" เข้าไปในก้อนเดิม อย่าลบของเดิม) จากนั้น quit แอปให้สนิทแล้วเปิดใหม่ (รูปแบบอาจต่างตามเวอร์ชัน ถ้าแอปมีช่องเพิ่ม custom connector ที่ใส่ header ได้ ใช้ช่องนั้นแทนก็ได้)',
+  'claude-code': 'รันคำสั่งนี้ใน Terminal หนึ่งครั้ง (--scope user ทำให้ใช้ได้ทุกโปรเจกต์ ไม่ใช่แค่โฟลเดอร์ปัจจุบัน) แล้วเปิด Claude Code ใหม่ — แท็บนี้ใช้กับ Claude Code Desktop (แอปที่มีแท็บ Code/Terminal เหมือนที่กำลังเปิดอยู่นี้) ด้วย',
+  'claude-desktop': '⚠️ ยังไม่ได้ทดสอบจริง — ใช้สำหรับแอป Claude แชทเดี่ยวๆ แบบคลาสสิก (ไม่มีแท็บ Code/Terminal) เท่านั้น ถ้าคุณใช้ Claude Code Desktop (มีแท็บ Code เหมือนตอนนี้) ให้ใช้แท็บ "Claude Code" แทน — ถ้าจะลองแท็บนี้ เพิ่มบล็อกนี้ในไฟล์ ~/Library/Application Support/Claude/claude_desktop_config.json (มี mcpServers อื่นอยู่แล้ว ให้เพิ่มเฉพาะ key "ai-lib" อย่าลบของเดิม) แล้ว quit แอปให้สนิทแล้วเปิดใหม่ (รูปแบบอาจต่างตามเวอร์ชัน)',
   codex: 'เพิ่มบล็อกนี้ลงในไฟล์ ~/.codex/config.toml แล้วเปิด Codex ใหม่ (รูปแบบอาจต่างตามเวอร์ชัน ดูเอกสารของ Codex ประกอบ)',
   other: 'เพิ่ม MCP server แบบ remote (Streamable HTTP) ในเครื่องมือของคุณด้วยค่าด้านล่าง ถ้าเครื่องมือรองรับ',
 };
