@@ -18,10 +18,12 @@ eq(S.SCALE_LABELS.length, 5, 'five scale columns');
 eq([S.surveyNoun({ aiAgent: false, skillMd: true }), S.surveyNoun({ aiAgent: true, skillMd: false }), S.surveyNoun({ aiAgent: true, skillMd: true }), S.surveyNoun(null)], ['skill', 'Agent', 'Agent', 'Agent'], 'noun follows getType()');
 
 eq(S.surveyComplete('immediate', full), true, 'complete: immediate + 4 answers');
-eq(S.surveyComplete('needs_work', { ...full, fit: undefined }), false, 'incomplete: a row missing');
+eq(S.surveyComplete('needs_work', { ...full, fit: undefined }, 'x'), false, 'incomplete: a row missing');
 eq(S.surveyComplete('unusable', {}, 'ใช้ไม่ได้เพราะ…'), true, 'unusable needs no outcomes, only a comment');
 eq([S.surveyComplete('unusable', {}), S.surveyComplete('unusable', {}, '   ')], [false, false], 'unusable without a (non-blank) comment is incomplete');
-eq(S.surveyComplete('immediate', full), true, 'comment stays optional for the other answers');
+eq(S.surveyComplete('needs_work', full, 'ต้องปรับ…'), true, 'needs_work with full outcomes and a comment is complete');
+eq([S.surveyComplete('needs_work', full), S.surveyComplete('needs_work', full, '  ')], [false, false], 'needs_work without a (non-blank) comment is incomplete, even with full outcomes');
+eq(S.surveyComplete('immediate', full), true, 'comment stays optional for "immediate"');
 eq(S.surveyComplete(null, full), false, 'no usability answer → incomplete');
 eq(S.surveyComplete('immediate', { ...full, speed: 6 }), false, 'out-of-range score → incomplete');
 eq(S.surveyPayload('unusable', full), { usability: 'unusable' }, 'payload drops outcomes when unusable');
@@ -31,6 +33,9 @@ eq(checkSurvey('immediate', full), { usability: 'immediate', outcomes: full }, '
 eq(checkSurvey('unusable', undefined, 'ไม่ตรงงาน'), { usability: 'unusable', outcomes: null }, 'server accepts unusable with a comment and no outcomes');
 eq([!!checkSurvey('unusable', undefined).error, !!checkSurvey('unusable', undefined, '  ').error], [true, true], 'server rejects unusable without a comment');
 eq(!!checkSurvey('unusable', full, 'x').error, true, 'server rejects outcomes together with unusable');
+eq(checkSurvey('needs_work', full, 'ต้องปรับ…'), { usability: 'needs_work', outcomes: full }, 'server accepts needs_work with full outcomes and a comment');
+eq([!!checkSurvey('needs_work', full).error, !!checkSurvey('needs_work', full, '  ').error], [true, true], 'server rejects needs_work without a comment, even with full outcomes');
+eq(!!checkSurvey('needs_work', undefined, 'ต้องปรับ…').error, true, 'server still rejects needs_work missing outcomes, even with a comment');
 eq(!!checkSurvey(undefined, full).error, true, 'server rejects a missing usability');
 eq(!!checkSurvey('maybe', full).error, true, 'server rejects an unknown usability');
 eq(!!checkSurvey('immediate', undefined).error, true, 'server rejects missing outcomes');

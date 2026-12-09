@@ -1887,3 +1887,52 @@ Only **`https://wolfy-ai-library.web.app`** serves the app now. The `main` hosti
 ## 50. Assessment question description — ⓘ tooltip (2026-12-02)
 
 Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each question in `/config/screening` has an optional `description` (≤ 1000 chars, one language). Admin/committee edit it in Assessment Settings (field "Description" under Question (EN)); `functions/screeningConfigRules.js` validates it and `cleanScreeningConfig` in `functions/index.js` keeps it. When set, `ScreeningQuestions.jsx` shows the existing `Hint` (ⓘ, hover) after the question title — registration Assessment step, deploy dialog step 2 and `/assess`. **Not** shown on Assessment Results. Existing questions have none until an admin writes one. Deploy was scoped `functions:manageScreeningConfig` + hosting; no rules change. Test: `node functions/verify-screening-config.cjs` (25).
+
+---
+
+## 51. ⏸️ Library MCP server — built, parked on a branch, NOT merged to main (2026-12-09)
+
+> **Status:** built end-to-end and verified on the **test site only**. Deliberately moved off `main` on 2026-12-09
+> so an unrelated small fix (§52) could reach prod without waiting on this. **Nothing here is in `main` or in prod.**
+
+- **Where the work lives:** branch **`feat/mcp-skills-server`** (8 commits, tip `a4b9a66`, branched off `main`
+  right after `a779d43`). `main` was `git reset --hard` back to `a779d43` the same day — the commits are not lost,
+  just not on `main`. To resume: `git merge feat/mcp-skills-server` (or rebase) once ready to finish/ship it.
+- **Spec:** `docs/superpowers/specs/2026-12-09-skills-mcp-server-design.md` (server/tools/auth design) +
+  `docs/superpowers/specs/2026-12-09-connect-capabilities-design.md` ("What you can do" section on `/connect`).
+- **What it is:** a remote MCP server (`skillsMcp`, Streamable HTTP) so an employee's AI tool (Claude Code, Codex, …)
+  can `search_skills` / `get_skill` / `install_skill` straight from the Library, authenticated with a personal
+  access token (`/mcpTokens`, 30-day expiry, `createMcpToken`/`listMcpTokens`/`renewMcpToken`/`revokeMcpToken`).
+  New page `/connect` (☰ Connect AI Tools) creates the token and shows per-tool setup commands (Claude Code,
+  Claude Desktop, Codex, Hermes/other) plus a "What you can do" explainer with copy-ready prompts.
+- **Verified working (test site, 2026-12-09):** token create/renew/revoke, `claude mcp add --transport http … --scope user`
+  against `https://wolfy-ai-library-test.web.app/mcp`, `search_skills`/`get_skill`/`install_skill` all called successfully
+  from a real Claude Code session, including an actual skill install.
+- ⚠️ **Not verified:** the "Claude Desktop" tab's `claude_desktop_config.json` method — tried on the one machine available
+  and that file turned out to be reused by this same app (Claude Code Desktop) for its own internal preferences, not an
+  MCP config at all, so nothing there reads an `mcpServers` key. The tab stays with an explicit unverified disclaimer.
+  Untested on an actual separate classic Claude Desktop chat app.
+- **Lesson learned the hard way:** a raw token was pasted into chat twice during testing (once as a literal placeholder,
+  once as a real value) — both times the advice was to revoke and reissue. `claude mcp add` also defaults to **local
+  scope** (tied to the exact folder a session was opened in); use **`--scope user`** so it works from any directory.
+- **To finish before prod:**
+  1. Decide whether the Claude Desktop tab should exist at all, given it is unverified.
+  2. Deploy to prod in order: Firestore rules (new `/mcpTokens` deny-all block) via Console (named DB `ai-agent-lib`) →
+     scoped functions `skillsMcp,createMcpToken,listMcpTokens,renewMcpToken,revokeMcpToken` → hosting. None of this is
+     in prod yet — `firebase functions:list --project wolfy-481609` shows only `test-skillsMcp`.
+  3. Re-run `node functions/verify-skills-mcp.cjs` after any further edits.
+
+---
+
+## 52. Rating survey — comment required for "ใช้ได้ แต่ต้องปรับเพิ่ม" too (2026-12-09)
+
+Extends the §49 rule (comment required only when Q1 = "ใช้ไม่ได้") to also require a comment when Q1 =
+**"ใช้ได้ แต่ต้องปรับเพิ่ม" (`needs_work`)** — unlike `unusable`, Q2 (the 4-row outcomes grid) is still shown and
+still required for `needs_work`; only the comment gate changed.
+- `src/lib/ratingSurvey.js` `surveyComplete()`: comment required when `usability` is `unusable` **or** `needs_work`;
+  outcomes still only skipped for `unusable`.
+- `functions/ratingSurveyRules.js` `checkSurvey()`: same gate, server-side (one reason message per case).
+- `RatingSurveyModal.jsx`: `needComment` now covers both answers; placeholder text differs per case
+  ("บอกเหตุผลที่ใช้งานไม่ได้" vs "บอกว่าต้องปรับส่วนไหนเพิ่ม").
+- No `firestore.rules`/schema change. Deploy: scoped `functions:submitRating` + hosting (only `submitRating` calls
+  `checkSurvey`; `feedbackReport` is unaffected). Test: `node functions/verify-rating-survey.cjs`.

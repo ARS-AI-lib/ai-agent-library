@@ -14,7 +14,7 @@ export default function RatingSurveyModal({ agent, isUpdate, initial, busy, erro
   const [comment, setComment] = useState(initial.comment || '');
   const noun = surveyNoun(agent);
   const showQ2 = usability && usability !== 'unusable';
-  const needComment = usability === 'unusable';
+  const needComment = usability === 'unusable' || usability === 'needs_work';
   const ready = rating >= 1 && surveyComplete(usability, outcomes, comment);
 
   // Escape closes only this popup, not the detail modal underneath.
@@ -92,7 +92,11 @@ export default function RatingSurveyModal({ agent, isUpdate, initial, busy, erro
         <div className="rs-q">
           <div className="rs-qt">Comment {needComment ? <span className="rs-req">*</span> : <span className="rs-opt">(optional)</span>}</div>
           <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000}
-            placeholder={needComment ? 'กรุณาให้เหตุผลที่ Agent/Skill นี้ใช้งานไม่ได้' : 'Add a comment (optional) — shown anonymously'} aria-label="Comment" />
+            placeholder={
+              usability === 'unusable' ? 'กรุณาให้เหตุผลที่ Agent/Skill นี้ใช้งานไม่ได้'
+                : usability === 'needs_work' ? 'กรุณาบอกว่าต้องปรับส่วนไหนเพิ่ม'
+                : 'Add a comment (optional) — shown anonymously'
+            } aria-label="Comment" />
         </div>
 
         {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}

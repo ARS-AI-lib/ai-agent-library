@@ -24,6 +24,8 @@
 
 **สถานะ:** ทุกอย่าง deploy แล้วและใช้งานจริง (ล่าสุด 2026-12-06: Rating survey popup + survey results ใน Feedback, คำอธิบายคำถาม Assessment, เลิกใช้ URL `wolfy-481609.web.app`; ก่อนหน้า 2026-12-01: แก้บั๊กปุ่มแจ้งเตือน re-assessment + หน้า review บล็อกรายการอื่น,
 CLAUDE.md §44) อยู่ในโหมด **เฝ้าดู + บำรุงรักษา** ไม่มีงานสร้างใหญ่ค้าง
+⏸️ **ข้อยกเว้น:** Library MCP server (install skills จาก Claude Code/Codex ฯลฯ) สร้างเสร็จและ verify บน test site แล้ว
+แต่**ยังไม่ merge เข้า main/prod โดยตั้งใจ** — พักไว้บน branch `feat/mcp-skills-server` ดู CLAUDE.md §51
 
 ---
 
