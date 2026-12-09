@@ -1946,6 +1946,16 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
   and its owner must still hold a role on an `@arise.tech` / `@infinitaskt.com` account (else 403). A `curl` carries no
   credentials of its own, so who is downloading cannot be proven — single use + 10 min + 256-bit ticket + this re-check.
 - **Install prompt** on the skill detail now includes the Library id (names are not unique) and shows the invoke name.
+- **Usability batch (2026-12-10):** (B) tool `check_updates` — the AI reads each `.ailib.json` it wrote and passes
+  `{agentId, version}`; the server answers up-to-date / update-available / unavailable / not-found and tells the AI to
+  ask before calling `install_skill` again (`installRules.updateStatus`). (C) `search_skills` is hybrid like ALPHA's
+  `capability_search` (§18): keyword arm + embedding arm over `/agentVectors` (5-min cache), fused by reciprocal rank
+  (`skillsMcp/searchRules.js`); if Vertex/the index fails it falls back to keywords. Verified on test with a Thai-only
+  query that finds English skills. Rows now carry `version`. (D) `functions/notify-uninstallable-skills.cjs` — Inbox
+  notice per creator listing their skills that fail the package check, with the reason and fix in Thai
+  (`skillsMcp/packageNotice.js`); dry-run default; skips archived / unapproved / `internalTool`. Prod dry-run: 8 skills,
+  17 people (`epic-story-summarizer`/`story-generator` alone have 10 creators). ⛔ Do not `--apply` on prod before MCP
+  is live there. Next (designed, not built): login with Google (OAuth) instead of tokens.
 - **To finish before prod:**
   1. Decide whether the Claude Desktop tab should exist at all, given it is unverified.
   2. Deploy to prod in order: Firestore rules (new `/mcpTokens` deny-all block) via Console (named DB `ai-agent-lib`) →
