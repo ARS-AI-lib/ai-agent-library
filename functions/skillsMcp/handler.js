@@ -5,7 +5,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
 const { z } = require('zod');
 const { hashToken, looksLikeToken, checkToken } = require('./tokenRules');
-const { TARGET_KEYS, inspectSkillPackage, installInstructions, isInstallable, markerFile, zipPackage, inlineOk, DOWNLOAD_TTL_MS } = require('./installRules');
+const { TARGET_KEYS, inspectSkillPackage, installInstructions, isInstallable, markerFile, zipPackage, inlineOk, updateStatus, DOWNLOAD_TTL_MS } = require('./installRules');
 
 const text = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
 const fail = (msg) => ({ isError: true, content: [{ type: 'text', text: msg }] });
@@ -14,7 +14,7 @@ function buildServer(ds, user, origin) {
   const server = new McpServer({ name: 'ai-agent-library', version: '1.0.0' });
 
   server.registerTool('search_skills', {
-    description: 'Search the company AI Agent Library for skills that can be installed. Returns only installable skills.',
+    description: 'Search the company AI Agent Library for skills that can be installed. Matches by meaning as well as keywords, so a question in Thai finds English skills and vice versa. Returns only installable skills.',
     inputSchema: { query: z.string().min(1).max(200).describe('What the skill should do, in any language'), limit: z.number().int().min(1).max(20).optional() },
   }, async ({ query, limit }) => {
     const rows = await ds.searchSkills(query, limit || 10);
@@ -27,6 +27,23 @@ function buildServer(ds, user, origin) {
   }, async ({ id }) => {
     const row = await ds.getSkill(id);
     return row ? text(row) : fail('Skill not found.');
+  });
+
+  server.registerTool('check_updates', {
+    description: 'Check whether skills installed from the AI Agent Library have a newer version. First read the .ailib.json file inside each skill folder that was installed from ai-lib (Claude Code: ~/.claude/skills/*/.ailib.json) and pass its agentId and version. If there are none, tell the user nothing was installed from ai-lib yet. Never installs anything: ask the user which skills to update, then call install_skill for each.',
+    inputSchema: { installed: z.array(z.object({ agentId: z.string().min(1).max(200), version: z.number().int().min(0).max(100000) })).min(1).max(50) },
+  }, async ({ installed }) => {
+    const rows = [];
+    for (const it of installed) {
+      const agent = await ds.getAgent(it.agentId);
+      rows.push({ agentId: it.agentId, libraryName: agent?.agentName || null, installedVersion: it.version, ...updateStatus(agent, it.version) });
+    }
+    const n = rows.filter((r) => r.status === 'update-available').length;
+    return text({
+      summary: n ? `${n} of ${rows.length} installed skill(s) have a newer version.` : 'Everything checked is up to date.',
+      skills: rows,
+      ...(n ? { next: 'Ask the user which skills to update, then call install_skill with the same agentId for each (the installed files are replaced).' } : {}),
+    });
   });
 
   server.registerTool('install_skill', {

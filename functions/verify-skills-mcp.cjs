@@ -28,6 +28,26 @@ eq(T.checkToken(good, { role: 'user', email: 'a@arise.tech.evil.com' }, now).ok,
 eq(T.isCompanyEmail('X@INFINITASKT.com'), true, 'case-insensitive company email');
 eq(T.cleanLabel('  \u0007 my laptop  '), 'my laptop', 'label cleaned');
 
+// ── search ranking (hybrid) + update status
+const R = require('./skillsMcp/searchRules');
+const rowsS = [
+  { id: 'tc', a: { agentName: 'Test Case Generator', description: 'writes test cases from requirements' } },
+  { id: 'fg', a: { agentName: 'Figma Use', description: 'design in figma' } },
+  { id: 'rn', a: { agentName: 'Release Note Writer', description: 'summarise a release' } },
+];
+eq(R.lexicalRank(rowsS, 'test case'), ['tc'], 'keyword arm: only literal matches, best first');
+eq(R.lexicalRank(rowsS, 'เขียนเทสเคส'), [], 'keyword arm finds nothing for a Thai question');
+const vecs = new Map([['tc', [1, 0]], ['fg', [0, 1]], ['rn', [0.2, 0.9]]]);
+eq(R.semanticRank([0.9, 0.1], vecs, ['tc', 'fg', 'rn']), ['tc', 'rn', 'fg'], 'embedding arm ranks by cosine');
+eq(R.semanticRank([1, 0], vecs, ['tc', 'zz']), ['tc'], 'items without a vector are skipped');
+eq(R.fuse([['a', 'b'], ['b', 'c']], 5), ['b', 'a', 'c'], 'fusion: a hit in both arms floats up');
+eq(R.fuse([[], ['x', 'y']], 1), ['x'], 'fusion: semantic-only hits still come back (Thai → English), capped by limit');
+eq(R.fuse([[], []], 5), [], 'fusion: nothing → nothing');
+const baseS = { approvalStatus: 'approved', archived: false, endpointFile: { name: 'x.zip', storagePath: 'p', skillPackage: { ok: true, name: 'x' } } };
+const up = (v) => I.updateStatus({ ...baseS, endpointFileVersion: v }, 2);
+eq([up(3).status, up(2).status, up(undefined).status, I.updateStatus(null, 1).status], ['update-available', 'up-to-date', 'up-to-date', 'not-found'], 'updateStatus: newer / same / missing version / gone');
+eq(I.updateStatus({ ...baseS, archived: true, endpointFileVersion: 4 }, 1), { status: 'unavailable', reason: 'archived', latestVersion: 4 }, 'updateStatus: a skill that is no longer installable says why');
+
 // ── expiry reminders
 const X = require('./skillsMcp/tokenExpiry');
 const { runExpiryAlerts } = require('./skillsMcp/expiryRun');
@@ -115,7 +135,7 @@ const installed = [];
 const ds = {
   searchSkills: async (q) => (q.includes('meeting') ? [{ id: 'a1', name: 'Meeting Summarizer' }] : []),
   getSkill: async (id) => (id === 'a1' ? { id, name: 'Meeting Summarizer', installable: true } : null),
-  getAgent: async (id) => (id === 'a1' ? base : id === 'p1' ? { ...base, approvalStatus: 'pending' } : null),
+  getAgent: async (id) => (id === 'a1' ? base : id === 'p1' ? { ...base, approvalStatus: 'pending' } : id === 'u1' ? { ...base, endpointFileVersion: 3 } : null),
   readFile: async (p) => Buffer.from(p === 'big' ? bigZip : zip),
   recordInstall: async (id, u, v) => { installed.push([id, u.uid, v]); },
   createDownloadTicket: async (agentId, uid, _ttl, tokenHash) => { const t = `dl_${'t'.repeat(30)}${tickets.size}`; tickets.set(t, { agentId, uid, tokenHash, used: false }); return t; },
@@ -154,7 +174,7 @@ server.listen(0, async () => {
   eq((await call(port, rpc(1, 'tools/list', {}), 'Bearer ailib_' + 'x'.repeat(43))).code, 401, 'unknown token → 401');
   eq((await call(port, null, A, 'GET')).code, 405, 'GET → 405 (stateless)');
   const list = dataOf(await call(port, rpc(1, 'tools/list', {}), A));
-  eq(list.result.tools.map((t) => t.name).sort(), ['get_skill', 'install_skill', 'search_skills'], 'exposes exactly three tools');
+  eq(list.result.tools.map((t) => t.name).sort(), ['check_updates', 'get_skill', 'install_skill', 'search_skills'], 'exposes exactly the four tools');
   const s = dataOf(await call(port, rpc(2, 'tools/call', { name: 'search_skills', arguments: { query: 'meeting notes' } }), A));
   eq(JSON.parse(s.result.content[0].text)[0].id, 'a1', 'search_skills finds the skill');
   const g = dataOf(await call(port, rpc(3, 'tools/call', { name: 'get_skill', arguments: { id: 'nope' } }), A));
@@ -182,6 +202,8 @@ server.listen(0, async () => {
   eq([n.result.isError, installed.length], [true, 3], 'a pending skill cannot be installed and is not recorded (3 = a1, a1 again, b1 above)');
   const badTool = dataOf(await call(port, rpc(6, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'vim' } }), A));
   eq(!!(badTool.error || badTool.result?.isError), true, 'unknown tool name is rejected');
+  const cu = JSON.parse(dataOf(await call(port, rpc(11, 'tools/call', { name: 'check_updates', arguments: { installed: [{ agentId: 'a1', version: 1 }, { agentId: 'u1', version: 1 }, { agentId: 'nope', version: 1 }, { agentId: 'p1', version: 1 }] } }), A)).result.content[0].text);
+  eq([cu.skills.map((x) => x.status), /1 of 4/.test(cu.summary), /install_skill/.test(cu.next || '')], [['up-to-date', 'update-available', 'not-found', 'unavailable'], true, true], 'check_updates: per-skill status through the handler, tells the AI to ask before installing');
   limited = true;
   eq((await call(port, rpc(7, 'tools/list', {}), A)).code, 429, 'rate limit → 429');
   tokenDoc.revokedAt = ts(now);

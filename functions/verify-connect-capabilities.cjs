@@ -29,7 +29,7 @@ for (const c of caps) {
 const by = Object.fromEntries(caps.map((c) => [c.key, c]));
 const upd = by.update ? `${by.update.summary} ${by.update.how.join(' ')}` : '';
 ok(upd.includes('ติดตั้งซ้ำ'), 'update says install again');
-ok(!upd.includes('check_updates'), 'update does not promise check_updates');
+ok(upd.includes('.ailib.json'), 'update explains the .ailib.json check');
 ok(!!by.install && by.install.how.join(' ').includes('~/.claude/skills/'), 'install mentions Claude Code folder');
 
 console.log(fails ? `FAIL ${fails}/${n}` : `PASS ${n}/${n}`);

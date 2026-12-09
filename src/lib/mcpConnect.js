@@ -33,8 +33,8 @@ export const TOOL_NOTE = {
   other: 'เพิ่ม MCP server แบบ remote (Streamable HTTP) ในเครื่องมือของคุณด้วยค่าด้านล่าง ถ้าเครื่องมือรองรับ',
 };
 
-// What the Library MCP can do, shown as collapsible rows on the Connect page. There are only 3 MCP tools
-// (search_skills, get_skill, install_skill) — "Update" is install-again, there is no version-check tool.
+// What the Library MCP can do, shown as collapsible rows on the Connect page. MCP tools: search_skills, get_skill,
+// install_skill, check_updates (an update itself = install again).
 export const CAPABILITIES = [
   {
     key: 'search',
@@ -69,13 +69,13 @@ export const CAPABILITIES = [
   },
   {
     key: 'update',
-    label: 'Update',
-    summary: 'รับไฟล์ล่าสุดของ Skill ที่เคยติดตั้งแล้ว',
+    label: 'Check updates',
+    summary: 'เช็คว่า Skill ที่ติดตั้งไว้มีเวอร์ชันใหม่ไหม และอัปเดต',
     how: [
-      'สั่งติดตั้งซ้ำเพื่อรับไฟล์ล่าสุด ไฟล์เดิมในโฟลเดอร์ของ Skill จะถูกเขียนทับ',
-      'ระบบยังไม่แจ้งเตือนเมื่อมีเวอร์ชันใหม่ ถ้าอยากรู้ว่ามีของใหม่ไหม ให้ดูวันที่อัปเดตใน Library หรือสั่งติดตั้งซ้ำเป็นระยะ',
+      'สั่งให้ AI เช็คอัปเดต AI จะอ่านไฟล์ .ailib.json ในโฟลเดอร์ของ Skill ที่ติดตั้งผ่าน ai-lib แล้วบอกว่าตัวไหนมีเวอร์ชันใหม่ (ยังไม่ติดตั้งอะไรให้จนกว่าคุณจะตอบตกลง)',
+      'ตัวไหนอยากอัปเดต ให้สั่งติดตั้งซ้ำ ไฟล์เดิมในโฟลเดอร์ของ Skill จะถูกเขียนทับ',
     ],
-    prompt: 'Install the skill "<name>" from ai-lib again',
+    prompt: 'Check ai-lib for updates to my installed skills',
   },
 ];
 

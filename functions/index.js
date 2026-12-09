@@ -2958,6 +2958,7 @@ const mcpDataSource = makeMcpDataSource({
   db, FieldValue,
   readBucketFile: async (path) => (await getStorage(adminApp).bucket(BUCKET).file(path).download())[0],
   weekKey: () => bangkokWeekKey(),
+  embedQuery: async (text) => (await embedTexts(ai, [text], 'RETRIEVAL_QUERY'))[0] || null,
 });
 exports.skillsMcp = onRequest(
   { cors: false, timeoutSeconds: 60, memory: '512MiB', invoker: 'public' },

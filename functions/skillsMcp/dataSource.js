@@ -2,21 +2,31 @@
 const { randomBytes } = require('crypto');
 const { isInstallable } = require('./installRules');
 const { hashToken } = require('./tokenRules');
-
-const norm = (s) => String(s || '').toLowerCase();
+const { lexicalRank, semanticRank, fuse } = require('./searchRules');
 
 function row(id, a) {
   return {
     id, name: a.agentName || '', skillName: a.endpointFile?.skillPackage?.ok ? a.endpointFile.skillPackage.name : null,
+    version: a.endpointFileVersion || 1,
     description: String(a.description || '').slice(0, 300), owner: a.owner || '',
     status: a.devProgress === 100 || String(a.devProgress) === '100%' ? 'Ready to Use' : 'In development',
     file: a.endpointFile ? { name: a.endpointFile.name, size: a.endpointFile.size } : null,
   };
 }
 
-/** deps: { db, FieldValue, readBucketFile(path)->Buffer, weekKey() } */
-function makeDataSource({ db, FieldValue, readBucketFile, weekKey }) {
+/** deps: { db, FieldValue, readBucketFile(path)->Buffer, weekKey(), embedQuery(text)->number[]|null (optional) } */
+function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery }) {
   let cache = { at: 0, rows: [] };
+  let vecCache = { at: 0, map: new Map() };
+  /** /agentVectors → Map(id → vector), refreshed every 5 minutes (≈ 400 docs × 256 numbers). */
+  async function vectors() {
+    if (Date.now() - vecCache.at < 300e3) return vecCache.map;
+    const snap = await db.collection('agentVectors').get();
+    const map = new Map();
+    snap.forEach((d) => { const v = d.data().v; if (Array.isArray(v)) map.set(d.id, v); });
+    vecCache = { at: Date.now(), map };
+    return map;
+  }
   async function installable() {
     if (Date.now() - cache.at < 60e3) return cache.rows;
     const snap = await db.collection('agents').where('approvalStatus', '==', 'approved').get();
@@ -27,13 +37,18 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey }) {
   }
   return {
     async searchSkills(query, limit) {
-      const words = norm(query).split(/\s+/).filter((w) => w.length > 1);
-      const scored = (await installable()).map(({ id, a }) => {
-        const name = norm(a.agentName); const rest = norm([a.description, a.owner, a.category, a.coreAbility, a.relatedRole].flat().join(' '));
-        const s = words.reduce((n, w) => n + (name.includes(w) ? 3 : 0) + (rest.includes(w) ? 1 : 0), 0);
-        return { id, a, s };
-      }).filter((x) => x.s > 0).sort((x, y) => y.s - x.s).slice(0, limit);
-      return scored.map(({ id, a }) => row(id, a));
+      const rows = await installable();
+      const byId = new Map(rows.map((r) => [r.id, r.a]));
+      const lex = lexicalRank(rows, query);
+      let sem = [];
+      if (embedQuery) {
+        // The embedding arm is an addition: if Vertex or the index is unavailable the keyword result still stands.
+        try {
+          const qv = await embedQuery(String(query).slice(0, 500));
+          if (qv) sem = semanticRank(qv, await vectors(), rows.map((r) => r.id));
+        } catch (e) { console.error('mcp semantic search failed:', e.message); }
+      }
+      return fuse([lex, sem], limit).map((id) => row(id, byId.get(id)));
     },
     async getSkill(id) {
       const snap = await db.collection('agents').doc(String(id)).get();

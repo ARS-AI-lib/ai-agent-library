@@ -139,6 +139,15 @@ function isInstallable(agent) {
   return { ok: true, ext, name: pkg.name };
 }
 
+/** Update status of one installed skill (the AI read agentId + version from its .ailib.json). */
+function updateStatus(agent, installedVersion) {
+  if (!agent) return { status: 'not-found' };
+  const latestVersion = agent.endpointFileVersion || 1;
+  const ok = isInstallable(agent);
+  if (!ok.ok) return { status: 'unavailable', reason: ok.reason, latestVersion };
+  return { status: latestVersion > (Number(installedVersion) || 1) ? 'update-available' : 'up-to-date', latestVersion, skillName: ok.name };
+}
+
 /** The marker the AI writes next to SKILL.md, so a later install of the same Library item is an update. */
 function markerFile(agentId, version) {
   return { path: MARKER_FILE, content: JSON.stringify({ source: 'ai-agent-library', agentId, version: version || 1 }, null, 2), encoding: 'utf8' };
@@ -195,5 +204,5 @@ function installInstructions({ tool, name, agentId, files, url }) {
 module.exports = {
   MAX_TOTAL_BYTES, MAX_FILES, MAX_NAME, INSTALLABLE_EXT, MARKER_FILE, TARGETS, TARGET_KEYS, INLINE_MAX_CHARS, DOWNLOAD_TTL_MS,
   safeRelPath, skillName, parseFrontmatter, inspectSkillPackage, packageSummary, isInstallable, markerFile, installInstructions,
-  zipPackage, inlineOk,
+  zipPackage, inlineOk, updateStatus,
 };
