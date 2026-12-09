@@ -9,8 +9,18 @@
 .cn-help { font-size: 12px; color: var(--mu); margin-top: 8px; line-height: 1.6; }
 .cn-fresh { margin-top: 12px; padding: 12px 14px; border: 1px solid #f5d9a8; background: #fff8ea; border-radius: 10px; font-size: 12.5px; color: #7a4a05; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 :root[data-theme="dark"] .cn-fresh { background: rgba(245,166,35,.1); border-color: rgba(245,166,35,.35); color: #f5c97a; }
-.cn-fresh code, .cn-code { display: block; width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--bd-soft); color: var(--tx); overflow-x: auto; white-space: pre; word-break: normal; }
-.cn-code { margin: 10px 0 8px; }
+.cn-fresh .cn-copybox { width: 100%; }
+/* Text box with a copy icon at the right end */
+.cn-copybox { position: relative; display: flex; align-items: stretch; width: 100%; box-sizing: border-box; border: 1px solid var(--bd-soft); border-radius: 8px; background: var(--bg); margin: 8px 0; }
+.cn-copybox code { flex: 1; min-width: 0; display: block; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.6; padding: 10px 12px; color: var(--tx); overflow-x: auto; white-space: pre; background: none; border: 0; }
+.cn-copyicon { flex: none; width: 40px; display: flex; align-items: center; justify-content: center; border: 0; border-left: 1px solid var(--bd-soft); border-radius: 0 8px 8px 0; background: var(--sf); color: var(--tx2); cursor: pointer; }
+.cn-copyicon:hover { color: var(--accent); background: var(--accent-tint, rgba(47,107,255,.07)); }
+.cn-copyicon.done { color: #1d7a4d; }
+.cn-copyicon:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cn-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
 .cn-actions { white-space: nowrap; display: flex; gap: 6px; }
 .cn-bad { color: #b3261e; font-weight: 600; }
+
+/* Inside the popup (.mbox.xl) */
+.mbox.xl .cn-page { max-width: none; padding: 22px 26px 30px; }
+@media (max-width: 640px) { .mbox.xl .cn-page { padding: 16px 12px 24px; } }
