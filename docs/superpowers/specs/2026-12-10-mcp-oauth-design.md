@@ -1,6 +1,6 @@
 # MCP: sign in with Google instead of a personal token — design (2026-12-10)
 
-Status: **draft for approval** · branch `feat/mcp-skills-server` · builds on `2026-12-09-skills-mcp-server-design.md`
+Status: **approved 2026-12-10** (redirect allowlist, 90-day idle grant, personal tokens kept as Advanced — all as recommended) · branch `feat/mcp-skills-server` · builds on `2026-12-09-skills-mcp-server-design.md`
 
 ## Intent
 Connecting an AI tool today means: create a token on `/connect`, copy it, run a terminal command with the token in it,
@@ -53,7 +53,7 @@ AI tool ──POST /oauth/token (refresh_token) ─▶ new access + NEW refresh 
   SPA route (`main.jsx`) — must not be rewritten to the function. Pure rules in `functions/skillsMcp/oauthRules.js`.
 - **Clients** `/mcpOAuthClients/{clientId}` = `{ name, redirectUris[], createdAt, lastUsedAt }`. Registration is open
   (the standard needs it) but rate-limited per IP and **redirect URIs must be on the allowlist** (below).
-- **Redirect allowlist (theirs — recommended):** loopback only (`http://localhost:*`, `http://127.0.0.1:*`, any port, per
+- **Redirect allowlist (approved):** loopback only (`http://localhost:*`, `http://127.0.0.1:*`, any port, per
   RFC 8252 — Claude Code, Codex and other CLIs) and `https://claude.ai/api/mcp/auth_callback` +
   `https://claude.com/api/mcp/auth_callback` (Claude Desktop / claude.ai). Without an allowlist, anyone can register an
   app that sends the code to their own website and phish a colleague into clicking Allow.
@@ -67,14 +67,14 @@ AI tool ──POST /oauth/token (refresh_token) ─▶ new access + NEW refresh 
 - **Tokens:** access token = 1 hour, stored like today in `/mcpTokens/{sha256}` with `kind:'oauth'`, `clientId`,
   `grantId`; prefix `ailibo_` (`looksLikeToken` accepts both prefixes). Refresh token = rotated on every use, stored in
   `/mcpOAuthRefresh/{sha256}` with `grantId`; replaying a used refresh token revokes the whole grant (theft detection).
-- **Session length (theirs — recommended):** a grant stays alive while used and dies after **90 days without use**
+- **Session length (approved):** a grant stays alive while used and dies after **90 days without use**
   (same number as personal tokens). Every refresh re-checks role + company email, so removing someone's role cuts
   them off within an hour.
 - **Grants** `/mcpOAuthGrants/{grantId}` = `{ uid, email, clientId, clientName, createdAt, lastUsedAt, revokedAt }` —
   this is what `/connect` lists as "Connected apps" with Revoke (revokes refresh + live access tokens).
 - **Download links:** the ticket stores `grantId` (OAuth) or `tokenHash` (personal token); the re-check uses the grant,
   so a link issued in the last minutes of a 1-hour access token still works.
-- **Personal tokens stay (theirs — recommended)** as "Advanced" on `/connect` for tools without OAuth support. Expiry
+- **Personal tokens stay (approved)** as "Advanced" on `/connect` for tools without OAuth support. Expiry
   reminders keep applying to them only; OAuth needs none (it renews itself; after 90 idle days the tool just opens the
   browser again).
 - **`/connect` page:** main path becomes "Add the server by URL" (per tool: command / Desktop steps), then "Connected
