@@ -17,6 +17,16 @@
 .cn-copyicon:hover { color: var(--accent); background: var(--accent-tint, rgba(47,107,255,.07)); }
 .cn-copyicon.done { color: #1d7a4d; }
 .cn-copyicon:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cn-cap { border-top: 1px solid var(--bd-soft); padding: 2px 0; }
+.cn-cap:first-of-type { border-top: 0; }
+.cn-cap summary { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 9px 0; cursor: pointer; list-style: none; font-size: 13px; color: var(--tx); }
+.cn-cap summary::-webkit-details-marker { display: none; }
+.cn-cap summary::before { content: '▸'; color: var(--mu); font-size: 11px; transition: transform .15s; }
+.cn-cap[open] summary::before { transform: rotate(90deg); }
+.cn-cap summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.cn-cap-sum { color: var(--mu); font-size: 12.5px; }
+.cn-cap-how { margin: 0 0 4px 20px; padding: 0; font-size: 12.5px; color: var(--tx2); line-height: 1.7; }
+.cn-cap .cn-copybox { margin: 6px 0 10px 20px; width: calc(100% - 20px); }
 .cn-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
 .cn-actions { white-space: nowrap; display: flex; gap: 6px; }
 .cn-bad { color: #b3261e; font-weight: 600; }

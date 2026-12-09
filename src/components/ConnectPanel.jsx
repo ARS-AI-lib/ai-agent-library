@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { failMsg } from '../lib/copy';
 import { fmtDate } from '../lib/agentUtils';
-import { TOOLS, TOOL_NOTE, mcpUrl, setupCommand, daysLeft } from '../lib/mcpConnect';
+import { TOOLS, TOOL_NOTE, CAPABILITIES, mcpUrl, setupCommand, daysLeft } from '../lib/mcpConnect';
 import CopyBox from './CopyBox';
 import '../styles/Connect.css';
 
@@ -48,6 +48,18 @@ export default function ConnectPanel() {
         “Install the skill … from ai-lib” ได้เลย (เฉพาะ Skill ที่อนุมัติแล้วและมีไฟล์ zip หรือ md ใน Library)</p>
 
       {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}
+
+      <section className="cn-sec">
+        <h2>What you can do</h2>
+        <div className="cn-help" style={{ marginTop: 0, marginBottom: 8 }}>เมื่อเชื่อมต่อแล้ว สั่งให้ AI ทำสิ่งเหล่านี้ได้ กดแต่ละหัวข้อเพื่อดูวิธี</div>
+        {CAPABILITIES.map((c) => (
+          <details className="cn-cap" key={c.key}>
+            <summary><b>{c.label}</b><span className="cn-cap-sum">{c.summary}</span></summary>
+            <ul className="cn-cap-how">{c.how.map((h) => <li key={h}>{h}</li>)}</ul>
+            <CopyBox text={c.prompt} label="Copy prompt" />
+          </details>
+        ))}
+      </section>
 
       <section className="cn-sec">
         <h2>1. Create a token</h2>
