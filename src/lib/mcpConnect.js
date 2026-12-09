@@ -27,6 +27,52 @@ export const TOOL_NOTE = {
   other: 'เพิ่ม MCP server แบบ remote (Streamable HTTP) ในเครื่องมือของคุณด้วยค่าด้านล่าง ถ้าเครื่องมือรองรับ',
 };
 
+// What the Library MCP can do, shown as collapsible rows on the Connect page. There are only 3 MCP tools
+// (search_skills, get_skill, install_skill) — "Update" is install-again, there is no version-check tool.
+export const CAPABILITIES = [
+  {
+    key: 'search',
+    label: 'Search',
+    summary: 'ค้นหา Skill ที่ติดตั้งได้จาก Library',
+    how: [
+      'บอก AI ว่าต้องการ Skill แบบไหน จะใช้ภาษาไทยหรืออังกฤษก็ได้',
+      'ผลลัพธ์มีเฉพาะ Skill ที่อนุมัติแล้วและติดตั้งได้ แสดงชื่อ คำอธิบายสั้น เจ้าของ และสถานะ',
+    ],
+    prompt: 'Search ai-lib for skills that help with <topic>',
+  },
+  {
+    key: 'details',
+    label: 'Get details',
+    summary: 'ดูรายละเอียดของ Skill และตรวจว่าติดตั้งได้ไหม',
+    how: [
+      'ระบุชื่อหรือ id ของ Skill ที่สนใจ',
+      'AI จะบอกรายละเอียด ไฟล์ที่มี และเหตุผลถ้าติดตั้งไม่ได้ (เช่น ยังไม่อนุมัติ หรือไม่มีไฟล์ zip/md)',
+    ],
+    prompt: 'Show details of the skill "<name>" from ai-lib',
+  },
+  {
+    key: 'install',
+    label: 'Install',
+    summary: 'ติดตั้ง Skill ลงในเครื่องของคุณ',
+    how: [
+      'ติดตั้งได้เฉพาะ Skill ที่อนุมัติแล้วและมีไฟล์ zip หรือ md ใน Library',
+      'เซิร์ฟเวอร์ส่งไฟล์ให้ AI แล้ว AI เป็นฝ่ายเขียนไฟล์ลงเครื่อง Claude Code จะเขียนที่ ~/.claude/skills/<ชื่อ skill>/',
+      'เครื่องมืออื่นที่ไม่ระบุโฟลเดอร์ AI จะถามคุณว่าจะวางไว้ที่ไหน',
+    ],
+    prompt: 'Install the skill "<name>" from ai-lib',
+  },
+  {
+    key: 'update',
+    label: 'Update',
+    summary: 'รับไฟล์ล่าสุดของ Skill ที่เคยติดตั้งแล้ว',
+    how: [
+      'สั่งติดตั้งซ้ำเพื่อรับไฟล์ล่าสุด ไฟล์เดิมในโฟลเดอร์ของ Skill จะถูกเขียนทับ',
+      'ระบบยังไม่แจ้งเตือนเมื่อมีเวอร์ชันใหม่ ถ้าอยากรู้ว่ามีของใหม่ไหม ให้ดูวันที่อัปเดตใน Library หรือสั่งติดตั้งซ้ำเป็นระยะ',
+    ],
+    prompt: 'Install the skill "<name>" from ai-lib again',
+  },
+];
+
 /** "install the skill …" prompt the user types to their AI tool. */
 export function installPrompt(skillName) { return `Install the skill "${skillName}" from ai-lib`; }
 
