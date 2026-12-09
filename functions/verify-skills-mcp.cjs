@@ -48,6 +48,12 @@ const up = (v) => I.updateStatus({ ...baseS, endpointFileVersion: v }, 2);
 eq([up(3).status, up(2).status, up(undefined).status, I.updateStatus(null, 1).status], ['update-available', 'up-to-date', 'up-to-date', 'not-found'], 'updateStatus: newer / same / missing version / gone');
 eq(I.updateStatus({ ...baseS, archived: true, endpointFileVersion: 4 }, 1), { status: 'unavailable', reason: 'archived', latestVersion: 4 }, 'updateStatus: a skill that is no longer installable says why');
 
+// ── creator notice
+const N = require('./skillsMcp/packageNotice');
+eq(['no SKILL.md in the package', 'more than one skill in the package (several SKILL.md at the same level)', 'SKILL.md has no frontmatter (--- name / description ---)', 'SKILL.md frontmatter has no name', 'the package has more than 300 files', 'the package is larger than 5 MB when unpacked', 'something new'].map((r) => /SKILL\.md|หลาย|frontmatter|ใหญ่เกิน|something new/.test(N.describeReason(r).why)), [true, true, true, true, true, true, true], 'every package reason maps to plain Thai (unknown ones pass through)');
+const nt = N.renderNotice({ displayName: 'Anurak T', items: [{ id: 'x1', name: 'Doc Keeper', reason: 'the package has more than 300 files' }, { id: 'x2', name: 'smoke-gen', reason: 'SKILL.md has no frontmatter (--- name / description ---)' }], origin: 'https://lib' });
+eq([/2 รายการ/.test(nt.subject), /Doc Keeper/.test(nt.text), /smoke-gen/.test(nt.text), nt.link, /Manage Endpoint File/.test(nt.html), nt.cardLines.length], [true, true, true, 'https://lib/?agent=x1', true, 4], 'notice lists each item with its reason and fix, links to the first item');
+
 // ── expiry reminders
 const X = require('./skillsMcp/tokenExpiry');
 const { runExpiryAlerts } = require('./skillsMcp/expiryRun');
