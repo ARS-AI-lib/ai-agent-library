@@ -1930,9 +1930,12 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
   the Project / Task cell ("MCP install · ×N") — no Source column (removed on purpose, §35).
 - **Test data:** `node functions/copy-prod-files-to-test.cjs [--apply]` copies production files of the test-DB sample
   into `test-endpointFiles/` (run after every `seed-test-db.cjs`). 2026-12-09: 14 files, 7 installable.
-- ⚠️ **Open problem — payload size:** install sends file contents inside the tool result. Claude Code caps MCP output
-  (~25k tokens): Figma Use Slide (29 KB zip → 72 KB text) already overflows into a file. Prod: 42 packages < 50 KB,
-  33 bigger (up to 1.2 MB). Needs a download-link delivery for large packages before this can ship.
+- **Delivery = one-time download link (2026-12-09):** Claude Code caps an MCP tool result (~25k tokens) — Figma Use
+  Slide (29 KB zip → 72 KB text) overflowed, and 33 of 77 prod packages are > 50 KB. So `install_skill` now issues a
+  single-use, 10-minute link `<site>/mcp/download/<ticket>` (ticket hash in server-only `/mcpDownloads`) serving the
+  re-rooted zip + `.ailib.json`; the AI runs `curl … && unzip -o …` into the skill folder. Packages ≤ 40k chars also
+  carry `files` inline (for tools without a shell); larger ones are link-only. Needs the `/mcp/**` hosting rewrite
+  (in `firebase.json` + `firebase.test.json`). Verified on test: Figma Use Slide installed (8 files), 2nd use → 410.
 - **To finish before prod:**
   1. Decide whether the Claude Desktop tab should exist at all, given it is unverified.
   2. Deploy to prod in order: Firestore rules (new `/mcpTokens` deny-all block) via Console (named DB `ai-agent-lib`) →
