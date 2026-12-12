@@ -12,7 +12,6 @@ import AssessmentResultsPage from './components/AssessmentResultsPage.jsx'
 import AssessBackfillPage from './components/AssessBackfillPage.jsx'
 import AssessmentBackfillPage from './components/AssessmentBackfillPage.jsx'
 import WorkshopPage from './components/WorkshopPage.jsx'
-import ConnectPage from './components/ConnectPage';
 import GuidePage from './components/GuidePage.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import NewVersionBanner from './components/NewVersionBanner.jsx'
@@ -37,7 +36,6 @@ const Root = path === '/timeline' ? TimelinePage
     : path === '/assessment-backfill' ? AssessmentBackfillPage
     : path === '/workshop' ? WorkshopPage
     : path === '/guide' ? GuidePage
-    : path === '/connect' ? ConnectPage
       : path.startsWith('/f/') ? FileDownloadPage
         : App;
 

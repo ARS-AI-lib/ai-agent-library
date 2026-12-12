@@ -19,7 +19,6 @@ import { agentApproveAreas } from '../lib/approveAreas';
 import useEscapeKey from '../hooks/useEscapeKey';
 import { recordAgentEvent, submitRating } from '../lib/agentEvents';
 import RatingSurveyModal from './RatingSurveyModal';
-import { isInstallableSkill, installPrompt } from '../lib/mcpConnect';
 import { handleEndpointClick, isLibraryFileUrl, markAgentReady, attachEndpointFile, validateUploadFile, formatBytes, listEndpointVersions, downloadEndpointFile, ACCEPT_ATTR, ALLOWED_EXT, MAX_UPLOAD_BYTES } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
 import { readStats, ratingDisplay, canRateAgent, STAR_LEVELS } from '../lib/agentStats';
@@ -1000,16 +999,6 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
                 </div>
               ))}
             </>
-          )}
-
-          {isInstallableSkill(agent) && (
-            <div className="v7-fb-h"><h3>Install in your AI tool</h3></div>
-          )}
-          {isInstallableSkill(agent) && (
-            <div className="v7-install-box">
-              <p>ติดตั้ง {type === 'skill' ? 'Skill' : 'Agent/Skill'} นี้ลง Claude Code, Codex หรือเครื่องมือ AI อื่นผ่าน MCP: เชื่อมเครื่องมือกับ Library หนึ่งครั้ง (<a href="/connect" target="_blank" rel="noopener noreferrer">Connect AI Tools</a>) แล้วพิมพ์สั่งในเครื่องมือว่า</p>
-              <code>{installPrompt(agent.agentName)}</code>
-            </div>
           )}
 
           {/* V7 Feedback & Review: histogram (counts, never an average —

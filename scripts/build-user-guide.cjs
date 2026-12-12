@@ -197,18 +197,6 @@ ${fig('attach')}
 </ul>`,
   },
   {
-    id: 'install-mcp', title: 'ติดตั้ง Skill ลงใน Claude Code / Codex (MCP)',
-    html: () => `
-<p>Skill ที่มีไฟล์ <code>.zip</code> หรือ <code>.md</code> ใน Library ติดตั้งลงเครื่องมือ AI ของคุณได้โดยตรง ไม่ต้องดาวน์โหลดและวางไฟล์เอง ใช้ได้กับเครื่องมือที่รองรับ MCP เช่น Claude Code และ Codex</p>
-<ul>
-  <li>เปิดเมนู ☰ แล้วเลือก <b>Connect AI Tools</b> (หรือเปิด <code>/connect</code>) กด <b>Create token</b> แล้วก๊อป token เก็บไว้ทันที เพราะระบบแสดงให้เห็นครั้งเดียว</li>
-  <li>เลือกแท็บเครื่องมือของคุณ ก๊อปคำสั่งตั้งค่าไปรันหนึ่งครั้ง แล้วเปิดเครื่องมือใหม่</li>
-  <li>สั่งเครื่องมือ เช่น <code>Install the skill "ชื่อ Skill" from ai-lib</code> เครื่องมือจะค้นหาและเขียนไฟล์ลงโฟลเดอร์ Skill ให้ (ในหน้ารายละเอียดของ Skill ที่ติดตั้งได้จะมีกล่อง <b>Install in your AI tool</b> บอกประโยคนี้)</li>
-  <li>token เป็นรหัสผ่านส่วนตัว อย่าแชร์ อายุ 30 วัน กด <b>Renew</b> ต่ออายุได้ หรือ <b>Revoke</b> เพื่อยกเลิก มีใช้พร้อมกันได้สูงสุด 5 อัน</li>
-  <li>ติดตั้งได้เฉพาะ Skill ที่อนุมัติแล้ว ไม่อยู่ใน Archive และมีไฟล์ zip หรือ md ใน Library Skill ที่เป็นลิงก์ภายนอกยังต้องเปิดลิงก์เอง</li>
-</ul>`,
-  },
-  {
     id: 'reassess', title: 'ขอ Re-assessment เมื่อแบบประเมินไม่ผ่าน',
     html: () => `
 <p>งานที่ตอบแบบประเมินแล้วไม่ผ่านจะขึ้นในแท็บ <b>Not passed assessment</b> ของ My Submissions ให้ตรวจข้อที่ติดป้าย Required หรือ Suggestion ก่อน แก้ปัญหาในตัวงานจริง แล้วจึงขอประเมินใหม่</p>

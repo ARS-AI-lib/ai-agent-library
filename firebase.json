@@ -26,13 +26,6 @@
       ],
       "rewrites": [
         {
-          "source": "/mcp",
-          "function": {
-            "functionId": "skillsMcp",
-            "region": "asia-southeast1"
-          }
-        },
-        {
           "source": "**",
           "destination": "/index.html"
         }

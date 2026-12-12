@@ -977,7 +977,3 @@ body.v7 .v7-brand-mark img { width: 34px; height: 34px; }
 .v7-si-orgs span { background: #c9d4e8; }
 .v7-si-foot { color: #6b7896; }
 @media (max-width: 760px) { .v7-si-logo { width: 76px; height: 76px; } }
-
-/* Install-in-AI-tool box in the skill detail (2026-12-09) */
-.v7-install-box { margin: 0 0 18px; padding: 12px 14px; border: 1px solid var(--bd-soft); border-radius: 12px; background: var(--bg); font-size: 12.5px; color: var(--tx2); line-height: 1.7; }
-.v7-install-box code { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--sf); border: 1px solid var(--bd-soft); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--tx); overflow-x: auto; }
