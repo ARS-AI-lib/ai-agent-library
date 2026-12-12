@@ -19,6 +19,9 @@ import { agentApproveAreas } from '../lib/approveAreas';
 import useEscapeKey from '../hooks/useEscapeKey';
 import { recordAgentEvent, submitRating } from '../lib/agentEvents';
 import RatingSurveyModal from './RatingSurveyModal';
+import { isInstallableSkill, installPrompt } from '../lib/mcpConnect';
+import CopyBox from './CopyBox';
+import ConnectModal from './ConnectModal';
 import { handleEndpointClick, isLibraryFileUrl, markAgentReady, attachEndpointFile, validateUploadFile, formatBytes, listEndpointVersions, downloadEndpointFile, ACCEPT_ATTR, ALLOWED_EXT, MAX_UPLOAD_BYTES } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
 import { readStats, ratingDisplay, canRateAgent, STAR_LEVELS } from '../lib/agentStats';
@@ -93,6 +96,7 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
   const [myComment, setMyComment] = useState('');
   const [mySurvey, setMySurvey] = useState({ usability: '', outcomes: {} });
   const [rateOpen, setRateOpen] = useState(false);
+  const [connectOpen, setConnectOpen] = useState(false);
   const [pendingStar, setPendingStar] = useState(0);   // star clicked, not saved until the popup is submitted
   const [rating, setRating] = useState(false);
   useEscapeKey(onClose);
@@ -946,6 +950,16 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
               Comments are peer-ANONYMOUS by data shape — the /reviews docs
               carry no uid at all (the identified copy lives in /agentRatings,
               readable only by its author and admin). */}
+          {isInstallableSkill(agent) && (
+            <>
+              <div className="msec">Install in your AI tool</div>
+              <div className="v7-install-box">
+                <p>ติดตั้ง {type === 'skill' ? 'Skill' : 'Agent/Skill'} นี้ลง Claude Code, Codex หรือเครื่องมือ AI อื่นผ่าน MCP: เชื่อมเครื่องมือกับ Library หนึ่งครั้งที่ <button type="button" className="v7-link-btn" onClick={() => setConnectOpen(true)}>Connect AI Tools</button> แล้วพิมพ์สั่งในเครื่องมือว่า</p>
+                <CopyBox text={installPrompt(agent.agentName)} label="Copy prompt" />
+              </div>
+            </>
+          )}
+          {connectOpen && <ConnectModal onClose={() => setConnectOpen(false)} />}
           {/* ── File history (2026-08-26) ────────────────────────────────
               The log is COMPLETE even though only the newest two versions keep
               their bytes; an evicted row still says who replaced what and when.
