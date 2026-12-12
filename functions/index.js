@@ -2888,6 +2888,7 @@ if (IS_TEST) {
 const mcpTokens = require('./skillsMcp/tokenRules');
 const { makeHandler: makeMcpHandler } = require('./skillsMcp/handler');
 const { makeDataSource: makeMcpDataSource } = require('./skillsMcp/dataSource');
+const { makeOAuthStore } = require('./skillsMcp/oauthStore');
 
 async function mcpCaller(request, fnName) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
@@ -2962,7 +2963,7 @@ const mcpDataSource = makeMcpDataSource({
 });
 exports.skillsMcp = onRequest(
   { cors: false, timeoutSeconds: 60, memory: '512MiB', invoker: 'public' },
-  makeMcpHandler({ db, FieldValue, enforceRateLimit, ds: mcpDataSource, origin: CANONICAL_ORIGIN }),
+  makeMcpHandler({ db, FieldValue, enforceRateLimit, ds: mcpDataSource, origin: CANONICAL_ORIGIN, oauth: makeOAuthStore({ db, FieldValue }) }),
 );
 
 // Daily 09:00 (Bangkok): remind token owners 7 days and 1 day before their token expires (inbox + Teams/email).

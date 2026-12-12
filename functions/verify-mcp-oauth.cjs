@@ -117,6 +117,66 @@ function fakeDb() {
   const rows = await store.listGrants('u1');
   eq([rows.length > 0, rows.every((r) => r.clientName === 'Claude Code'), rows.some((r) => r.id === gid5 && r.active === false)], [true, true, true], 'listGrants rows');
 
+
+  // ── Task 3: endpoints through the real handler
+  const http = require('http');
+  const { makeHandler } = require('./skillsMcp/handler');
+  const O = 'https://lib.test';
+  const db3 = fakeDb(); let t3 = 2e12;
+  const store3 = makeOAuthStore({ db: db3, FieldValue: {}, now: () => t3 });
+  db3._data.users = { u1: { role: 'user', email: 'a@arise.tech' } };
+  const h = makeHandler({ db: db3, FieldValue: { serverTimestamp: () => 0 }, enforceRateLimit: async () => {}, ds: { searchSkills: async () => [] }, origin: O, oauth: store3 });
+  const srv = http.createServer((req, res) => {
+    let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => {
+      const ct = String(req.headers['content-type'] || '');
+      req.body = b ? (ct.includes('json') ? JSON.parse(b) : b) : undefined;
+      res.status = (c) => { res.statusCode = c; return res; };
+      res.json = (o) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
+      h(req, res);
+    });
+  });
+  await new Promise((r) => srv.listen(0, r));
+  const port = srv.address().port;
+  const hit = (method, path, { body, form, headers } = {}) => new Promise((resolve) => {
+    const payload = form ? new URLSearchParams(form).toString() : body ? JSON.stringify(body) : undefined;
+    const r = http.request({ port, method, path, headers: { ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : body ? { 'content-type': 'application/json' } : {}), accept: 'application/json, text/event-stream', ...headers } }, (res) => {
+      let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve({ code: res.statusCode, headers: res.headers, body: d }));
+    });
+    if (payload) r.write(payload); r.end();
+  });
+  const j = (r) => { try { return JSON.parse(r.body); } catch { return null; } };
+
+  eq([(await hit('GET', '/.well-known/oauth-protected-resource')).code, j(await hit('GET', '/.well-known/oauth-protected-resource/mcp')).resource], [200, `${O}/mcp`], 'protected-resource metadata (with and without /mcp suffix)');
+  eq(j(await hit('GET', '/.well-known/oauth-authorization-server')).token_endpoint, `${O}/oauth/token`, 'authorization-server metadata');
+  const bad = await hit('POST', '/oauth/register', { body: { redirect_uris: ['https://evil.com/cb'] } });
+  eq([bad.code, j(bad).error], [400, 'invalid_redirect_uri'], 'register rejects evil redirect');
+  const reg = await hit('POST', '/oauth/register', { body: { client_name: 'Claude Code', redirect_uris: ['http://localhost:33418/callback'] } });
+  const cid = j(reg).client_id;
+  eq([reg.code, typeof cid, j(reg).token_endpoint_auth_method], [201, 'string', 'none'], 'register ok');
+
+  const base3 = `client_id=${cid}&response_type=code&code_challenge=${challenge}&code_challenge_method=S256&state=xyz`;
+  const badAuth = await hit('GET', `/oauth/authorize?${base3}&redirect_uri=${encodeURIComponent('https://evil.com/cb')}`);
+  eq([badAuth.code, badAuth.headers.location], [400, undefined], 'authorize bad redirect is 400 not 302');
+  const okAuth = await hit('GET', `/oauth/authorize?${base3}&redirect_uri=${encodeURIComponent('http://localhost:33418/callback')}`);
+  eq([okAuth.code, okAuth.headers.location.startsWith(`${O}/oauth/consent?`), okAuth.headers.location.includes('state=xyz')], [302, true, true], 'authorize good → 302 to consent with the same query');
+
+  // consent happens in the callable (Task 4); here the store stands in for it
+  const code3 = await store3.createCode({ clientId: cid, uid: 'u1', email: 'a@arise.tech', redirectUri: 'http://localhost:33418/callback', codeChallenge: challenge });
+  const tokRes = await hit('POST', '/oauth/token', { form: { grant_type: 'authorization_code', code: code3, client_id: cid, redirect_uri: 'http://localhost:33418/callback', code_verifier: verifier } });
+  const tj = j(tokRes);
+  eq([tokRes.code, tj.token_type, tokRes.headers['cache-control']], [200, 'Bearer', 'no-store'], 'token endpoint exchanges a code (form-encoded)');
+  const list = await hit('POST', '/mcp', { body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, headers: { authorization: `Bearer ${tj.access_token}` } });
+  eq([list.code, /search_skills/.test(list.body)], [200, true], 'OAuth access token works on /mcp');
+  const noTok = await hit('POST', '/mcp', { body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} } });
+  eq([noTok.code, noTok.headers['www-authenticate']], [401, `Bearer resource_metadata="${O}/.well-known/oauth-protected-resource"`], '401 carries resource_metadata');
+  const ref = await hit('POST', '/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: tj.refresh_token, client_id: cid } });
+  eq([ref.code, j(ref).token_type], [200, 'Bearer'], 'refresh via /oauth/token');
+  eq((await hit('POST', '/oauth/token', { form: { grant_type: 'refresh_token', refresh_token: tj.refresh_token, client_id: cid } })).code, 400, 'old refresh token rejected');
+  const afterReplay = await hit('POST', '/mcp', { body: { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }, headers: { authorization: `Bearer ${j(ref).access_token}` } });
+  eq(afterReplay.code, 401, 'after replay the grant is dead: new access token stops working');
+  eq((await hit('POST', '/oauth/token', { form: { grant_type: 'password' } })).code, 400, 'unsupported grant_type → 400');
+  srv.close();
+
   console.log(fails ? `\n${fails} FAILED` : '\n✓ all mcp-oauth cases pass');
   process.exit(fails ? 1 : 0);
 })();

@@ -114,7 +114,9 @@ function makeOAuthStore({ db, FieldValue, now = Date.now }) {
     }).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
   }
 
-  return { registerClient, getClient, createCode, exchangeCode, refresh, grantActive, revokeGrant, listGrants };
+  const userLookup = async (uid) => (await col('users').doc(String(uid)).get()).data() || null;
+
+  return { userLookup, registerClient, getClient, createCode, exchangeCode, refresh, grantActive, revokeGrant, listGrants };
 }
 
 module.exports = { makeOAuthStore };

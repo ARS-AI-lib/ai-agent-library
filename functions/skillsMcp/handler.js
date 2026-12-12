@@ -5,6 +5,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
 const { z } = require('zod');
 const { hashToken, looksLikeToken, checkToken } = require('./tokenRules');
+const OAuth = require('./oauthRules');
 const { TARGET_KEYS, inspectSkillPackage, installInstructions, isInstallable, markerFile, zipPackage, inlineOk, updateStatus, DOWNLOAD_TTL_MS } = require('./installRules');
 
 const text = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
@@ -101,22 +102,70 @@ async function serveDownload({ ds, db }, ticket, res, json) {
   return res.end(zip);
 }
 
+
+/** OAuth endpoints (2026-12-12). `oauth` = oauthStore. Returns true when the request was an OAuth route. */
+async function serveOAuth({ oauth, origin }, req, res, json, path) {
+  const mcpUrl = `${origin}/mcp`;
+  res.setHeader('cache-control', 'no-store');
+  if (req.method === 'GET' && path.startsWith('/.well-known/oauth-protected-resource')) { json(200, OAuth.protectedResourceMetadata(origin)); return true; }
+  if (req.method === 'GET' && path === '/.well-known/oauth-authorization-server') { json(200, OAuth.authServerMetadata(origin)); return true; }
+  if (req.method === 'POST' && path === '/oauth/register') {
+    const v = OAuth.validateRegistration(req.body);
+    if (!v.ok) { json(400, { error: v.error, error_description: 'redirect_uris must be localhost or an approved AI tool callback' }); return true; }
+    const { clientId } = await oauth.registerClient({ name: v.name, redirectUris: v.redirectUris });
+    json(201, { client_id: clientId, client_name: v.name, redirect_uris: v.redirectUris, token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] });
+    return true;
+  }
+  if (req.method === 'GET' && path === '/oauth/authorize') {
+    const q = req.query || Object.fromEntries(new URL(req.url, origin).searchParams);
+    const client = await oauth.getClient(q.client_id);
+    const v = OAuth.validateAuthorize(q, client, mcpUrl);
+    if (!v.ok) {           // never redirect to an unvalidated URI — show the error here
+      res.status(400); res.setHeader('content-type', 'text/html; charset=utf-8');
+      res.end(`<!doctype html><meta charset="utf-8"><title>Sign-in error</title><p>Cannot sign in: ${String(v.error).replace(/[<>&"]/g, '')}.</p>`);
+      return true;
+    }
+    const qs = new URLSearchParams(Object.entries(q).filter(([, x]) => typeof x === 'string'));
+    res.statusCode = 302; res.setHeader('location', `${origin}/oauth/consent?${qs}`); res.end();
+    return true;
+  }
+  if (req.method === 'POST' && path === '/oauth/token') {
+    const b = typeof req.body === 'string' ? Object.fromEntries(new URLSearchParams(req.body)) : (req.body || {});
+    let out;
+    if (b.grant_type === 'authorization_code') {
+      out = await oauth.exchangeCode({ code: String(b.code || ''), clientId: String(b.client_id || ''), redirectUri: String(b.redirect_uri || ''), verifier: String(b.code_verifier || '') });
+    } else if (b.grant_type === 'refresh_token') {
+      out = await oauth.refresh({ refreshToken: String(b.refresh_token || ''), clientId: String(b.client_id || ''), userLookup: oauth.userLookup });
+    } else out = { error: 'unsupported_grant_type' };
+    json(out.error ? 400 : 200, out);
+    return true;
+  }
+  return false;
+}
+
 /** Express-style (req, res) handler. deps: { db, FieldValue, enforceRateLimit, ds, origin } */
-function makeHandler({ db, FieldValue, enforceRateLimit, ds, origin }) {
+function makeHandler({ db, FieldValue, enforceRateLimit, ds, origin, oauth }) {
   return async (req, res) => {
     const json = (code, body) => { if (!res.headersSent) res.status(code).json(body); };
+    const unauthorized = (msg) => {
+      res.setHeader('www-authenticate', `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`);
+      return json(401, { error: msg });
+    };
     try {
+      const path = String(req.path || req.url || '').split('?')[0];
+      if (oauth && await serveOAuth({ oauth, origin }, req, res, json, path)) return;
       const dl = /\/download\/(dl_[A-Za-z0-9_-]{20,80})$/.exec(String(req.path || req.url || '').split('?')[0]);
       if (req.method === 'GET' && dl) return await serveDownload({ ds, db }, dl[1], res, json);
       if (req.method !== 'POST') return json(405, { error: 'Use POST (stateless MCP over HTTP).' });
       const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
-      if (!m || !looksLikeToken(m[1])) return json(401, { error: 'Missing or invalid token. Create one at the AI Library → Connect AI Tools page.' });
+      if (!m || !looksLikeToken(m[1])) return unauthorized('Missing or invalid token. Sign in from your AI tool, or create a personal token at the AI Library → Connect AI Tools page.');
       const hash = hashToken(m[1]);
       const tokenRef = db.collection('mcpTokens').doc(hash);
       const tokenDoc = (await tokenRef.get()).data() || null;
       const userDoc = tokenDoc?.uid ? ((await db.collection('users').doc(tokenDoc.uid).get()).data() || null) : null;
       const verdict = checkToken(tokenDoc, userDoc, Date.now());
-      if (!verdict.ok) return json(401, { error: `Token not accepted: ${verdict.reason}.` });
+      if (!verdict.ok) return unauthorized(`Token not accepted: ${verdict.reason}.`);
+      if (tokenDoc.kind === 'oauth' && !(oauth && await oauth.grantActive(tokenDoc.grantId))) return unauthorized('Token not accepted: sign-in was revoked or expired.');
       try { await enforceRateLimit(tokenDoc.uid, 'mcpRequest'); }
       catch { return json(429, { error: 'Too many requests. Try again in a minute.' }); }
       // lastUsedAt at most once an hour (no write on every call)
