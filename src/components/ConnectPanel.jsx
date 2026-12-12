@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { failMsg } from '../lib/copy';
 import { fmtDate } from '../lib/agentUtils';
-import { TOOLS, TOOL_NOTE, CAPABILITIES, EXPIRY_WARN_DAYS, mcpUrl, setupCommand, daysLeft } from '../lib/mcpConnect';
+import { TOOLS, TOOL_NOTE, OAUTH_NOTE, CAPABILITIES, EXPIRY_WARN_DAYS, mcpUrl, setupCommand, setupCommandOAuth, daysLeft } from '../lib/mcpConnect';
 import CopyBox from './CopyBox';
 import '../styles/Connect.css';
 
@@ -13,6 +13,8 @@ const call = (name, data) => httpsCallable(getFunctions(undefined, 'asia-southea
 // holds the sign-in gate). Render it only for a signed-in company user — the callables re-check on the server.
 export default function ConnectPanel() {
   const [rows, setRows] = useState(null);
+  const [grants, setGrants] = useState(null);
+  const [otool, setOtool] = useState('claude-code');
   const [meta, setMeta] = useState({ days: 30, max: 5 });
   const [label, setLabel] = useState('');
   const [fresh, setFresh] = useState(null);   // { token, expiresAt } — shown once
@@ -21,9 +23,10 @@ export default function ConnectPanel() {
   const [error, setError] = useState('');
   const url = mcpUrl(window.location.origin);
 
-  const reload = useCallback(() => call('listMcpTokens')
-    .then((d) => { setRows(d.rows); setMeta({ days: d.days, max: d.max }); })
-    .catch((e) => setError(failMsg('โหลดรายการ token', e))), []);
+  const reload = useCallback(() => Promise.all([
+    call('listMcpTokens').then((d) => { setRows(d.rows); setMeta({ days: d.days, max: d.max }); }).catch((e) => setError(failMsg('โหลดรายการ token', e))),
+    call('listMcpGrants').then((d) => setGrants(d.rows)).catch(() => setGrants([])),
+  ]), []);
   useEffect(() => { reload(); }, [reload]);
   // Refresh when the user comes back to this tab (e.g. after installing a skill) so "Last used" is current.
   useEffect(() => {
@@ -66,7 +69,44 @@ export default function ConnectPanel() {
       </section>
 
       <section className="cn-sec">
-        <h2>1. Create a token</h2>
+        <h2>Connect your tool</h2>
+        <div className="cn-help" style={{ marginTop: 0, marginBottom: 8 }}>ใส่แค่ URL ของ server — เครื่องมือจะเปิดเบราว์เซอร์ให้ลงชื่อเข้าใช้ด้วย Google ขององค์กร ไม่ต้องสร้างหรือก๊อป token</div>
+        <div className="cn-tabs" role="tablist">
+          {TOOLS.map((t) => (
+            <button key={t.key} type="button" role="tab" aria-selected={otool === t.key} className={`usage-toggle${otool === t.key ? ' on' : ''}`} onClick={() => setOtool(t.key)}>{t.label}</button>
+          ))}
+        </div>
+        <div className="cn-help">{OAUTH_NOTE[otool]}</div>
+        <CopyBox text={setupCommandOAuth(otool, url)} label="Copy" className="cn-cmd" />
+      </section>
+
+      <section className="cn-sec">
+        <h2>Connected apps</h2>
+        {grants === null ? <div className="spin" /> : grants.length === 0 ? <div className="empty-state">ยังไม่มีเครื่องมือที่เชื่อมต่อด้วยการลงชื่อเข้าใช้</div> : (
+          <div className="usage-scroll">
+            <table className="usage-table">
+              <thead><tr><th>App</th><th>Connected</th><th>Last used</th><th>Status</th><th /></tr></thead>
+              <tbody>
+                {grants.map((g) => (
+                  <tr key={g.id}>
+                    <td className="usage-strong">{g.clientName}</td>
+                    <td>{g.createdAt ? fmtDate(new Date(g.createdAt)) : '—'}</td>
+                    <td>{g.lastUsedAt ? fmtDate(new Date(g.lastUsedAt)) : 'Never'}</td>
+                    <td>{g.active ? 'Active' : <span className="cn-bad">Revoked / expired</span>}</td>
+                    <td className="cn-actions">{g.active && <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => act(`g${g.id}`, () => call('revokeMcpGrant', { id: g.id }))}>Revoke</button>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <details className="cn-sec cn-adv">
+        <summary><h2 style={{ display: 'inline' }}>Advanced: personal token</h2></summary>
+        <div className="cn-help">ใช้เมื่อเครื่องมือของคุณยังไม่รองรับการลงชื่อเข้าใช้ด้วย Google · token ใช้แทนรหัสผ่านและต้องเก็บเป็นความลับ</div>
+      <section className="cn-sec">
+        <h2>Create a token</h2>
         <div className="cn-row">
           <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} placeholder="ชื่อเรียก เช่น MacBook ที่ทำงาน (ไม่บังคับ)" aria-label="Token label" />
           <button className="btn btn-primary" disabled={busy === 'create' || activeCount >= meta.max}
@@ -84,7 +124,7 @@ export default function ConnectPanel() {
       </section>
 
       <section className="cn-sec">
-        <h2>2. Connect your tool</h2>
+        <h2>Connect with a token</h2>
         <div className="cn-tabs" role="tablist">
           {TOOLS.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={tool === t.key} className={`usage-toggle${tool === t.key ? ' on' : ''}`} onClick={() => setTool(t.key)}>{t.label}</button>
@@ -120,6 +160,7 @@ export default function ConnectPanel() {
           </div>
         )}
       </section>
+      </details>
     </div>
   );
 }

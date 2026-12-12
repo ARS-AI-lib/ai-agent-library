@@ -26,6 +26,21 @@ export function setupCommand(tool, url, token) {
   return `URL: ${url}\nTransport: Streamable HTTP\nHeader: Authorization: Bearer ${t}`;
 }
 
+/** Setup with "Sign in with Google": URL only — the tool opens a browser and keeps itself signed in. */
+export function setupCommandOAuth(tool, url) {
+  if (tool === 'claude-code') return `claude mcp add --transport http ai-lib ${url} --scope user`;
+  if (tool === 'claude-desktop') return `Settings → Connectors → Add custom connector\nName: AI Library\nURL: ${url}`;
+  if (tool === 'codex') return `[mcp_servers.ai-lib]\nurl = "${url}"`;
+  return `URL: ${url}\nTransport: Streamable HTTP\nAuth: OAuth (sign in with your company Google account)`;
+}
+
+export const OAUTH_NOTE = {
+  'claude-code': 'รันคำสั่งนี้ใน Terminal หนึ่งครั้ง แล้วเปิด Claude Code พิมพ์ /mcp เลือก ai-lib → Authenticate เบราว์เซอร์จะเปิดให้ลงชื่อเข้าใช้ด้วย Google ขององค์กร แล้วกด Allow ไม่ต้องใช้ token',
+  'claude-desktop': 'ที่ Claude Desktop ไปที่ Settings → Connectors → Add custom connector ใส่ชื่อและ URL ด้านล่าง จากนั้นกด Connect แล้วลงชื่อเข้าใช้ด้วย Google ขององค์กร (ยังไม่ได้ทดสอบกับทุกเวอร์ชัน)',
+  codex: 'เพิ่มบล็อกนี้ลงในไฟล์ ~/.codex/config.toml แล้วลงชื่อเข้าใช้ผ่านเบราว์เซอร์เมื่อ Codex เปิดหน้าให้ (ถ้า Codex เวอร์ชันของคุณยังไม่รองรับการลงชื่อแบบนี้ ให้ใช้ personal token ในส่วน Advanced)',
+  other: 'เพิ่ม MCP server แบบ remote (Streamable HTTP) ด้วย URL ด้านล่าง ถ้าเครื่องมือรองรับ OAuth จะเปิดเบราว์เซอร์ให้ลงชื่อเข้าใช้เอง ถ้าไม่รองรับให้ใช้ personal token ในส่วน Advanced',
+};
+
 export const TOOL_NOTE = {
   'claude-code': 'รันคำสั่งนี้ใน Terminal หนึ่งครั้ง (--scope user ทำให้ใช้ได้ทุกโปรเจกต์ ไม่ใช่แค่โฟลเดอร์ปัจจุบัน) แล้วเปิด Claude Code ใหม่ — แท็บนี้ใช้กับ Claude Code Desktop (แอปที่มีแท็บ Code/Terminal เหมือนที่กำลังเปิดอยู่นี้) ด้วย',
   'claude-desktop': 'เพิ่มบล็อกนี้ในไฟล์ ~/Library/Application Support/Claude/claude_desktop_config.json (มี mcpServers อื่นอยู่แล้ว ให้เพิ่มเฉพาะ key "ai-lib" อย่าลบของเดิม) แล้ว quit แอปให้สนิทแล้วเปิดใหม่ (รูปแบบอาจต่างตามเวอร์ชัน)',

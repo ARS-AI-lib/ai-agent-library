@@ -3,6 +3,8 @@
 .cn-page h1 { font-size: 20px; font-weight: 700; color: var(--tx); margin-bottom: 8px; }
 .cn-lead { font-size: 13px; color: var(--tx2); line-height: 1.7; margin-bottom: 18px; }
 .cn-sec { border: 1px solid var(--bd-soft); border-radius: 12px; background: var(--sf); padding: 16px 18px; margin-bottom: 16px; }
+details.cn-adv > summary { cursor: pointer; list-style-position: inside; }
+.cn-adv > section.cn-sec { margin: 12px 0 0; background: var(--sf2); }
 .cn-sec h2 { font-size: 14px; font-weight: 700; color: var(--tx); margin-bottom: 10px; }
 .cn-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .cn-row input { flex: 1; min-width: 220px; height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--bd-soft); border-radius: 8px; background: var(--bg); color: var(--tx); font-family: inherit; font-size: 13px; }

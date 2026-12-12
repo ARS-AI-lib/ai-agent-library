@@ -15,7 +15,7 @@ function loadEsm(file) {
 let n = 0, fails = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL', msg); } };
 
-const { CAPABILITIES } = loadEsm('mcpConnect.js');
+const { CAPABILITIES, setupCommandOAuth, TOOLS } = loadEsm('mcpConnect.js');
 ok(Array.isArray(CAPABILITIES), 'CAPABILITIES is an array');
 const caps = CAPABILITIES || [];
 ok(JSON.stringify(caps.map((c) => c.key)) === JSON.stringify(['search', 'details', 'install', 'update']), 'keys in order');
@@ -31,6 +31,18 @@ const upd = by.update ? `${by.update.summary} ${by.update.how.join(' ')}` : '';
 ok(upd.includes('ติดตั้งซ้ำ'), 'update says install again');
 ok(upd.includes('.ailib.json'), 'update explains the .ailib.json check');
 ok(!!by.install && by.install.how.join(' ').includes('~/.claude/skills/'), 'install mentions Claude Code folder');
+
+// OAuth setup (2026-12-12): URL only, no token anywhere
+const U = 'https://lib.test/mcp';
+ok(typeof setupCommandOAuth === 'function', 'setupCommandOAuth exists');
+if (typeof setupCommandOAuth === 'function') {
+  ok(setupCommandOAuth('claude-code', U) === `claude mcp add --transport http ai-lib ${U} --scope user`, 'claude-code OAuth command');
+  for (const t of TOOLS) {
+    const c = setupCommandOAuth(t.key, U);
+    ok(c.includes(U), `${t.key}: OAuth setup shows the URL`);
+    ok(!/Bearer|<YOUR_TOKEN>|ailib_/.test(c), `${t.key}: OAuth setup has no token`);
+  }
+}
 
 console.log(fails ? `FAIL ${fails}/${n}` : `PASS ${n}/${n}`);
 process.exit(fails ? 1 : 0);
