@@ -12,7 +12,7 @@ const ALLOWED_DOMAINS = ['arise.tech', 'infinitaskt.com'];
 
 function generateToken() { return TOKEN_PREFIX + crypto.randomBytes(32).toString('base64url'); }
 function hashToken(token) { return crypto.createHash('sha256').update(String(token || '')).digest('hex'); }
-function looksLikeToken(t) { return typeof t === 'string' && t.startsWith(TOKEN_PREFIX) && t.length >= 40 && t.length <= 100; }
+function looksLikeToken(t) { return typeof t === 'string' && (t.startsWith(TOKEN_PREFIX) || t.startsWith('ailibo_')) && t.length >= 40 && t.length <= 100; }
 
 function isCompanyEmail(email) {
   const e = String(email || '').toLowerCase();
