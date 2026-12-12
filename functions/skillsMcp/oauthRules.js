@@ -71,10 +71,27 @@ function authServerMetadata(origin) {
   };
 }
 
+/** Where to send the browser after consent. `code` comes from the store; `state` is echoed back untouched. */
+function approveRedirect(params, client, mcpUrl, code) {
+  const v = validateAuthorize({ response_type: 'code', code_challenge_method: params?.code_challenge_method, ...(params || {}) }, client, mcpUrl);
+  if (!v.ok) return v;
+  const u = new URL(params.redirect_uri);
+  u.searchParams.set('code', code);
+  if (params.state) u.searchParams.set('state', String(params.state));
+  return { ok: true, redirectTo: u.toString() };
+}
+function denyRedirect(params, client) {
+  if (!client || !(client.redirectUris || []).includes(params?.redirect_uri)) return { ok: false, error: 'redirect_uri not registered for this client' };
+  const u = new URL(params.redirect_uri);
+  u.searchParams.set('error', 'access_denied');
+  if (params.state) u.searchParams.set('state', String(params.state));
+  return { ok: true, redirectTo: u.toString() };
+}
+
 function newSecret(prefix) { return prefix + crypto.randomBytes(32).toString('base64url'); }
 
 module.exports = {
   ACCESS_TTL_MS, CODE_TTL_MS, GRANT_IDLE_MS, ACCESS_PREFIX, REFRESH_PREFIX,
-  isAllowedRedirect, validateRegistration, validateAuthorize, pkceMatches,
+  isAllowedRedirect, validateRegistration, validateAuthorize, pkceMatches, approveRedirect, denyRedirect,
   protectedResourceMetadata, authServerMetadata, newSecret,
 };

@@ -2921,6 +2921,46 @@ exports.createMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (reque
   return { token, expiresAt: expiresAt.getTime(), days: mcpTokens.TOKEN_DAYS };   // the raw token is shown once
 });
 
+const mcpOAuth = makeOAuthStore({ db, FieldValue });
+const MCP_URL = `${CANONICAL_ORIGIN}/mcp`;
+const mcpParams = (d) => Object.fromEntries(['client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state', 'resource'].map((k) => [k, typeof d?.[k] === 'string' ? d[k].slice(0, 2000) : undefined]));
+
+// Consent page → "Allow" / "Cancel". The page is the user's own signed-in session; the code goes only to a redirect
+// URI that is on the allowlist AND registered by that client (checked again here, never trusted from the page).
+exports.oauthApprove = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid, email } = await mcpCaller(request, 'oauthApprove');
+  const p = mcpParams(request.data);
+  const client = await mcpOAuth.getClient(p.client_id);
+  if (request.data?.deny === true) {
+    const d = require('./skillsMcp/oauthRules').denyRedirect(p, client);
+    if (!d.ok) throw new HttpsError('invalid-argument', d.error);
+    return { redirectTo: d.redirectTo };
+  }
+  const probe = require('./skillsMcp/oauthRules').validateAuthorize({ response_type: 'code', ...p }, client, MCP_URL);
+  if (!probe.ok) throw new HttpsError('invalid-argument', probe.error);
+  const code = await mcpOAuth.createCode({ clientId: client.id, uid, email, redirectUri: p.redirect_uri, codeChallenge: p.code_challenge, resource: p.resource });
+  return { redirectTo: require('./skillsMcp/oauthRules').approveRedirect(p, client, MCP_URL, code).redirectTo, clientName: client.name };
+});
+// Consent page needs the client's name and the host the browser will return to.
+exports.oauthClientInfo = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  await mcpCaller(request, 'oauthClientInfo');
+  const p = mcpParams(request.data);
+  const client = await mcpOAuth.getClient(p.client_id);
+  const v = require('./skillsMcp/oauthRules').validateAuthorize({ response_type: 'code', ...p }, client, MCP_URL);
+  if (!v.ok) throw new HttpsError('invalid-argument', v.error);
+  return { clientName: client.name, returnHost: new URL(p.redirect_uri).host };
+});
+exports.listMcpGrants = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid } = await mcpCaller(request, 'listMcpGrants');
+  return { rows: await mcpOAuth.listGrants(uid) };
+});
+exports.revokeMcpGrant = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid } = await mcpCaller(request, 'revokeMcpGrant');
+  const ok = await mcpOAuth.revokeGrant(String(request.data?.id || ''), uid);
+  if (!ok) throw new HttpsError('not-found', 'Connected app not found.');
+  return { ok: true };
+});
+
 exports.listMcpTokens = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
   const { uid } = await mcpCaller(request, 'listMcpTokens');
   const now = Date.now();
@@ -2963,7 +3003,7 @@ const mcpDataSource = makeMcpDataSource({
 });
 exports.skillsMcp = onRequest(
   { cors: false, timeoutSeconds: 60, memory: '512MiB', invoker: 'public' },
-  makeMcpHandler({ db, FieldValue, enforceRateLimit, ds: mcpDataSource, origin: CANONICAL_ORIGIN, oauth: makeOAuthStore({ db, FieldValue }) }),
+  makeMcpHandler({ db, FieldValue, enforceRateLimit, ds: mcpDataSource, origin: CANONICAL_ORIGIN, oauth: mcpOAuth }),
 );
 
 // Daily 09:00 (Bangkok): remind token owners 7 days and 1 day before their token expires (inbox + Teams/email).

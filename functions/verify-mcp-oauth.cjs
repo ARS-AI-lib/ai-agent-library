@@ -177,6 +177,27 @@ function fakeDb() {
   eq((await hit('POST', '/oauth/token', { form: { grant_type: 'password' } })).code, 400, 'unsupported grant_type → 400');
   srv.close();
 
+
+  // ── Task 4: approve redirect + grant-bound download tickets
+  const ar = R.approveRedirect({ client_id: 'c', redirect_uri: 'http://localhost:1/a', code_challenge: challenge, code_challenge_method: 'S256', state: 's t' }, { redirectUris: ['http://localhost:1/a'] }, MCP, 'CODE1');
+  eq([ar.ok, ar.redirectTo], [true, 'http://localhost:1/a?code=CODE1&state=s+t'], 'approveRedirect adds code + state');
+  eq(R.approveRedirect({ redirect_uri: 'https://evil.com/cb', code_challenge: challenge, code_challenge_method: 'S256' }, { redirectUris: ['http://localhost:1/a'] }, MCP, 'C').ok, false, 'approveRedirect refuses an unregistered redirect');
+  eq(R.denyRedirect({ redirect_uri: 'http://localhost:1/a', state: 'z' }, { redirectUris: ['http://localhost:1/a'] }).redirectTo, 'http://localhost:1/a?error=access_denied&state=z', 'denyRedirect → access_denied');
+  eq(R.denyRedirect({ redirect_uri: 'https://evil.com/cb' }, { redirectUris: ['http://localhost:1/a'] }).ok, false, 'denyRedirect never redirects to an unregistered URI');
+
+  const { serveDownload } = require('./skillsMcp/handler');
+  const mkRes = () => { const r = { code: 0, body: null, setHeader() {}, status(c) { r.code = c; return r; }, end() {} }; return r; };
+  const dlTest = async (grantActive, role) => {
+    const res = mkRes();
+    const ds = { consumeDownloadTicket: async () => ({ agentId: 'a1', uid: 'u1', tokenHash: null, grantId: 'g1' }), getAgent: async () => null };
+    const db = { collection: (c) => ({ doc: () => ({ get: async () => ({ data: () => (c === 'users' ? { role, email: 'a@arise.tech' } : undefined) }) }) }) };
+    await serveDownload({ ds, db, oauth: { grantActive: async () => grantActive } }, 'dl_x', res, (code, body) => { res.code = code; res.body = body; });
+    return res.code;
+  };
+  eq(await dlTest(true, 'user'), 410, 'ticket with grantId survives access-token expiry (passes the gate, then 410 for the missing skill)');
+  eq(await dlTest(false, 'user'), 403, 'ticket with a revoked grant → 403');
+  eq(await dlTest(true, undefined), 403, 'ticket whose owner lost the role → 403');
+
   console.log(fails ? `\n${fails} FAILED` : '\n✓ all mcp-oauth cases pass');
   process.exit(fails ? 1 : 0);
 })();
