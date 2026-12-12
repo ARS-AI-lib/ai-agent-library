@@ -28,10 +28,10 @@ const denied = async (name, p) => { try { await p; report(name, false, 'expected
 async function connect(key, email) {
   const app = initializeApp({ projectId: PROJECT, apiKey: 'fake-key' }, key);
   const auth = getAuth(app);
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectAuthEmulator(auth, `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099'}`, { disableWarnings: true });
   const r = await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: `emu-${email}`, email, email_verified: true, name: email.split('@')[0] })));
   const db = fsdk.getFirestore(app, DB);
-  fsdk.connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  { const [h, p] = process.env.FIRESTORE_EMULATOR_HOST.split(':'); fsdk.connectFirestoreEmulator(db, h, Number(p)); }
   return { uid: r.user.uid, db };
 }
 
@@ -84,6 +84,15 @@ async function connect(key, email) {
   await allowed('approver can still REJECT a request without an assessment', fsdk.updateDoc(ref(approver, 'e5'), decide('rejected')));
   await adb.collection('agents').doc('e5').update({ deploymentStatus: 'requested', screening: { v: 2, answers: {}, deployAt: new Date() } });
   await allowed('approver can approve once the assessment (deployAt) exists', fsdk.updateDoc(ref(approver, 'e5'), decide('approved')));
+
+  // 2026-12-10: a deploy request is only for an APPROVED registration (a pending item skipped the approval queue)
+  await adb.collection('agents').doc('p1').set({ agentName: 'p1', approvalStatus: 'pending', createdBy: creator.uid, creatorEmails: ['cr@arise.tech'], devProgress: 40, deploymentStatus: 'none', aiAgent: true, skillMd: false });
+  await adb.collection('agents').doc('p2').set({ agentName: 'p2', approvalStatus: 'rejected', createdBy: creator.uid, creatorEmails: ['cr@arise.tech'], devProgress: 40, deploymentStatus: 'none', aiAgent: true, skillMd: false });
+  await denied('creator cannot file a deploy request on a PENDING registration', fsdk.updateDoc(ref(creator, 'p1'), base(extras)));
+  await denied('creator cannot file a deploy request on a REJECTED registration', fsdk.updateDoc(ref(creator, 'p2'), base(extras)));
+  await adb.collection('agents').doc('p3').set({ agentName: 'p3', approvalStatus: 'pending', createdBy: creator.uid, creatorEmails: ['cr@arise.tech'], devProgress: 95, deploymentStatus: 'requested', screening: { v: 2, answers: {}, deployAt: new Date() }, aiAgent: true, skillMd: false });
+  await denied('approver cannot APPROVE deploy while the registration is still pending', fsdk.updateDoc(ref(approver, 'p3'), decide('approved')));
+  await allowed('approver can still REJECT that stray deploy request', fsdk.updateDoc(ref(approver, 'p3'), decide('rejected')));
 
   // Declaration fields in detail edit (Task 10, 2026-11-27)
   const five = { permittedDomains: 'DGL', prohibitedUses: 'ไม่มีข้อห้าม', tool: 'ไม่ใช้ tool', requiredSkills: 'ไม่ต้อง', llm: 'ไม่เจาะจง' };

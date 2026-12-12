@@ -1553,6 +1553,14 @@ Sidebar จัดกลุ่ม 26 category (จาก `/config/schema.category
 ชื่อ agent **ไม่ unique** ในไลบรารีนี้ (เหตุผลเดียวกับที่ portfolio-adoption ข้ามชื่อที่ซ้ำ ≥2 agent) → ถ้า group ด้วย `agentName` จะ merge agent คนละตัวที่ชื่อซ้ำใต้หัวเดียว badge รวมผิด · `groupUsageRows` จึง bucket ด้วย `agentId` แล้วใช้ `agentName` เป็น label · nameless agent แต่ละตัวก็แยก bucket ของตัวเอง (ไม่ยุบรวม)
 > Reviewer จับได้ตอน whole-branch review — plan สั่ง `groupUsageRows(rows,'agentName')` ซึ่งขัดกับ spec ("agent ตัวเดียวกัน") แก้เป็น `'agent'` → group by id
 
+### Update 2026-12-12 — "Project / Task" → "Installation Type"
+Management wanted to see HOW each person got an item. The column is now **Installation Type** (pill, one colour per
+channel) derived from the server's `source` (`installationType()` in `src/lib/usageReport.js`): `Library` → **Web
+download / link** (blue) · `Portfolio` → **Portfolio task** (amber, the project · task stays as a small line under the
+pill) · `MCP install` → **MCP install** (green, "N installs" under the pill when > 1; those rows only exist once the MCP
+branch ships). New **Installation type** filter in the filter bar. CSV: `Installation Type` + `Detail` replace
+`Project / Task` (`withInstallationFields()`). No functions change. Test: `verify-usage-page.cjs` (18).
+
 ### Single source
 `src/lib/usageReport.js` — `CSV_COLUMNS` / `CSV_HEADERS` (ไม่มี `source`) + `groupUsageRows(rows, by)` (คืน `{ key, label, rows }`, เรียงกลุ่มใหญ่→เล็ก, คง input order ในกลุ่ม, `[]`→`[]`) · **ห้าม inline column list/grouping logic ที่ component**
 

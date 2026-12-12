@@ -171,6 +171,9 @@ service cloud.firestore {
         // allowed after a rejection).
         || (affectedKeys().hasOnly(['devProgress', 'deploymentStatus', 'deployRequestedBy', 'deployRequestedAt', 'deployChecklist', 'screening', 'permittedDomains', 'prohibitedUses', 'requiredSkills', 'tool', 'llm', 'phaseSince', 'progressUpdatedAt', 'updatedAt'])
             && (isCreatorEmail(resource.data) || resource.data.createdBy == request.auth.uid || resource.data.approvedBy == request.auth.uid)
+            // 2026-12-10: only an APPROVED registration may file a deploy request — a pending/rejected item
+            // must not skip the approval queue.
+            && resource.data.get('approvalStatus', 'pending') == 'approved'
             && resource.data.get('devProgress', 0) < 100
             && resource.data.get('deploymentStatus', 'none') in ['none', 'rejected', null]
             && request.resource.data.devProgress == 95
@@ -261,8 +264,10 @@ service cloud.firestore {
             && resource.data.get('deploymentStatus', 'none') == 'requested'
             && request.resource.data.deploymentStatus in ['approved', 'rejected']
             // 2026-11-27: approving needs a completed assessment on the doc (rejecting never does).
+            // 2026-12-10: approving also needs the registration itself to be approved.
             && (request.resource.data.deploymentStatus == 'rejected'
-                || resource.data.get('screening', {}).get('deployAt', null) is timestamp))
+                || (resource.data.get('screening', {}).get('deployAt', null) is timestamp
+                    && resource.data.get('approvalStatus', 'pending') == 'approved')))
         // Archive / un-archive (2026-07-22): retiring an entry from the library
         // is a CURATION right, so unlike the detail tiers above it is granted by
         // role only — committee/approver/admin — and never by authorship

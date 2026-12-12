@@ -1650,8 +1650,8 @@ exports.usageReport = onCall(
         adoptedAt: e.createdAt?.toMillis ? e.createdAt.toMillis() : null,
         source: 'MCP install',
         installCount: e.installCount || 1,
-        // The Source column was removed from the page (§35); the channel shows in the Project / Task cell.
-        project: `MCP install · ×${e.installCount || 1}`,
+        // The page derives the Installation Type pill and "N installs" from source + installCount (§35).
+        project: '',
         rowKey: d.id,
       });
     });
