@@ -16,13 +16,54 @@
 
 export const CSV_COLUMNS = [
   'agentName', 'owner', 'area', 'category',
-  'adopterName', 'adopterEmail', 'project', 'adoptedDate',
+  'adopterName', 'adopterEmail', 'installationType', 'installationDetail', 'adoptedDate',
 ];
 
 export const CSV_HEADERS = [
   'Agent/Skill Name', 'Owner', 'Area', 'Category',
-  'Adopter', 'Adopter Email', 'Project / Task', 'Adopted Date',
+  'Adopter', 'Adopter Email', 'Installation Type', 'Detail', 'Adopted Date',
 ];
+
+/**
+ * Installation type (2026-12-12) — replaces the old "Project / Task" column so management can see HOW each
+ * person got an item. Derived from the server's `source` (the callable already sends it on every row):
+ *   Library      → a click/download through the Library web (endpoint link, /f/ file)
+ *   Portfolio    → a Portfolio task linked the item
+ *   MCP install  → installed from an AI tool through the Library MCP server (rows exist once that ships)
+ * Unknown or missing source counts as web, the oldest and by far the most common channel.
+ */
+export const INSTALL_TYPES = [
+  { key: 'web', label: 'Web download / link' },
+  { key: 'portfolio', label: 'Portfolio task' },
+  { key: 'mcp', label: 'MCP install' },
+];
+
+export function installationType(row) {
+  const s = String(row?.source ?? '');
+  if (s === 'Portfolio') return 'portfolio';
+  if (s === 'MCP install') return 'mcp';
+  return 'web';
+}
+
+export function installTypeLabel(key) {
+  return (INSTALL_TYPES.find((t) => t.key === key) || INSTALL_TYPES[0]).label;
+}
+
+/** Small second line under the type: the Portfolio project/task, or how many times an MCP skill was installed. */
+export function installationDetail(row) {
+  const t = installationType(row);
+  if (t === 'portfolio') return String(row?.project ?? '');
+  if (t === 'mcp') {
+    const n = Number(row?.installCount) || 0;
+    return n > 1 ? `${n} installs` : '';
+  }
+  return '';
+}
+
+/** A row plus the two readable CSV fields. */
+export function withInstallationFields(row) {
+  return { ...row, installationType: installTypeLabel(installationType(row)), installationDetail: installationDetail(row) };
+}
 
 /**
  * Bucket rows for the two group toggles.

@@ -37,6 +37,13 @@
 
 .usage-strong { color: var(--tx); font-weight: 600; }
 .usage-dim { color: var(--mu); font-size: 11px; }
+
+/* Installation type pill (2026-12-12): one colour per channel so a manager can read the column at a glance. */
+.usage-type { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.usage-type-web { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-soft); }
+.usage-type-portfolio { background: var(--msg-warn-bg); color: var(--msg-warn-fg); border-color: var(--msg-warn-bd); }
+.usage-type-mcp { background: var(--msg-success-bg); color: var(--msg-success-fg); border-color: var(--msg-success-bd); }
+.usage-type-detail { margin-top: 3px; }
 .usage-mono { font-family: 'IBM Plex Mono', monospace; white-space: nowrap; }
 
 .usage-group td { background: var(--sf2); font-weight: 700; color: var(--tx); font-size: 11.5px; }

@@ -4,7 +4,7 @@ import { getFunctions, httpsCallable } from '../lib/callable';
 import { useAuth } from '../hooks/useAuth';
 import { AREA_ORDER } from '../lib/approveAreas';
 import { downloadCsv } from '../lib/csv';
-import { CSV_COLUMNS, CSV_HEADERS, groupUsageRows } from '../lib/usageReport';
+import { CSV_COLUMNS, CSV_HEADERS, INSTALL_TYPES, groupUsageRows, installationType, installationDetail, installTypeLabel, withInstallationFields } from '../lib/usageReport';
 import { fmtDate } from '../lib/agentUtils';
 import '../styles/UsageReport.css';
 import { failMsg } from '../lib/copy';
@@ -33,6 +33,7 @@ export default function UsageReportPage({ embedded = false }) {
 
   const [owner, setOwner] = useState('');
   const [area, setArea] = useState('');
+  const [itype, setItype] = useState('');   // '' | 'web' | 'portfolio' | 'mcp'
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [groupBy, setGroupBy] = useState(null);   // null | 'owner' | 'agent'
@@ -70,11 +71,12 @@ export default function UsageReportPage({ embedded = false }) {
     return (rows || []).filter((r) => {
       if (owner && r.owner !== owner) return false;
       if (area && !String(r.area || '').split(', ').includes(area)) return false;
+      if (itype && installationType(r) !== itype) return false;
       if (fromMs && (r.adoptedAt || 0) < fromMs) return false;
       if (toMs && (r.adoptedAt || 0) > toMs) return false;
       return true;
     });
-  }, [rows, owner, area, from, to]);
+  }, [rows, owner, area, itype, from, to]);
 
   const grouped = useMemo(() => {
     if (!groupBy) return null;
@@ -83,7 +85,7 @@ export default function UsageReportPage({ embedded = false }) {
 
   function exportCsv() {
     downloadCsv(
-      filtered.map((r) => ({ ...r, adoptedDate: r.adoptedAt ? new Date(r.adoptedAt).toISOString().slice(0, 10) : '' })),
+      filtered.map((r) => withInstallationFields({ ...r, adoptedDate: r.adoptedAt ? new Date(r.adoptedAt).toISOString().slice(0, 10) : '' })),
       `agent-usage-${new Date().toISOString().slice(0, 10)}.csv`,
       CSV_COLUMNS,
       CSV_HEADERS,
@@ -122,7 +124,10 @@ export default function UsageReportPage({ embedded = false }) {
         <div className="usage-strong">{r.adopterName || '—'}</div>
         <div className="usage-dim">{r.adopterEmail}</div>
       </td>
-      <td>{r.project || '—'}</td>
+      <td>
+        <span className={`usage-type usage-type-${installationType(r)}`}>{installTypeLabel(installationType(r))}</span>
+        {installationDetail(r) && <div className="usage-dim usage-type-detail">{installationDetail(r)}</div>}
+      </td>
       <td className="usage-mono">{r.adoptedAt ? fmtDate(new Date(r.adoptedAt)) : '—'}</td>
     </tr>
   );
@@ -162,6 +167,13 @@ export default function UsageReportPage({ embedded = false }) {
             </select>
           </label>
           <label>
+            Installation type
+            <select value={itype} onChange={(e) => setItype(e.target.value)}>
+              <option value="">All types</option>
+              {INSTALL_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+            </select>
+          </label>
+          <label>
             From
             <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </label>
@@ -183,11 +195,11 @@ export default function UsageReportPage({ embedded = false }) {
           >
             Group by Owner
           </button>
-          {(owner || area || from || to) && (
+          {(owner || area || itype || from || to) && (
             <button
               type="button"
               className="usage-clear"
-              onClick={() => { setOwner(''); setArea(''); setFrom(''); setTo(''); }}
+              onClick={() => { setOwner(''); setArea(''); setItype(''); setFrom(''); setTo(''); }}
             >
               Clear filters
             </button>
@@ -212,7 +224,7 @@ export default function UsageReportPage({ embedded = false }) {
                   <thead>
                     <tr>
                       <th>Agent/Skill Name</th><th>Owner</th><th>Area</th>
-                      <th>Category</th><th>Adopter</th><th>Project / Task</th><th>Adopted Date</th>
+                      <th>Category</th><th>Adopter</th><th>Installation Type</th><th>Adopted Date</th>
                     </tr>
                   </thead>
                   {groupBy ? grouped.map(({ key: g, label, rows: list }) => (

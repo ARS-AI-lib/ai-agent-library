@@ -19,7 +19,7 @@ function loadEsm(file, injected = {}) {
 }
 
 const U = loadEsm('usageReport.js');
-const { CSV_COLUMNS, CSV_HEADERS, groupUsageRows } = U;
+const { CSV_COLUMNS, CSV_HEADERS, groupUsageRows, INSTALL_TYPES, installationType, installationDetail, withInstallationFields } = U;
 
 let fails = 0;
 const eq = (a, b, msg) => {
@@ -32,14 +32,26 @@ const eq = (a, b, msg) => {
   }
 };
 
-// 1-2. CSV columns: 8 keys, source gone
-eq(CSV_COLUMNS, ['agentName', 'owner', 'area', 'category', 'adopterName', 'adopterEmail', 'project', 'adoptedDate'],
-  'CSV_COLUMNS = 8 keys, no source');
-eq(CSV_COLUMNS.includes('source'), false, 'source column removed from CSV');
+// 1-2. CSV columns: the old "Project / Task" column became "Installation Type" + "Detail" (2026-12-12)
+eq(CSV_COLUMNS, ['agentName', 'owner', 'area', 'category', 'adopterName', 'adopterEmail', 'installationType', 'installationDetail', 'adoptedDate'],
+  'CSV_COLUMNS = installation type + detail replace project');
+eq(CSV_COLUMNS.includes('source') || CSV_COLUMNS.includes('project'), false, 'raw source / project are not CSV columns any more');
 
-// 3. headers renamed + Project / Task kept
-eq(CSV_HEADERS, ['Agent/Skill Name', 'Owner', 'Area', 'Category', 'Adopter', 'Adopter Email', 'Project / Task', 'Adopted Date'],
-  'CSV_HEADERS renamed + Project / Task kept');
+// 3. headers
+eq(CSV_HEADERS, ['Agent/Skill Name', 'Owner', 'Area', 'Category', 'Adopter', 'Adopter Email', 'Installation Type', 'Detail', 'Adopted Date'],
+  'CSV_HEADERS: Installation Type + Detail');
+
+// Installation type (2026-12-12): derived from the server's `source`
+eq(INSTALL_TYPES.map((t) => t.key), ['web', 'portfolio', 'mcp'], 'three installation types, in display order');
+eq([{ source: 'Library' }, { source: 'Portfolio' }, { source: 'MCP install' }, {}, { source: 'something new' }].map(installationType),
+  ['web', 'portfolio', 'mcp', 'web', 'web'], 'source → type (Library / missing / unknown = web)');
+eq([installationDetail({ source: 'Portfolio', project: 'Proj · Task' }), installationDetail({ source: 'Portfolio' }),
+  installationDetail({ source: 'MCP install', installCount: 3 }), installationDetail({ source: 'MCP install', installCount: 1 }),
+  installationDetail({ source: 'MCP install' }), installationDetail({ source: 'Library', project: 'ignored' })],
+  ['Proj · Task', '', '3 installs', '', '', ''], 'detail: Portfolio = project/task, MCP = install count when > 1, web = none');
+eq(withInstallationFields({ source: 'MCP install', installCount: 2, agentName: 'X' }),
+  { source: 'MCP install', installCount: 2, agentName: 'X', installationType: 'MCP install', installationDetail: '2 installs' },
+  'CSV row gets the readable type label + detail');
 
 // 4-7. grouping by agent — one bucket per AGENT ID, label = its name
 const rows = [
