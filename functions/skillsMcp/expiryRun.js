@@ -10,6 +10,7 @@ async function runExpiryAlerts({ db, FieldValue, sendMail, origin, nowMs = Date.
   const out = { checked: snap.size, notified: 0, skipped: 0 };
   for (const d of snap.docs) {
     const t = d.data();
+    if (t.kind === 'oauth') continue;   // 1-hour OAuth access tokens never get expiry reminders
     const stage = dueStage(t, nowMs);
     const email = String(t.email || '').toLowerCase();
     if (!stage || !email) { out.skipped += 1; continue; }

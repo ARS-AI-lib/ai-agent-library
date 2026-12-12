@@ -2909,7 +2909,8 @@ exports.createMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (reque
   const { uid, email } = await mcpCaller(request, 'createMcpToken');
   const now = Date.now();
   const mine = await db.collection('mcpTokens').where('uid', '==', uid).get();
-  if (mine.docs.filter((d) => mcpTokens.isActive(d.data(), now)).length >= mcpTokens.MAX_ACTIVE_TOKENS) {
+  // OAuth access tokens (kind 'oauth', 1 h, rotated on every refresh) are not personal tokens: they neither count toward the cap nor appear here.
+  if (mine.docs.filter((d) => d.data().kind !== 'oauth' && mcpTokens.isActive(d.data(), now)).length >= mcpTokens.MAX_ACTIVE_TOKENS) {
     throw new HttpsError('failed-precondition', `มี token ที่ใช้งานอยู่ครบ ${mcpTokens.MAX_ACTIVE_TOKENS} อันแล้ว กรุณาเพิกถอนอันที่ไม่ใช้ก่อน`);
   }
   const token = mcpTokens.generateToken();
@@ -2965,7 +2966,7 @@ exports.listMcpTokens = onCall({ cors: true, timeoutSeconds: 30 }, async (reques
   const { uid } = await mcpCaller(request, 'listMcpTokens');
   const now = Date.now();
   const snap = await db.collection('mcpTokens').where('uid', '==', uid).get();
-  const rows = snap.docs.map((d) => mcpTokenView(d.id, d.data(), now)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const rows = snap.docs.filter((d) => d.data().kind !== 'oauth').map((d) => mcpTokenView(d.id, d.data(), now)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   return { rows, days: mcpTokens.TOKEN_DAYS, max: mcpTokens.MAX_ACTIVE_TOKENS };
 });
 
@@ -2975,7 +2976,7 @@ async function mcpOwnTokenRef(request, fnName) {
   if (!/^[0-9a-f]{64}$/.test(id)) throw new HttpsError('invalid-argument', 'id is required.');
   const ref = db.collection('mcpTokens').doc(id);
   const snap = await ref.get();
-  if (!snap.exists || snap.data().uid !== uid) throw new HttpsError('not-found', 'Token not found.');
+  if (!snap.exists || snap.data().uid !== uid || snap.data().kind === 'oauth') throw new HttpsError('not-found', 'Token not found.');   // OAuth sign-ins are revoked from Connected apps
   return { ref, data: snap.data() };
 }
 
