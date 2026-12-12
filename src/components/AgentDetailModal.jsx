@@ -202,7 +202,10 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
   // Show the Edit button if the user may edit EITHER the Tier A detail set OR
   // the SDLC metadata fields (a pure approver-role has only the latter).
   const mayEditDetails = canEditDetails(agent, user, userRole, isAdmin) || canEditSDLC(agent, user, userRole, isAdmin) || canEditReadyToUseFields(agent, user, isAdmin);
-  const canRequestDeploy = !lockedSubSkill && mayEditThisAgent && deploymentStatus !== 'requested' && deploymentStatus !== 'approved';
+  // A deploy request is the step AFTER the registration is approved: a pending (or rejected) item must not be able to
+  // skip the approval queue. Same rule in firestore.rules (deploy-request branch).
+  const registrationApproved = agent.approvalStatus === 'approved';
+  const canRequestDeploy = registrationApproved && !lockedSubSkill && mayEditThisAgent && deploymentStatus !== 'requested' && deploymentStatus !== 'approved';
 
   // Archiving is a curation decision, not an authorship one — so it is NOT
   // tied to createdBy/creator like the edit rights above. Only the roles that
@@ -827,6 +830,9 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
                     >
                       {requesting ? 'Sending…' : 'Request deploy'}
                     </button>
+                  )}
+                  {mayEditThisAgent && !lockedSubSkill && !registrationApproved && (
+                    <span style={{ fontSize: 12, color: 'var(--mu)' }}>ขอ Deploy ได้หลังรายการได้รับอนุมัติ</span>
                   )}
                   {mayEditThisAgent && !lockedSubSkill && deploymentStatus !== 'none' && (
                     <span className="deploy-badge" style={{ color: DEPLOY_STATUS_COLOR[deploymentStatus], background: `color-mix(in srgb, ${DEPLOY_STATUS_COLOR[deploymentStatus]} 9%, transparent)` }}>

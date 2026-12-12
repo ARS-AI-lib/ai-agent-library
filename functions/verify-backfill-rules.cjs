@@ -47,13 +47,13 @@ const ACTORS = {
 async function connect(key, a) {
   const app = initializeApp({ projectId: PROJECT, apiKey: 'fake-key' }, key);
   const auth = getAuth(app);
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectAuthEmulator(auth, `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099'}`, { disableWarnings: true });
   const cred = GoogleAuthProvider.credential(JSON.stringify({
     sub: `emu-${a.email}`, email: a.email, email_verified: a.verified !== false, name: a.email.split('@')[0],
   }));
   const r = await signInWithCredential(auth, cred);
   const db = fsdk.getFirestore(app, DB);
-  fsdk.connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  { const [h, p] = process.env.FIRESTORE_EMULATOR_HOST.split(':'); fsdk.connectFirestoreEmulator(db, h, Number(p)); }
   return { uid: r.user.uid, db };
 }
 
