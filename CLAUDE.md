@@ -1972,6 +1972,14 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
   3. Re-run `node functions/verify-skills-mcp.cjs` after any further edits.
 
 ---
+### OAuth "Sign in with Google" — built, on the TEST site only (2026-12-12)
+- Spec `docs/superpowers/specs/2026-12-10-mcp-oauth-design.md` · plan `docs/superpowers/plans/2026-12-10-mcp-oauth.md` (Tasks 1–5 done; Task 6 = real-tool check, below).
+- Own authorization server inside `skillsMcp` (path routing): `functions/skillsMcp/oauthRules.js` (pure: redirect allowlist, PKCE S256, metadata), `oauthStore.js` (clients, 60 s single-use codes, grants, rotating refresh), handler routes `/.well-known/oauth-*`, `/oauth/register|authorize|token`, 401 with `WWW-Authenticate … resource_metadata`.
+- Consent = SPA page `/oauth/consent` (`OAuthConsentPage.jsx`) + callables `oauthClientInfo`, `oauthApprove`, `listMcpGrants`, `revokeMcpGrant`. Connect page now shows URL-only setup, **Connected apps** (Revoke) and personal tokens under "Advanced".
+- Access token 1 h (`ailibo_`, in `/mcpTokens` `kind:'oauth'`), refresh rotates and a replay revokes the grant, grant dies after 90 idle days, every refresh re-checks role + company email. Download tickets carry `grantId` so they survive access-token expiry. Personal tokens (`ailib_`) unchanged.
+- Tests: `node functions/verify-mcp-oauth.cjs` (60) · `verify-skills-mcp.cjs` · `verify-connect-capabilities.cjs` (32).
+- ⚠️ Not yet checked with a real tool: Claude Code `/mcp` → Authenticate, and Claude Desktop "Add custom connector" (unverified whether Desktop accepts a loopback-free dynamic registration). Not deployed to prod; prod order = rules (new `mcpOAuth*` collections are default-deny, no change needed) → scoped functions `skillsMcp,oauthApprove,oauthClientInfo,listMcpGrants,revokeMcpGrant` → hosting.
+
 
 ## 52. Rating survey — comment required for "ใช้ได้ แต่ต้องปรับเพิ่ม" too (2026-12-09)
 
