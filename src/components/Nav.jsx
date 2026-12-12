@@ -49,7 +49,7 @@ export default function Nav({
   agentCount, skillCount,
   user, role, onSignOut,
   activeTab, setActiveTab,
-  onOpenExport, onOpenRoleGroups, canManageRoleGroups, onOpenAssessment, canSeeAssessment, onOpenUsage, onOpenConnect, onNewAnnouncement, canPostAnnouncement, onOpenUpload, canUploadFiles, canSeeTimeline, canSeeUsage, canSeeWorkshop, canSeeDashboard, isAdmin,
+  onOpenExport, onOpenRoleGroups, canManageRoleGroups, onOpenAssessment, canSeeAssessment, onOpenUsage, onNewAnnouncement, canPostAnnouncement, onOpenUpload, canUploadFiles, canSeeTimeline, canSeeUsage, canSeeWorkshop, canSeeDashboard, isAdmin,
   onOpenMySubmissions, mySubsNeedAction = 0, myAssessmentTodo = 0,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -232,7 +232,7 @@ export default function Nav({
               {admin.map((r) => <Item key={r.k} {...r} />)}
 
               <div className="v7-menu-head">Help</div>
-              <Item k="connect" label="Connect AI Tools" on={() => { onOpenConnect?.(); close(); }} />
+              <Item k="connect" label="Connect AI Tools" on={() => { window.location.href = '/connect'; close(); }} />
               <Item k="help" label="User Guide" on={() => { window.open(GUIDE_URL, '_blank', 'noopener,noreferrer'); close(); }} />
 
               <div className="v7-menu-head">Appearance</div>
