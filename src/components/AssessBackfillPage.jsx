@@ -132,7 +132,7 @@ export default function AssessBackfillPage() {
     busyRef.current = true; setBusy(true);
     try {
       const evidence = reassessing ? { explanation: explain.trim(), files: await Promise.all(files.map(async (f) => ({ name: f.name, data: await toBase64(f) }))) } : undefined;
-      const r = await call('backfillSubmit', { agentId: cur.id, answers, decl, mode: reassessing ? 'reassess' : mode, evidence });
+      const r = await call('backfillSubmit', { agentId: cur.id, answers, decl, mode: reassessing ? 'reassess' : 'backfill', evidence });
       setResult({ id: cur.id, status: r.status, level: r.level, reasons: r.reasons || [], answers: { ...answers } });
       const d = await load();
       if (!d) setError('ส่งผลประเมินแล้ว แต่โหลดรายการใหม่ไม่สำเร็จ — โปรดรีเฟรชหน้า');
