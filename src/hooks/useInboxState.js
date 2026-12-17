@@ -64,11 +64,13 @@ export default function useInboxState(uid, enabled) {
   }, [current.readIds, write]);
 
   // "Don't show again" on a popup announcement: remembered per account AND marked read in the Inbox.
-  const dismissPopup = useCallback((id, knownIds) => {
+  // annIds = active announcement ids (for dismissedPopupIds); knownIds = announcements + `msg:` ids (for readIds),
+  // so dismissing never drops the read marks of Inbox messages.
+  const dismissPopup = useCallback((id, annIds, knownIds) => {
     if (!id) return;
     write({
-      readIds: pruneReadIds([...new Set([...current.readIds, id])], knownIds),
-      dismissedPopupIds: pruneDismissedIds([...new Set([...current.dismissedIds, id])], knownIds),
+      readIds: pruneReadIds([...new Set([...current.readIds, id])], knownIds || annIds),
+      dismissedPopupIds: pruneDismissedIds([...new Set([...current.dismissedIds, id])], annIds),
     });
   }, [current.readIds, current.dismissedIds, write]);
 

@@ -753,7 +753,7 @@ export default function App() {
           announcement={popupNext}
           onClose={() => setPopupSeen((st) => new Set(st).add(popupNext.id))}
           onDismiss={() => {
-            dismissPopup(popupNext.id, activeAnns.map((x) => x.id));
+            dismissPopup(popupNext.id, activeAnns.map((x) => x.id), activeAnnIds);
             setPopupSeen((st) => new Set(st).add(popupNext.id));
           }}
         />

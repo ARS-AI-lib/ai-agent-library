@@ -95,6 +95,10 @@ eq(I.unreadAnnouncements(act, new Set(['a'])).map((x) => x.id), ['b', 'c'], 'unr
 eq(I.unreadAnnouncements(act, ['b', 'c']).map((x) => x.id), ['a'], 'unread respects array');
 eq(I.unreadAnnouncements(act, []).map((x) => x.id), ['a', 'b', 'c'], 'late joiner: all unread');
 
+// dismissing a popup must keep `msg:` read marks: readIds is pruned against knownReadIds (announcements + msg ids)
+const kr = I.knownReadIds(['a1'], [{ id: 'm1' }], true, ['msg:m1']);
+eq(I.pruneReadIds(['msg:m1', 'a1', 'gone'], kr), ['msg:m1', 'a1'], 'pruning with knownReadIds keeps message read ids');
+eq(I.pruneReadIds(['msg:m1', 'a1'], ['a1']), ['a1'], 'pruning with announcement ids only would drop msg read ids (why dismissPopup takes both)');
 // pruneReadIds
 eq(I.pruneReadIds(['a', 'x', 'b'], ['a', 'b', 'c']), ['a', 'b'], 'pruneReadIds drops unknown ids');
 const known = Array.from({ length: 305 }, (_, i) => `id${i}`);
