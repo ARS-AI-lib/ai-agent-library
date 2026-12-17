@@ -37,7 +37,7 @@ let threw = false; try { R.auditRow({ action: 'nope', uid: 'u1' }); } catch { th
 eq(threw, true, 'unknown audit action throws');
 const row = R.auditRow({ action: 'search', uid: 'u1', email: 'A@Arise.Tech', clientName: 'Claude Code', query: 'x'.repeat(500), secret: 'no' });
 eq([row.query.length, row.email, 'secret' in row, 'agentId' in row, 'requestId' in row], [200, 'a@arise.tech', false, false, false], 'auditRow trims query, lowercases email, drops unknown + empty fields');
-eq(R.AUDIT_ACTIONS, ['search', 'get', 'check_updates', 'install_request', 'install_approved', 'install_denied', 'download', 'download_refused'], 'the 8 audit actions');
+eq(R.AUDIT_ACTIONS, ['search', 'get', 'check_updates', 'install_request', 'install_approved', 'install_denied', 'install_files', 'download', 'download_refused'], 'the 9 audit actions');
 
 // filterAuditRows
 const rows = [

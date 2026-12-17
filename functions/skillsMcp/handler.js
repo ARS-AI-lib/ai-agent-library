@@ -116,6 +116,7 @@ function buildServer(ds, user, origin) {
     const files = [...pkg.files, markerFile(mine.agentId, version)];
     const ticket = await ds.createDownloadTicket(mine.agentId, user.uid, DOWNLOAD_TTL_MS, user.tokenHash, user.grantId);
     const url = `${origin}/mcp/download/${ticket}`;
+    await audit('install_files', { agentId: mine.agentId, requestId, result: `v${version}` });
     const inline = inlineOk(files);
     return text({
       libraryName: agent.agentName, skillName: pkg.name, folderName: pkg.name, version, tool,
@@ -134,7 +135,11 @@ function buildServer(ds, user, origin) {
  */
 async function serveDownload({ ds, db, oauth }, ticket, res, json) {
   const t = await ds.consumeDownloadTicket(ticket);
-  if (t.error) return json(410, { error: t.error });
+  if (t.error) {
+    // A reused / expired / unknown link is worth a row too (uid + skill are kept when the ticket exists).
+    if (ds.audit) { try { await ds.audit(auditRow({ action: 'download_refused', uid: t.uid, agentId: t.agentId, result: t.error })); } catch (e) { console.error('mcp audit failed:', e?.message); } }
+    return json(410, { error: t.error });
+  }
   const auditDl = async (action, result) => {
     if (!ds.audit) return;
     try { await ds.audit(auditRow({ action, uid: t.uid, agentId: t.agentId, result })); } catch (e) { console.error('mcp audit failed:', e?.message); }

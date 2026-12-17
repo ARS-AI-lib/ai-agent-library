@@ -64,7 +64,7 @@ export default function McpAuditReport() {
       {data === null && !error && <div className="tl-center"><div className="spin" /><span>กำลังโหลด MCP audit…</span></div>}
       {data !== null && (
         <>
-          <div className="usage-count">{rows.length} events{data.truncated ? ' · แสดงเฉพาะ 5,000 รายการล่าสุด — ย่อช่วงวันที่เพื่อดูให้ครบ' : ''}</div>
+          <div className="usage-count">{rows.length} events{data.truncated ? ' · ช่วงวันที่นี้มีกิจกรรมเกิน 5,000 รายการ ระบบดึงมาเฉพาะ 5,000 รายการล่าสุดแล้วจึงกรอง ผลกรองอีเมล/Skill/Action จึงอาจไม่ครบ — ย่อช่วงวันที่ให้สั้นลงเพื่อดูให้ครบ' : ''}</div>
           {rows.length === 0 ? <div className="empty-state">ไม่มีกิจกรรม MCP ตามเงื่อนไขนี้</div> : (
             <div className="usage-scroll">
               <table className="usage-table">

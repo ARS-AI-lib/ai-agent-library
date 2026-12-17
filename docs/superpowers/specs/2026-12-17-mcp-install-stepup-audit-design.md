@@ -70,7 +70,7 @@ attributable and human-confirmed, not leak-proof.
 - Collection `/mcpAudit` (server-only, rules default-deny), one doc per event:
   `{at, action, uid, email, clientName, agentId?, query? (search text, ≤200 chars), requestId?, result}`.
   Actions: `search`, `get`, `check_updates`, `install_request`, `install_approved`, `install_denied`,
-  `download`, `download_refused`.
+  `install_files` (ticket issued), `download`, `download_refused` (also reused/expired/unknown links).
 - Written **beside** the existing usage counters (not replacing them), one row per call (no dedupe — MCP
   volume is small). Writes are best-effort and never fail the MCP call (same rule as usage counting).
 - Callable `mcpAuditReport({from, to, email?, agentId?, action?})`, admin + committee only (same gate as

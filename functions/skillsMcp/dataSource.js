@@ -88,9 +88,9 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery, r
       return db.runTransaction(async (tx) => {
         const d = (await tx.get(ref)).data();
         if (!d) return { error: 'unknown link' };
-        if (d.usedAt) return { error: 'this link was already used — ask the AI to run install_skill again' };
+        if (d.usedAt) return { error: 'this link was already used — ask the AI to run install_skill again', uid: d.uid, agentId: d.agentId };
         const exp = d.expiresAt?.toMillis ? d.expiresAt.toMillis() : 0;
-        if (exp <= Date.now()) return { error: 'this link has expired — ask the AI to run install_skill again' };
+        if (exp <= Date.now()) return { error: 'this link has expired — ask the AI to run install_skill again', uid: d.uid, agentId: d.agentId };
         tx.update(ref, { usedAt: FieldValue.serverTimestamp() });
         return { agentId: d.agentId, uid: d.uid, tokenHash: d.tokenHash, grantId: d.grantId || null };
       });

@@ -3,7 +3,7 @@ import { csvCell } from './csv';
 // MCP Audit tab (2026-12-17): labels + CSV for the rows returned by the mcpAuditReport callable.
 export const ACTION_LABEL = {
   search: 'Search', get: 'Get details', check_updates: 'Check updates', install_request: 'Install requested',
-  install_approved: 'Install approved', install_denied: 'Install denied', download: 'Download', download_refused: 'Download refused',
+  install_approved: 'Install approved', install_denied: 'Install denied', install_files: 'Files issued', download: 'Download', download_refused: 'Download refused',
 };
 export const AUDIT_CSV_HEADERS = ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Result'];
 
