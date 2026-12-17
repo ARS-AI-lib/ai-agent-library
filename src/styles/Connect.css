@@ -37,3 +37,9 @@ details.cn-adv > summary { cursor: pointer; list-style-position: inside; }
 /* Inside the popup (.mbox.xl) */
 .mbox.xl .cn-page { max-width: none; padding: 22px 26px 30px; }
 @media (max-width: 640px) { .mbox.xl .cn-page { padding: 16px 12px 24px; } }
+.cn-steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cn-steps li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--bd-soft); border-radius: 10px; background: var(--sf2); }
+.cn-step-n { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+.cn-step-b { flex: 1; min-width: 0; }
+.cn-step-t { font-size: 13px; font-weight: 600; color: var(--tx); line-height: 1.55; }
+.cn-step-b .cn-cmd { margin-top: 8px; }

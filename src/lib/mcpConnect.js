@@ -41,12 +41,48 @@ export function setupCommandOAuth(tool, url) {
   return `URL: ${url}\nTransport: Streamable HTTP\nAuth: OAuth (sign in with your company Google account)`;
 }
 
-export const OAUTH_NOTE = {
-  'claude-enterprise': 'สำหรับคนที่ใช้ Claude ผ่านบัญชีองค์กร (Claude Enterprise) — แอดมินตั้ง connector ไว้ให้แล้ว ไม่ต้องใส่ URL เอง: ใน Claude (เว็บหรือแอป) ไปที่ Settings → Connectors หา "Wolfy-ai-library MCP" (ขึ้นเป็น connector จากองค์กรของคุณ) แล้วกด Connect → เบราว์เซอร์เปิดให้ลงชื่อเข้าใช้ด้วย Google ขององค์กร กด Allow → เปิดแชทใหม่ เปิดใช้ connector นี้จากเมนูเครื่องมือในช่องพิมพ์ แล้วสั่งได้เลย เช่น "Search ai-lib for skills that help with meeting notes" (ชื่อเมนูอาจต่างกันตามเวอร์ชันของ Claude)',
-  'claude-code': 'รันคำสั่งนี้ใน Terminal หนึ่งครั้ง แล้วเปิด Claude Code พิมพ์ /mcp เลือก ai-lib → Authenticate เบราว์เซอร์จะเปิดให้ลงชื่อเข้าใช้ด้วย Google ขององค์กร แล้วกด Allow ไม่ต้องใช้ token',
-  'claude-desktop': 'ที่ Claude Desktop ไปที่ Settings → Connectors → Add custom connector ใส่ชื่อและ URL ด้านล่าง จากนั้นกด Connect แล้วลงชื่อเข้าใช้ด้วย Google ขององค์กร (ยังไม่ได้ทดสอบกับทุกเวอร์ชัน)',
-  codex: 'เพิ่มบล็อกนี้ลงในไฟล์ ~/.codex/config.toml แล้วลงชื่อเข้าใช้ผ่านเบราว์เซอร์เมื่อ Codex เปิดหน้าให้ (ถ้า Codex เวอร์ชันของคุณยังไม่รองรับการลงชื่อแบบนี้ ให้ใช้ personal token ในส่วน Advanced)',
-  other: 'เพิ่ม MCP server แบบ remote (Streamable HTTP) ด้วย URL ด้านล่าง ถ้าเครื่องมือรองรับ OAuth จะเปิดเบราว์เซอร์ให้ลงชื่อเข้าใช้เอง ถ้าไม่รองรับให้ใช้ personal token ในส่วน Advanced',
+// Step-by-step setup per tool (Connect page, "Sign in with Google" section). A step with `copy: true` gets the
+// copy box (setupCommandOAuth) right under it; `note` is a small caveat shown under the last step.
+export const OAUTH_STEPS = {
+  'claude-enterprise': {
+    steps: [
+      { text: 'เปิด Claude (เว็บหรือแอป) แล้วไปที่ Settings → Connectors' },
+      { text: 'หา connector ชื่อด้านล่าง (ขึ้นเป็น connector จากองค์กรของคุณ) แล้วกด Connect — แอดมินตั้งค่าไว้ให้แล้ว ไม่ต้องใส่ URL เอง', copy: true },
+      { text: 'เบราว์เซอร์เปิดหน้าลงชื่อเข้าใช้ ให้ใช้บัญชี Google ขององค์กร แล้วกด Allow' },
+      { text: 'เปิดแชทใหม่ แล้วเปิดใช้ connector นี้จากเมนูเครื่องมือในช่องพิมพ์' },
+      { text: 'สั่งงานได้เลย เช่น "Search ai-lib for skills that help with meeting notes"' },
+    ],
+    note: 'ชื่อเมนูอาจต่างกันตามเวอร์ชันของ Claude',
+  },
+  'claude-code': {
+    steps: [
+      { text: 'รันคำสั่งนี้ใน Terminal หนึ่งครั้ง (--scope user ทำให้ใช้ได้ทุกโปรเจกต์)', copy: true },
+      { text: 'เปิด Claude Code พิมพ์ /mcp เลือก ai-lib แล้วกด Authenticate' },
+      { text: 'เบราว์เซอร์เปิดให้ลงชื่อเข้าใช้ด้วย Google ขององค์กร แล้วกด Allow — ไม่ต้องใช้ token' },
+    ],
+  },
+  'claude-desktop': {
+    steps: [
+      { text: 'ที่ Claude Desktop ไปที่ Settings → Connectors → Add custom connector' },
+      { text: 'ใส่ชื่อและ URL ตามด้านล่าง', copy: true },
+      { text: 'กด Connect แล้วลงชื่อเข้าใช้ด้วย Google ขององค์กร กด Allow' },
+    ],
+    note: 'ยังไม่ได้ทดสอบกับทุกเวอร์ชัน',
+  },
+  codex: {
+    steps: [
+      { text: 'เพิ่มบล็อกนี้ลงในไฟล์ ~/.codex/config.toml', copy: true },
+      { text: 'เปิด Codex ใหม่ แล้วลงชื่อเข้าใช้ผ่านเบราว์เซอร์เมื่อ Codex เปิดหน้าให้' },
+    ],
+    note: 'ถ้า Codex เวอร์ชันของคุณยังไม่รองรับการลงชื่อแบบนี้ ให้ใช้ personal token ในส่วน Advanced',
+  },
+  other: {
+    steps: [
+      { text: 'เพิ่ม MCP server แบบ remote (Streamable HTTP) ในเครื่องมือของคุณด้วยค่าด้านล่าง', copy: true },
+      { text: 'ถ้าเครื่องมือรองรับ OAuth จะเปิดเบราว์เซอร์ให้ลงชื่อเข้าใช้เอง' },
+    ],
+    note: 'ถ้าเครื่องมือไม่รองรับ OAuth ให้ใช้ personal token ในส่วน Advanced',
+  },
 };
 
 export const TOOL_NOTE = {

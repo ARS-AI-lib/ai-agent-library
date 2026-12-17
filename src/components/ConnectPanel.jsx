@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { failMsg } from '../lib/copy';
 import { fmtDate } from '../lib/agentUtils';
-import { TOOLS, OAUTH_TOOLS, TOOL_NOTE, OAUTH_NOTE, CAPABILITIES, EXPIRY_WARN_DAYS, mcpUrl, setupCommand, setupCommandOAuth, daysLeft } from '../lib/mcpConnect';
+import { TOOLS, OAUTH_TOOLS, TOOL_NOTE, OAUTH_STEPS, CAPABILITIES, EXPIRY_WARN_DAYS, mcpUrl, setupCommand, setupCommandOAuth, daysLeft } from '../lib/mcpConnect';
 import CopyBox from './CopyBox';
 import '../styles/Connect.css';
 
@@ -76,8 +76,18 @@ export default function ConnectPanel() {
             <button key={t.key} type="button" role="tab" aria-selected={otool === t.key} className={`usage-toggle${otool === t.key ? ' on' : ''}`} onClick={() => setOtool(t.key)}>{t.label}</button>
           ))}
         </div>
-        <div className="cn-help">{OAUTH_NOTE[otool]}</div>
-        <CopyBox text={setupCommandOAuth(otool, url)} label="Copy" className="cn-cmd" />
+        <ol className="cn-steps">
+          {OAUTH_STEPS[otool].steps.map((st, i) => (
+            <li key={`${otool}-${i}`}>
+              <span className="cn-step-n">{i + 1}</span>
+              <div className="cn-step-b">
+                <div className="cn-step-t">{st.text}</div>
+                {st.copy && <CopyBox text={setupCommandOAuth(otool, url)} label="Copy" className="cn-cmd" />}
+              </div>
+            </li>
+          ))}
+        </ol>
+        {OAUTH_STEPS[otool].note && <div className="cn-help">{OAUTH_STEPS[otool].note}</div>}
       </section>
 
       <section className="cn-sec">

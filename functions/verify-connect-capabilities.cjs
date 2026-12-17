@@ -15,7 +15,7 @@ function loadEsm(file) {
 let n = 0, fails = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL', msg); } };
 
-const { CAPABILITIES, setupCommandOAuth, TOOLS, OAUTH_TOOLS, OAUTH_NOTE, ENTERPRISE_CONNECTOR_NAME } = loadEsm('mcpConnect.js');
+const { CAPABILITIES, setupCommandOAuth, TOOLS, OAUTH_TOOLS, OAUTH_STEPS, ENTERPRISE_CONNECTOR_NAME } = loadEsm('mcpConnect.js');
 ok(Array.isArray(CAPABILITIES), 'CAPABILITIES is an array');
 const caps = CAPABILITIES || [];
 ok(JSON.stringify(caps.map((c) => c.key)) === JSON.stringify(['search', 'details', 'install', 'update']), 'keys in order');
@@ -48,8 +48,8 @@ if (typeof setupCommandOAuth === 'function') {
 ok(OAUTH_TOOLS[0].key === 'claude-enterprise' && OAUTH_TOOLS.length === TOOLS.length + 1, 'OAuth tabs start with Claude Enterprise');
 ok(!TOOLS.some((t) => t.key === 'claude-enterprise'), 'token tabs do not offer Claude Enterprise');
 ok(setupCommandOAuth('claude-enterprise', U) === ENTERPRISE_CONNECTOR_NAME, 'enterprise shows the connector name');
-ok(OAUTH_NOTE['claude-enterprise'].includes(ENTERPRISE_CONNECTOR_NAME), 'enterprise note names the connector');
-for (const t of OAUTH_TOOLS) ok(!!OAUTH_NOTE[t.key], `${t.key}: has an OAuth note`);
+ok(setupCommandOAuth('claude-enterprise', U).length > 0 && OAUTH_STEPS['claude-enterprise'].steps.some((x) => x.copy), 'enterprise has a copy step for the connector name');
+for (const t of OAUTH_TOOLS) ok(OAUTH_STEPS[t.key]?.steps?.length >= 2 && OAUTH_STEPS[t.key].steps.some((x) => x.copy), `${t.key}: has steps with a copy box`);
 
 console.log(fails ? `FAIL ${fails}/${n}` : `PASS ${n}/${n}`);
 process.exit(fails ? 1 : 0);
