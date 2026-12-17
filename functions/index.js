@@ -723,9 +723,8 @@ exports.embedQuery = onCall(
 // the codebase's existing answer (/metrics, bumpChatMetrics) is to remove the
 // client write path entirely — these follow that.
 
-const EVENT_KINDS = new Set(['detail', 'endpoint', 'search']);
-// Counter field on /agentStats/{agentId} per event kind.
-const EVENT_FIELD = { detail: 'detailOpens', endpoint: 'endpointClicks', search: 'searchHits' };
+// Kinds, counter fields and the dedup/increment itself live in ./agentEvents.js (shared with the MCP server).
+const { EVENT_KINDS, makeEventRecorder } = require('./agentEvents');
 const COMMENT_MAX = 1000;
 // Keep the public review list bounded — it is read on every detail-modal open.
 const REVIEWS_PAGE = 50;
@@ -752,6 +751,9 @@ function bangkokWeekKey(date = new Date()) {
   const { y, m, d, dow } = bangkokParts(date);
   return new Date(Date.UTC(y, m, d - dow)).toISOString().slice(0, 10);
 }
+
+// One recorder for the web callable below and the MCP data source, so both dedupe identically.
+const recordUsageEvent = makeEventRecorder({ db, FieldValue, dayKey: bangkokDayKey, weekKey: bangkokWeekKey });
 
 /**
  * Record one usage event for an agent.
@@ -786,37 +788,7 @@ exports.recordAgentEvent = onCall(
     if (!agentId) throw new HttpsError('invalid-argument', 'agentId is required.');
     if (!EVENT_KINDS.has(kind)) throw new HttpsError('invalid-argument', `kind must be one of ${[...EVENT_KINDS].join('|')}.`);
 
-    const period = kind === 'search' ? bangkokDayKey() : bangkokWeekKey();
-    const markerRef = db.collection('agentEvents').doc(`${agentId}__${uid}__${period}__${kind}`);
-    const statsRef = db.collection('agentStats').doc(agentId);
-
-    // create() throws ALREADY_EXISTS if this user already triggered this kind
-    // for this agent in this period — that rejection IS the dedup, no read
-    // needed. Old marker docs (pre-2026-08-19) used a `day` field and a
-    // day-keyed doc ID; this doc ID scheme differs for detail/endpoint now,
-    // so there's no collision risk — old docs simply sit inert.
-    try {
-      await markerRef.create({
-        agentId, uid, kind, period,
-        createdAt: FieldValue.serverTimestamp(),
-        // For a future TTL policy, same as /rateLimits — but NOT for 'endpoint'
-        // (2026-08-26). Those markers are the source of the Agent/Skill Usage
-        // adoption report, so an "adopted date" must not quietly evaporate at
-        // 90 days if someone ever enables the TTL policy. detail/search stay
-        // expiring: they are telemetry, not a record.
-        ...(kind === 'endpoint' ? {} : { expireAt: new Date(Date.now() + 90 * 864e5) }),
-      });
-    } catch (e) {
-      if (e?.code === 6 || /already exists/i.test(e?.message || '')) return { counted: false, reason: 'duplicate' };
-      throw e;
-    }
-
-    await statsRef.set({
-      [EVENT_FIELD[kind]]: FieldValue.increment(1),
-      updatedAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
-
-    return { counted: true };
+    return recordUsageEvent(agentId, uid, kind);
   }
 );
 
@@ -3067,6 +3039,7 @@ exports.renewMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (reques
 // Reached as https://<site>/mcp through a Hosting rewrite (firebase.json), so moving the server later only changes that URL.
 const mcpDataSource = makeMcpDataSource({
   db, FieldValue,
+  record: recordUsageEvent,
   readBucketFile: async (path) => (await getStorage(adminApp).bucket(BUCKET).file(path).download())[0],
   weekKey: () => bangkokWeekKey(),
   embedQuery: async (text) => (await embedTexts(ai, [text], 'RETRIEVAL_QUERY'))[0] || null,

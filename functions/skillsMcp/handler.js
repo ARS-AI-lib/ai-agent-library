@@ -13,12 +13,19 @@ const fail = (msg) => ({ isError: true, content: [{ type: 'text', text: msg }] }
 
 function buildServer(ds, user, origin) {
   const server = new McpServer({ name: 'ai-agent-library', version: '1.0.0' });
+  // Usage counting (2026-12-17): the same counters the web uses (search/detail), one per person per period.
+  // Awaited (the function may be frozen after the response) but never allowed to fail the tool call.
+  const count = async (ids, kind) => {
+    if (!ids.length || !ds.recordEvents) return;
+    try { await ds.recordEvents(ids, user.uid, kind); } catch (e) { console.error('mcp usage count failed:', e?.message); }
+  };
 
   server.registerTool('search_skills', {
     description: 'Search the company AI Agent Library for skills that can be installed. Matches by meaning as well as keywords, so a question in Thai finds English skills and vice versa. Returns only installable skills.',
     inputSchema: { query: z.string().min(1).max(200).describe('What the skill should do, in any language'), limit: z.number().int().min(1).max(20).optional() },
   }, async ({ query, limit }) => {
     const rows = await ds.searchSkills(query, limit || 10);
+    await count(rows.slice(0, 10).map((r) => r.id), 'search');
     return text(rows.length ? rows : 'No installable skill matches. Try other words.');
   });
 
@@ -27,6 +34,7 @@ function buildServer(ds, user, origin) {
     inputSchema: { id: z.string().min(1).max(200) },
   }, async ({ id }) => {
     const row = await ds.getSkill(id);
+    if (row) await count([id], 'detail');
     return row ? text(row) : fail('Skill not found.');
   });
 
@@ -35,10 +43,13 @@ function buildServer(ds, user, origin) {
     inputSchema: { installed: z.array(z.object({ agentId: z.string().min(1).max(200), version: z.number().int().min(0).max(100000) })).min(1).max(50) },
   }, async ({ installed }) => {
     const rows = [];
+    const seen = [];
     for (const it of installed) {
       const agent = await ds.getAgent(it.agentId);
+      if (agent) seen.push(it.agentId);
       rows.push({ agentId: it.agentId, libraryName: agent?.agentName || null, installedVersion: it.version, ...updateStatus(agent, it.version) });
     }
+    await count(seen, 'detail');
     const n = rows.filter((r) => r.status === 'update-available').length;
     return text({
       summary: n ? `${n} of ${rows.length} installed skill(s) have a newer version.` : 'Everything checked is up to date.',

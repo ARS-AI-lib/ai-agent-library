@@ -5,13 +5,14 @@ import { db } from './firebase';
 // `validAnnouncement()` in firestore.rules, and is mirrored by the payload
 // constants in functions/verify-inbox-rules.cjs — keep them equal.
 // Title is stored trimmed: the rules check size() on the stored value.
-const editable = ({ title, body, audience, pinned, expiresAt, image }) => ({
+const editable = ({ title, body, audience, pinned, expiresAt, image, popup }) => ({
   title: String(title).trim(),
   body,
   audience,
   pinned: !!pinned,
   expiresAt: expiresAt || null,
   image: image || null,
+  popup: !!popup,   // show as a popup on site open (2026-12-17)
 });
 
 export async function createAnnouncement(user, fields) {

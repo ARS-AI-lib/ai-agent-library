@@ -58,6 +58,24 @@ export function pruneReadIds(readIds, knownIds, cap = READ_IDS_CAP) {
   return [...(readIds || [])].filter((id) => known.has(id)).slice(-cap);
 }
 
+// ── Popup announcements (2026-12-17) ──
+// An announcement with popup=true is shown once on site open until the person chooses "Don't show again".
+// `active` is already audience-filtered (the announcements query only returns what the role may read) and
+// pinned-first; the popup order is newest first regardless of pinned. Dismissed ids are stored per account
+// in /users/{uid}/inbox/state.dismissedPopupIds (same cap and pruning as readIds).
+export function popupQueue(active, dismissedIds, now = Date.now()) {
+  const dismissed = new Set(dismissedIds ? [...dismissedIds] : []);
+  return (active || [])
+    .filter((a) => a && a.popup === true && !dismissed.has(a.id))
+    .filter((a) => {
+      const exp = toJsDate(a.expiresAt);
+      return !exp || exp.getTime() > now;
+    })
+    .sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
+}
+
+export const pruneDismissedIds = pruneReadIds;
+
 export function validateAnnouncement(d) {
   const title = String(d?.title ?? '').trim();
   const body = String(d?.body ?? '');
@@ -67,6 +85,7 @@ export function validateAnnouncement(d) {
   if (body.length > BODY_MAX) return `เนื้อหาต้องไม่เกิน ${BODY_MAX} ตัวอักษร`;
   if (!AUDIENCES.includes(d?.audience)) return 'กรุณาเลือกกลุ่มผู้รับประกาศ';
   if (d?.image != null && !isValidAnnouncementImage(d.image)) return 'รูปภาพต้องเป็น png / jpg / webp และไม่ใหญ่เกินไป';
+  if (d?.popup != null && typeof d.popup !== 'boolean') return 'การตั้งค่า popup ไม่ถูกต้อง';
   return null;
 }
 

@@ -15,7 +15,7 @@ function row(id, a) {
 }
 
 /** deps: { db, FieldValue, readBucketFile(path)->Buffer, weekKey(), embedQuery(text)->number[]|null (optional) } */
-function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery }) {
+function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery, record }) {
   let cache = { at: 0, rows: [] };
   let vecCache = { at: 0, map: new Map() };
   /** /agentVectors → Map(id → vector), refreshed every 5 minutes (≈ 400 docs × 256 numbers). */
@@ -49,6 +49,15 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery })
         } catch (e) { console.error('mcp semantic search failed:', e.message); }
       }
       return fuse([lex, sem], limit).map((id) => row(id, byId.get(id)));
+    },
+    /**
+     * Count search/detail usage with the web's recorder (functions/agentEvents.js): one event per person per
+     * agent per period, so MCP traffic never inflates a number. Never rejects — one failed id is logged only.
+     */
+    async recordEvents(ids, uid, kind) {
+      if (!record || !uid) return;
+      const results = await Promise.allSettled(ids.map((id) => record(id, uid, kind)));
+      results.forEach((r) => { if (r.status === 'rejected') console.error('mcp record event failed:', r.reason?.message); });
     },
     async getSkill(id) {
       const snap = await db.collection('agents').doc(String(id)).get();

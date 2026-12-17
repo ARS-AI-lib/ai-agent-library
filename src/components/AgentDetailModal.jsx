@@ -1,6 +1,7 @@
 import { goToField } from '../lib/formFocus';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '../lib/toast';
+import { shareUrl, canShare } from '../lib/deepLink';
 import { addDoc, collection, doc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { getType, getTier, TIER_DEF, isInternalOrExternal } from '../lib/tier';
@@ -559,6 +560,21 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
     }
   }
 
+  // Share (2026-12-17): copies the deep link (src/lib/deepLink.js). clipboard API first; the textarea
+  // fallback covers browsers/contexts where it is unavailable.
+  async function copyShareLink() {
+    const url = shareUrl(agent.id);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } finally { document.body.removeChild(ta); }
+    }
+    toast('Link copied');
+  }
+
   return (
     <div className="mov open" onClick={(e) => e.target.classList.contains('mov') && onClose()}>
       <div className="mbox">
@@ -630,6 +646,14 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
                   </div>
                 )}
               </div>
+            )}
+            {canShare(agent) && (
+              <button type="button" className="v7-icon-btn" title="Copy a link to this item" aria-label="Copy a link to this item" onClick={copyShareLink}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+                  <path d="M8.6 10.6l6.8-3.9M8.6 13.4l6.8 3.9" />
+                </svg>
+              </button>
             )}
           </div>
         </div>
@@ -1057,6 +1081,11 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
                     >★</button>
                   ))}
                 </div>
+                {ratingView.kind === 'histogram' && (
+                  <span className="v7-fb-avg" title={`${ratingView.total} ${ratingView.total === 1 ? 'review' : 'reviews'}`}>
+                    ★ {ratingView.average.toFixed(1)}
+                  </span>
+                )}
                 {rateOpen && (
                   <RatingSurveyModal
                     agent={agent}

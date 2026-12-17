@@ -60,12 +60,12 @@ async function connect(key, a) {
 
 const ts = () => fsdk.serverTimestamp();
 // Payload shapes sent by createAnnouncement/updateAnnouncement — keep equal to src/lib/announcements.js.
-const CREATE_KEYS = ['title', 'body', 'audience', 'pinned', 'expiresAt', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'];
+const CREATE_KEYS = ['title', 'body', 'audience', 'pinned', 'expiresAt', 'popup', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'];
 const createPayload = (uid, expiresAt) => ({
-  title: 'Posted', body: 'Body', audience: 'approvers', pinned: true, expiresAt,
+  title: 'Posted', body: 'Body', audience: 'approvers', pinned: true, expiresAt, popup: false,
   createdBy: uid, createdByName: 'Co', createdAt: ts(), updatedAt: ts(),
 });
-const updatePayload = (expiresAt) => ({ title: 'T2', body: 'B2', audience: 'all', pinned: false, expiresAt, updatedAt: ts() });
+const updatePayload = (expiresAt) => ({ title: 'T2', body: 'B2', audience: 'all', pinned: false, expiresAt, popup: false, updatedAt: ts() });
 function valid(uid, over = {}) {
   return {
     title: 'Hello', body: 'World', audience: 'all', pinned: false, expiresAt: null,
@@ -134,7 +134,7 @@ function valid(uid, over = {}) {
   await allowed('composer create expiresAt null', fsdk.setDoc(ref('committee', 'c1'), createPayload(u('committee'), null)));
   await allowed('composer create expiresAt Timestamp', fsdk.setDoc(ref('admin', 'c2'), createPayload(u('admin'), fsdk.Timestamp.fromDate(new Date(Date.now() + 864e5)))));
   const noExp = createPayload(u('committee'), null); delete noExp.expiresAt;
-  report('composer payload has all 9 keys', CREATE_KEYS.every((k) => k in createPayload('x', null)));
+  report('composer payload has all 10 keys', CREATE_KEYS.every((k) => k in createPayload('x', null)));
   await denied('composer create omitting expiresAt denied', fsdk.setDoc(ref('committee', 'c3'), noExp));
   await allowed('composer update five fields + updatedAt (null)', fsdk.updateDoc(ref('committee', 'c1'), updatePayload(null)));
   await allowed('composer update five fields + updatedAt (Timestamp)', fsdk.updateDoc(ref('admin', 'c2'), updatePayload(fsdk.Timestamp.now())));
@@ -159,6 +159,13 @@ function valid(uid, over = {}) {
   await denied('delete by approver denied', fsdk.deleteDoc(ref('approver', 'n1')));
   await allowed('delete by committee allowed', fsdk.deleteDoc(ref('committee', 'n1')));
 
+  // ── popup flag (2026-12-17) ──
+  await allowed('create with popup:true', fsdk.setDoc(ref('committee', 'p1'), valid(u('committee'), { popup: true })));
+  await allowed('create with popup:false', fsdk.setDoc(ref('committee', 'p2'), valid(u('committee'), { popup: false })));
+  await denied('create with popup:"yes" denied', fsdk.setDoc(ref('committee', 'p3'), valid(u('committee'), { popup: 'yes' })));
+  await allowed('create without popup still valid (older clients)', fsdk.setDoc(ref('committee', 'p4'), valid(u('committee'))));
+  await allowed('update sets popup true', fsdk.updateDoc(ref('committee', 'p4'), { ...updatePayload(null), popup: true }));
+
   // ── own inbox state ──
   const st = (k, uid) => fsdk.doc(c[k].db, 'users', uid, 'inbox', 'state');
   const ids = (n) => Array.from({ length: n }, (_, i) => `id${i}`);
@@ -170,6 +177,11 @@ function valid(uid, over = {}) {
   await denied('inbox 301 ids denied', fsdk.setDoc(st('user', u('user')), { readIds: ids(301), updatedAt: ts() }));
   await denied('inbox extra key denied', fsdk.setDoc(st('user', u('user')), { readIds: [], updatedAt: ts(), x: 1 }));
   await denied('inbox readIds not list denied', fsdk.setDoc(st('user', u('user')), { readIds: 'a', updatedAt: ts() }));
+  await allowed('inbox own write readIds + dismissedPopupIds', fsdk.setDoc(st('user', u('user')), { readIds: ['a'], dismissedPopupIds: ['a'], updatedAt: ts() }));
+  await allowed('inbox dismissedPopupIds 300 ids', fsdk.setDoc(st('user', u('user')), { readIds: [], dismissedPopupIds: ids(300), updatedAt: ts() }));
+  await denied('inbox dismissedPopupIds 301 ids denied', fsdk.setDoc(st('user', u('user')), { readIds: [], dismissedPopupIds: ids(301), updatedAt: ts() }));
+  await denied('inbox dismissedPopupIds not list denied', fsdk.setDoc(st('user', u('user')), { readIds: [], dismissedPopupIds: 'a', updatedAt: ts() }));
+  await denied('another user cannot write my dismissedPopupIds', fsdk.setDoc(st('approver', u('user')), { readIds: [], dismissedPopupIds: ['a'], updatedAt: ts() }));
 
   console.log(failed ? `\n${failed} check(s) FAILED` : '\nall checks passed');
   process.exit(failed ? 1 : 0);
