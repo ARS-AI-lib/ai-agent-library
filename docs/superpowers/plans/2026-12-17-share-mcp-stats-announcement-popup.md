@@ -115,7 +115,7 @@
 - [ ] **Step 3: Wire in `App.jsx`:** state `sessionSeen` (Set of ids closed this page load); `queue = popupQueue(activeAnns, dismissedIds)` filtered by `!sessionSeen.has(id)`; render the first one only when `roleReady`, inbox state `ready`, announcements loaded, and no other modal is open (`selectedAgent`, `showPending`, `showInbox`, composer, edit/prereg all falsy). `onClose` adds the id to `sessionSeen`; `onDismiss` calls `dismissPopup(id, activeAnnIds)` and adds to `sessionSeen`.
 - [ ] **Step 4: Add styles** for the popup (max-width 520px, image fits width, buttons right-aligned, dark-theme safe via existing tokens).
 - [ ] **Step 5: Verify in the browser** with local emulators (`npm run emulators`, `npm run dev`, `.env.development.local` has `VITE_USE_EMULATOR=1`): post an announcement with popup on as committee, reload as a user → popup shows; Close → reload shows again; Don't show again → reload shows nothing, Inbox shows it read; popup off or expired → never shows. Screenshot for the record. Shut the emulators and dev server down afterwards.
-- [ ] **Step 7: Commit** `feat(announcements): popup on site open with Close and Don't show again`
+- [ ] **Step 6: Commit** `feat(announcements): popup on site open with Close and Don't show again`
 
 ### Task 6: Docs and release
 
