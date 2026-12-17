@@ -1,0 +1,62 @@
+// Guard the MCP install step-up + audit rules (2026-12-17).   node functions/verify-mcp-stepup.cjs
+const R = require('./skillsMcp/stepUpRules');
+let fails = 0;
+const eq = (a, b, m) => { const ok = JSON.stringify(a) === JSON.stringify(b); console.log(`${ok ? '✓' : '✗'} ${m}`); if (!ok) { console.log('  got', JSON.stringify(a), '\n  want', JSON.stringify(b)); fails++; } };
+
+const NOW = Date.UTC(2026, 11, 17, 6, 0, 0);
+const H = 3600e3;
+const req = (o = {}) => ({ uid: 'u1', status: 'pending', expiresAt: NOW + 10 * 60e3, ...o });
+const sec = (hoursAgo) => Math.floor((NOW - hoursAgo * H) / 1000);
+
+// checkDecision
+eq(R.checkDecision({ request: req(), uid: 'u1', authTimeSec: sec(1), now: NOW, decision: 'approve' }), { ok: true, status: 'approved' }, 'owner + fresh sign-in approves');
+eq(R.checkDecision({ request: req(), uid: 'u1', authTimeSec: sec(1), now: NOW, decision: 'deny' }), { ok: true, status: 'denied' }, 'owner can deny');
+eq(R.checkDecision({ request: req(), uid: 'u2', authTimeSec: sec(1), now: NOW, decision: 'approve' }).code, 'wrong-account', 'another account is refused');
+eq(R.checkDecision({ request: req(), uid: 'u1', authTimeSec: sec(13), now: NOW, decision: 'approve' }).code, 'needs-recent-signin', 'sign-in 13 h ago needs re-auth');
+eq(R.checkDecision({ request: req(), uid: 'u1', authTimeSec: sec(11), now: NOW, decision: 'approve' }).ok, true, 'sign-in 11 h ago is fine');
+eq(R.checkDecision({ request: req(), uid: 'u1', authTimeSec: undefined, now: NOW, decision: 'approve' }).code, 'needs-recent-signin', 'missing auth_time needs re-auth');
+eq(R.checkDecision({ request: req({ expiresAt: NOW - 1 }), uid: 'u1', authTimeSec: sec(1), now: NOW, decision: 'approve' }).code, 'expired', 'expired request');
+eq(R.checkDecision({ request: req({ status: 'approved' }), uid: 'u1', authTimeSec: sec(1), now: NOW, decision: 'approve' }).code, 'not-pending', 'already decided');
+eq(R.checkDecision({ request: null, uid: 'u1', authTimeSec: sec(1), now: NOW, decision: 'approve' }).code, 'not-found', 'no such request');
+eq(R.checkDecision({ request: req(), uid: 'u1', authTimeSec: sec(1), now: NOW, decision: 'maybe' }).code, 'bad-decision', 'unknown decision');
+eq(R.checkDecision({ request: req({ expiresAt: { toMillis: () => NOW + 1000 } }), uid: 'u1', authTimeSec: sec(1), now: NOW, decision: 'approve' }).ok, true, 'Timestamp-like expiresAt accepted');
+
+// installGate
+eq(R.installGate(null, NOW).state, 'missing', 'gate: missing');
+eq(R.installGate(req(), NOW).state, 'pending', 'gate: pending');
+eq(R.installGate(req({ status: 'denied' }), NOW).state, 'denied', 'gate: denied');
+eq(R.installGate(req({ status: 'approved', expiresAt: NOW - 1 }), NOW).state, 'expired', 'gate: approved but expired');
+eq(R.installGate(req({ status: 'approved' }), NOW).state, 'approved', 'gate: approved and live');
+
+// newRequestId
+const id = R.newRequestId();
+eq([/^ir_[A-Za-z0-9_-]{30,}$/.test(id), id === R.newRequestId()], [true, false], 'request ids are random');
+
+// auditRow
+let threw = false; try { R.auditRow({ action: 'nope', uid: 'u1' }); } catch { threw = true; }
+eq(threw, true, 'unknown audit action throws');
+const row = R.auditRow({ action: 'search', uid: 'u1', email: 'A@Arise.Tech', clientName: 'Claude Code', query: 'x'.repeat(500), secret: 'no' });
+eq([row.query.length, row.email, 'secret' in row, 'agentId' in row, 'requestId' in row], [200, 'a@arise.tech', false, false, false], 'auditRow trims query, lowercases email, drops unknown + empty fields');
+eq(R.AUDIT_ACTIONS, ['search', 'get', 'check_updates', 'install_request', 'install_approved', 'install_denied', 'download', 'download_refused'], 'the 8 audit actions');
+
+// filterAuditRows
+const rows = [
+  { atMs: 1000, action: 'search', email: 'a@arise.tech', agentId: 'x' },
+  { atMs: 3000, action: 'install_request', email: 'b@arise.tech', agentId: 'y' },
+  { atMs: 2000, action: 'search', email: 'b@arise.tech', agentId: 'x' },
+];
+eq(R.filterAuditRows(rows, {}).map((r) => r.atMs), [3000, 2000, 1000], 'newest first');
+eq(R.filterAuditRows(rows, { fromMs: 1500, toMs: 2500 }).map((r) => r.atMs), [2000], 'period filter');
+eq(R.filterAuditRows(rows, { email: 'B@arise.tech' }).length, 2, 'email filter is case-insensitive');
+eq(R.filterAuditRows(rows, { agentId: 'x', action: 'search' }).length, 2, 'agent + action filter');
+eq(R.filterAuditRows(rows, { limit: 1 }).length, 1, 'limit honoured');
+
+// bangkokRange
+const br = R.bangkokRange('2026-12-01', '2026-12-02');
+eq([br.fromMs, br.toMs], [Date.UTC(2026, 10, 30, 17, 0, 0), Date.UTC(2026, 11, 2, 16, 59, 59, 999)], 'bangkokRange: Bangkok day boundaries');
+eq(typeof R.bangkokRange('2026-12-02', '2026-12-01').error, 'string', 'bangkokRange: to before from');
+eq(typeof R.bangkokRange('2026-01-01', '2026-12-31').error, 'string', 'bangkokRange: over 92 days');
+eq(typeof R.bangkokRange('nope', '2026-12-31').error, 'string', 'bangkokRange: garbage');
+
+console.log(fails ? `\n${fails} FAILED` : '\n✓ all mcp-stepup cases pass');
+process.exit(fails ? 1 : 0);
