@@ -73,6 +73,23 @@ export function demandScore(stats) {
   return s.endpointClicks * 3 + s.detailOpens * 2 + s.searchHits;
 }
 
+/**
+ * Comparator for "Sort → Rating" (2026-12-17): best average first, more reviews win a tie, never-rated items go last.
+ * Uses the unrounded mean so 4.34 ranks above 4.26 even though both display as 4.3 / 4.3.
+ * Returns a negative number when `a` should come before `b`.
+ */
+export function compareByRating(statsA, statsB) {
+  const mean = (st) => {
+    const s = readStats(st);
+    if (s.ratingCount === 0) return { m: -1, n: 0 };
+    return { m: STAR_LEVELS.reduce((t, i) => t + i * s[`r${i}`], 0) / s.ratingCount, n: s.ratingCount };
+  };
+  const a = mean(statsA);
+  const b = mean(statsB);
+  if (a.m !== b.m) return b.m - a.m;
+  return b.n - a.n;
+}
+
 /** True when nobody has touched this agent at all — the retire signal. */
 export function isUntouched(stats) {
   const s = readStats(stats);

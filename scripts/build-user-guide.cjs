@@ -207,21 +207,34 @@ ${fig('attach')}
     html: () => `
 <p>MCP ทำให้เครื่องมือ AI ของคุณคุยกับ Library ได้โดยตรง ค้นหา Skill ดูรายละเอียด ติดตั้ง และเช็คอัปเดตได้จากในแชทของเครื่องมือนั้นเลย ไม่ต้องดาวน์โหลดไฟล์แล้วนำไปวางเอง</p>
 <h3>ถ้าองค์กรใช้ Claude Enterprise: ง่ายที่สุด</h3>
-<ul>
-  <li>แอดมินตั้ง connector ชื่อ <b>Wolfy-ai-library MCP</b> ไว้ให้ทั้งองค์กรแล้ว คุณไม่ต้องใส่ URL หรือสร้าง token เอง</li>
-  <li>ใน Claude (เว็บหรือแอป) ไปที่ <b>Settings → Connectors</b> หา <b>Wolfy-ai-library MCP</b> (แสดงเป็น connector จากองค์กรของคุณ) แล้วกด <b>Connect</b></li>
-  <li>เบราว์เซอร์จะเปิดหน้าลงชื่อเข้าใช้ ให้ใช้บัญชี Google ขององค์กร แล้วกด <b>Allow</b></li>
-  <li>เปิดแชทใหม่ เปิดใช้ connector นี้จากเมนูเครื่องมือในช่องพิมพ์ แล้วสั่งได้เลย เช่น <code>Search ai-lib for skills that help with meeting notes</code> (ชื่อเมนูอาจต่างกันตามเวอร์ชันของ Claude)</li>
-  <li>ที่หน้า <b>Connect AI Tools</b> มีแท็บ <b>Claude Enterprise</b> สรุปขั้นตอนเดียวกันนี้ไว้ให้ด้วย</li>
-</ul>
-<h3>เครื่องมืออื่น (Claude Code, Codex ฯลฯ): ลงชื่อเข้าใช้ด้วย Google</h3>
-<ul>
-  <li>เปิดเมนู ☰ แล้วเลือก <b>Connect AI Tools</b> (หรือเปิดลิงก์ตรง <code>/connect</code>) เลือกแท็บเครื่องมือของคุณ จะเห็น URL ของ server ที่ต้องใช้ ไม่ต้องสร้างหรือก๊อป token</li>
-  <li><b>Claude Code:</b> รันคำสั่งที่หน้า Connect หนึ่งครั้งใน Terminal (<code>claude mcp add --transport http ai-lib …/mcp --scope user</code>) แล้วเปิด Claude Code พิมพ์ <code>/mcp</code> เลือก <b>ai-lib</b> กด Authenticate</li>
-  <li><b>Claude แบบบัญชีส่วนตัวหรือที่ไม่มี connector ขององค์กร:</b> ไปที่ Settings → Connectors → Add custom connector ใส่ชื่อกับ URL จากหน้า Connect แล้วกด Connect</li>
-  <li>เบราว์เซอร์จะเปิดหน้า <b>Allow … to access AI Agent Library?</b> ลงชื่อเข้าใช้ด้วยบัญชีบริษัท (<code>@arise.tech</code> หรือ <code>@infinitaskt.com</code>) แล้วกด <b>Allow</b> เครื่องมือจะจำการเข้าสู่ระบบไว้และต่ออายุเอง ถ้าไม่ได้ใช้เกิน 90 วันจะต้องอนุญาตใหม่</li>
-  <li>การอนุญาตนี้ให้เครื่องมืออ่านและติดตั้ง Skill ในนามของคุณเท่านั้น ไม่แก้ไขข้อมูลใน Library ดูรายการเครื่องมือที่อนุญาตไว้ และกด <b>Revoke</b> เพื่อยกเลิกได้ที่ <b>Connect AI Tools → Connected apps</b></li>
-</ul>
+<p>แอดมินตั้ง connector ชื่อ <b>Wolfy-ai-library MCP</b> ไว้ให้ทั้งองค์กรแล้ว คุณไม่ต้องใส่ URL หรือสร้าง token เอง</p>
+<ol class="steps">
+  <li><div>เปิด Claude (เว็บหรือแอป) แล้วไปที่ <b>Settings → Connectors</b></div></li>
+  <li><div>หา <b>Wolfy-ai-library MCP</b> (แสดงเป็น connector จากองค์กรของคุณ) แล้วกด <b>Connect</b></div></li>
+  <li><div>เบราว์เซอร์เปิดหน้าลงชื่อเข้าใช้ ให้ใช้บัญชี Google ขององค์กร (<code>@arise.tech</code> หรือ <code>@infinitaskt.com</code>) แล้วกด <b>Allow</b></div></li>
+  <li><div>เปิดแชทใหม่ แล้วเปิดใช้ connector นี้จากเมนูเครื่องมือในช่องพิมพ์</div></li>
+  <li><div>สั่งงานได้เลย เช่น <code>Search ai-lib for skills that help with meeting notes</code></div></li>
+</ol>
+<p>ชื่อเมนูอาจต่างกันตามเวอร์ชันของ Claude ที่หน้า <b>Connect AI Tools</b> มีแท็บ <b>Claude Enterprise</b> สรุปขั้นตอนเดียวกันนี้ไว้ให้ด้วย</p>
+<h3>Claude Code</h3>
+<ol class="steps">
+  <li><div>เปิดเมนู ☰ แล้วเลือก <b>Connect AI Tools</b> (หรือเปิดลิงก์ตรง <code>/connect</code>) เลือกแท็บ <b>Claude Code</b> แล้วก๊อปคำสั่งที่เห็น หน้านี้ไม่ต้องสร้างหรือก๊อป token</div></li>
+  <li><div>รันคำสั่งนั้นหนึ่งครั้งใน Terminal: <code>claude mcp add --transport http ai-lib …/mcp --scope user</code> (<code>--scope user</code> ทำให้ใช้ได้ทุกโปรเจกต์)</div></li>
+  <li><div>เปิด Claude Code พิมพ์ <code>/mcp</code> เลือก <b>ai-lib</b> แล้วกด <b>Authenticate</b></div></li>
+  <li><div>เบราว์เซอร์เปิดหน้า <b>Allow … to access AI Agent Library?</b> ลงชื่อเข้าใช้ด้วยบัญชีบริษัทแล้วกด <b>Allow</b></div></li>
+</ol>
+<h3>Claude แบบบัญชีส่วนตัว หรือที่ไม่มี connector ขององค์กร</h3>
+<ol class="steps">
+  <li><div>ไปที่ <b>Settings → Connectors → Add custom connector</b></div></li>
+  <li><div>ใส่ชื่อกับ URL จากหน้า <b>Connect AI Tools</b> แล้วกด <b>Connect</b></div></li>
+  <li><div>ลงชื่อเข้าใช้ด้วยบัญชีบริษัทแล้วกด <b>Allow</b></div></li>
+</ol>
+<h3>Codex และเครื่องมืออื่น</h3>
+<ol class="steps">
+  <li><div>เปิดหน้า <b>Connect AI Tools</b> เลือกแท็บของเครื่องมือคุณ (Codex หรือ Hermes / other) แล้วทำตามขั้นตอนที่แสดง</div></li>
+  <li><div>ลงชื่อเข้าใช้ด้วยบัญชีบริษัทแล้วกด <b>Allow</b> เมื่อเครื่องมือเปิดเบราว์เซอร์ให้</div></li>
+</ol>
+<div class="tip">เครื่องมือจะจำการเข้าสู่ระบบไว้และต่ออายุเอง ถ้าไม่ได้ใช้เกิน 90 วันจะต้องอนุญาตใหม่ การอนุญาตนี้ให้เครื่องมืออ่านและติดตั้ง Skill ในนามของคุณเท่านั้น ไม่แก้ไขข้อมูลใน Library ดูรายการเครื่องมือที่อนุญาตไว้ และกด <b>Revoke</b> เพื่อยกเลิกได้ที่ <b>Connect AI Tools → Connected apps</b></div>
 <h3>สั่งงานผ่านเครื่องมือ</h3>
 <div class="tbl"><table>
   <thead><tr><th>ต้องการ</th><th>ตัวอย่างประโยค</th></tr></thead>

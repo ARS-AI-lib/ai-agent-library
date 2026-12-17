@@ -66,16 +66,16 @@ export default function CardGrid({ agents, allAgents, view, sort = 'name', onCar
   // Sort applies WITHIN each group, not instead of it (locked 2026-08-20) —
   // the grouping the user picked via VIEW still stands, only the card order
   // inside each bucket changes.
-  const byGroup = (g) => sortAgents(byGroupRaw(g), sort);
+  const byGroup = (g) => sortAgents(byGroupRaw(g), sort, statsById);
 
   // An agent missing the group's own field falls into its own bucket rather
   // than vanishing from the grid — Owner is the case with live data (some
   // agents have owner === ''); Category is defensive (0 live agents lack a
   // category today, per CLAUDE.md §28, but the shape can drift).
   const unassigned = key === 'owner'
-    ? sortAgents(agents.filter((a) => !(a.owner || '')), sort)
+    ? sortAgents(agents.filter((a) => !(a.owner || '')), sort, statsById)
     : key === 'category'
-      ? sortAgents(agents.filter((a) => agentCategories(a).length === 0), sort)
+      ? sortAgents(agents.filter((a) => agentCategories(a).length === 0), sort, statsById)
       : [];
 
   if (groups.length === 0 && unassigned.length === 0) {

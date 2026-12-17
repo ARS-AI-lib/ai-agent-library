@@ -1,4 +1,5 @@
 import { getType, getTier } from './tier';
+import { compareByRating } from './agentStats';
 
 export function uniq(arr) {
   return [...new Set(arr.filter(Boolean))];
@@ -298,9 +299,16 @@ export const SORT_OPTIONS = [
   ['created', 'Create Date'],
   ['name', 'Name'],
   ['launch', 'Launch Date'],
+  ['rating', 'Rating'],
 ];
 
-export function sortAgents(agents, sortKey) {
+// `statsById` (Map agentId -> stats) is only read for 'rating': best average first, more reviews win ties,
+// unrated last, then by name so the order is stable.
+export function sortAgents(agents, sortKey, statsById) {
+  if (sortKey === 'rating') {
+    return [...agents].sort((a, b) => compareByRating(statsById?.get(a.id), statsById?.get(b.id))
+      || (a.agentName || '').localeCompare(b.agentName || '', undefined, { sensitivity: 'base' }));
+  }
   if (sortKey === 'created') {
     return [...agents].sort((a, b) => (toJsDate(b.createdAt)?.getTime() || 0) - (toJsDate(a.createdAt)?.getTime() || 0));
   }
