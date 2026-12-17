@@ -12,7 +12,7 @@
 // anti-drift discipline as normalizeProgress / agentApproveAreas /
 // isInternalToolName.
 import { agentApproveAreas } from './approveAreas';
-import { isPairedSubSkill, canDecideRename } from './agentUtils';
+import { isPairedSubSkill, canDecideRename, isWorkflow, childSkillIdList, matchingAgentNames } from './agentUtils';
 
 /**
  * Build the viewer context both filters need.
@@ -58,6 +58,42 @@ export function visiblePending(pending, v) {
   const areaMatches = pending.filter((a) => inMyAreas(a, v));
   if (areaMatches.length > 0) return areaMatches;
   return pending.filter((a) => a.createdBy === v.uid);
+}
+
+/**
+ * Review order for the New queue (2026-12-17). A submission that registers several docs at once
+ * (Agent + sub-skills, or a Workflow + its Starter + member skills) lands in `pending` as separate
+ * rows. The approver must read the MAIN item first, so each group is emitted together, head first:
+ *   Agent + Skill   → the Agent, then its skills
+ *   Workflow skills → the workflow, then the Starter skill (childSkillIds[0]), then the other members in step order
+ * A group sits where its first member appeared (so the list stays chronological) and the head is
+ * promoted to the front of it. Items that belong to no group are untouched; the input is not mutated.
+ * If the head is not in `list` (e.g. outside the viewer's area) the lowest-ranked member leads.
+ */
+export function orderPendingForReview(list) {
+  const items = Array.isArray(list) ? list : [];
+  const byId = new Map(items.map((a, i) => [a.id, { a, i }]));
+  const sameSubmitter = (x, y) => x.createdBy && x.createdBy === y.createdBy;
+  const placement = (a) => {
+    // Workflow member: ranked by its step, under the workflow doc.
+    const wf = items.find((w) => isWorkflow(w) && w.id !== a.id && childSkillIdList(w).includes(a.id));
+    if (wf) return { head: wf.id, rank: 1 + childSkillIdList(wf).indexOf(a.id) };
+    if (isWorkflow(a)) return { head: a.id, rank: 0 };
+    // Agent + Skill: linked by doc id (childSkillIds) or, for a same-submission batch, by the parent's name.
+    const parent = items.find((p) => p.id !== a.id && !isWorkflow(p)
+      && (childSkillIdList(p).includes(a.id) || (sameSubmitter(p, a) && matchingAgentNames(a).includes(p.agentName))));
+    if (parent) return { head: parent.id, rank: 1000 };
+    return { head: a.id, rank: 0 };
+  };
+  const groups = new Map();   // head id → [{ a, i, rank }]
+  const order = [];
+  items.forEach((a, i) => {
+    const { head, rank } = placement(a);
+    const key = byId.has(head) ? head : `${head}:absent`;
+    if (!groups.has(key)) { groups.set(key, []); order.push(key); }
+    groups.get(key).push({ a, i, rank });
+  });
+  return order.flatMap((k) => groups.get(k).sort((x, y) => x.rank - y.rank || x.i - y.i).map((m) => m.a));
 }
 
 /**

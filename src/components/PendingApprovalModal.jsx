@@ -4,10 +4,10 @@ import { collection, doc, getDoc, onSnapshot, query, updateDoc, where, serverTim
 import { db } from '../lib/firebase';
 import { getTier, TIER_DEF } from '../lib/tier';
 import { agentApproveAreas } from '../lib/approveAreas';
-import { matchingAgentNames, pairedSubSkills, agentTypeLabel, fmtDate, categoryColor } from '../lib/agentUtils';
+import { matchingAgentNames, pairedSubSkills, agentTypeLabel, fmtDate, categoryColor, agentStages, agentUseCaseNames } from '../lib/agentUtils';
 import { ScreeningSummary } from './ScreeningQuestions';
 import { useScreeningConfig } from '../hooks/useScreeningConfig';
-import { queueViewer, visiblePending, visibleDeployRequests, visibleRenameRequests, visibleLinkRequests, visibleAssessmentReviews, queueAreaEmptyForApprover } from '../lib/pendingQueue';
+import { queueViewer, visiblePending, orderPendingForReview, visibleDeployRequests, visibleRenameRequests, visibleLinkRequests, visibleAssessmentReviews, queueAreaEmptyForApprover } from '../lib/pendingQueue';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { decideRenameRequest } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
@@ -25,6 +25,39 @@ import { goToField } from '../lib/formFocus';
 // categoryColor() (agentUtils.js) — the same deterministic --c1..--c6 hash
 // already used for sidebar category dots — so no separate area→colour table
 // has to be hand-maintained as areas are added/renamed.
+// Small "SDLC" button on every approval row (2026-12-17): shows which SDLC stage / process / use case the item
+// is mapped to, so an approver can judge the mapping without opening the detail modal. Reads the item's own
+// fields only (same source as the detail modal); an unmapped item says so instead of hiding the button.
+function SdlcButton({ agent }) {
+  const [open, setOpen] = useState(false);
+  const stages = agentStages(agent);
+  const processes = String(agent?.sdlcProcessMapping || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const useCases = agentUseCaseNames(agent);
+  const mapped = processes.length > 0;
+  return (
+    <span className="v7-sdlc">
+      <button
+        type="button"
+        className={`v7-sdlc-btn${mapped ? '' : ' none'}`}
+        aria-expanded={open}
+        title={mapped ? 'ดูว่าอยู่ใน SDLC process ไหน' : 'ยังไม่ได้ผูก SDLC process'}
+        onClick={() => setOpen((o) => !o)}
+      >SDLC</button>
+      {open && (
+        <span className="v7-sdlc-pop" role="dialog" aria-label="SDLC mapping">
+          {mapped ? (
+            <>
+              {stages.length > 0 && <span className="v7-sdlc-row"><b>Stage</b>{stages.join(', ')}</span>}
+              <span className="v7-sdlc-row"><b>Process</b><span>{processes.map((x) => <span key={x} style={{ display: 'block' }}>{x}</span>)}</span></span>
+              {useCases.length > 0 && <span className="v7-sdlc-row"><b>Use case</b><span>{useCases.map((x) => <span key={x} style={{ display: 'block' }}>{x}</span>)}</span></span>}
+            </>
+          ) : <span className="v7-sdlc-row">ยังไม่ได้ผูก SDLC process</span>}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function AreaChips({ areas }) {
   if (!areas.length) return <span style={{ color: 'var(--mu)' }}>ไม่ระบุ area</span>;
   return areas.map((a) => {
@@ -205,7 +238,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
     [isAdmin, isCommittee, userRole, approveAreas, user?.uid, user?.email, schema.categoryAreaMap],
   );
 
-  const visible = useMemo(() => visiblePending(pending, viewer), [pending, viewer]);
+  const visible = useMemo(() => orderPendingForReview(visiblePending(pending, viewer)), [pending, viewer]);
 
   // D2 (2026-08-10): an approver whose areas simply have nothing pending
   // right now used to collapse into the EXACT same view as a base "user" tier
@@ -505,7 +538,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
             return (
             <div className="queue-row v7-qrow" key={agent.id}>
               <div className="queue-content">
-                <div className="dup-name"><span className="v7-kind new">New</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)}>{agent.agentName}</span></div>
+                <div className="dup-name"><span className="v7-kind new">New</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)}>{agent.agentName}</span><SdlcButton agent={agent} /></div>
                 <div className="queue-meta">
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 10px' }}>
                     <span>{agentTypeLabel(agent, agents)}</span>
@@ -626,7 +659,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
             return (
               <div className="queue-row v7-qrow" key={agent.id}>
                 <div className="queue-content">
-                  <div className="dup-name"><span className="v7-kind deploy">Deploy</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)} title="คลิกเพื่อดูรายละเอียด">{agent.agentName}</span></div>
+                  <div className="dup-name"><span className="v7-kind deploy">Deploy</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)} title="คลิกเพื่อดูรายละเอียด">{agent.agentName}</span><SdlcButton agent={agent} /></div>
                   <div className="queue-meta">
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 10px' }}>
                       <span>Owner: <strong style={{ color: 'var(--tx2)', fontWeight: 600 }}>{agent.owner || '—'}</strong></span>

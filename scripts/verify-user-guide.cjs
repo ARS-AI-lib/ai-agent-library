@@ -108,6 +108,16 @@ if (modes.includes('--page')) {
     assert(/role !== 'approver' && role !== 'staff'/.test(ef) && /if \(isAdmin\) return true/.test(ef), 'canAttachFileTo changed: update the guide wording');
     assert(/approver\/staff/.test(text) && /admin/.test(text.slice(text.indexOf('Manage Endpoint File'))), 'guide must mention who else sees the menu');
   });
+  t('MCP section numbers match the server rules (token days, max tokens, link minutes, idle grant days)', () => {
+    const T = require(path.join(ROOT, 'functions', 'skillsMcp', 'tokenRules'));
+    const I = require(path.join(ROOT, 'functions', 'skillsMcp', 'installRules'));
+    const O = require(path.join(ROOT, 'functions', 'skillsMcp', 'oauthRules'));
+    const sec = html.slice(html.indexOf('id="install-mcp"'), html.indexOf('id="reassess"')).replace(/<[^>]+>/g, ' ');
+    assert(sec.includes(`อายุ ${T.TOKEN_DAYS} วัน`), `token lifetime should read ${T.TOKEN_DAYS} days`);
+    assert(sec.includes(`สูงสุด ${T.MAX_ACTIVE_TOKENS} อัน`), `max tokens should read ${T.MAX_ACTIVE_TOKENS}`);
+    assert(sec.includes(`อายุ ${I.DOWNLOAD_TTL_MS / 60000} นาที`), `download link should read ${I.DOWNLOAD_TTL_MS / 60000} minutes`);
+    assert(sec.includes(`เกิน ${Math.round(O.GRANT_IDLE_MS / 864e5)} วัน`), 'idle grant days');
+  });
   t('footer names the photographed code version from the runbook', () => {
     const hash = read('docs/user-guide/RUNBOOK.md').match(/photographed: `([0-9a-f]{7})`/)[1];
     assert(html.includes(`<code>${hash}</code>`), `footer lacks ${hash}`);

@@ -1,7 +1,13 @@
 // Feedback & Rating + usage statistics — the single place that decides HOW a
 // rating is displayed (2026-08-18).
 //
-// ── The rule this file exists to enforce ──
+// ── UPDATE 2026-12-17 (user order): the CARD now shows the average ──
+// The user explicitly asked for "★ 4.3 · 12 reviews" on the card view, so `ratingAverage()` now exists
+// and feeds `ratingDisplay().average`. It is always shown NEXT TO the review count (never alone), so a
+// ★5.0 from one review reads as "5.0 · 1 review" rather than as an authoritative score. Every other
+// surface (detail modal, table, dashboard) still renders the histogram as before.
+//
+// ── The rule this file was written to enforce (original rationale, kept for context) ──
 // **Never render a computed average.** docs/SYSTEM-OVERVIEW.md:353 has a
 // standing instruction — "อย่าใส่ตัวเลขปลอมหรือประมาณเอาเด็ดขาด" — and with
 // the library's current traffic (64 chat turns TOTAL, ever, against 195
@@ -73,6 +79,14 @@ export function isUntouched(stats) {
   return s.detailOpens === 0 && s.endpointClicks === 0 && s.searchHits === 0;
 }
 
+/** Mean star rating to one decimal (e.g. 4.3), or null when nobody has rated. Card-only — see header. */
+export function ratingAverage(stats) {
+  const s = readStats(stats);
+  if (s.ratingCount === 0) return null;
+  const sum = STAR_LEVELS.reduce((t, i) => t + i * s[`r${i}`], 0);
+  return Math.round((sum / s.ratingCount) * 10) / 10;
+}
+
 /**
  * What a compact surface (card) should show. Returns a discriminated shape so
  * the caller renders, never decides.
@@ -85,6 +99,7 @@ export function ratingDisplay(stats) {
   return {
     kind: 'histogram',
     total: s.ratingCount,
+    average: ratingAverage(stats),
     bars: STAR_LEVELS.map((star) => ({
       star,
       count: s[`r${star}`],

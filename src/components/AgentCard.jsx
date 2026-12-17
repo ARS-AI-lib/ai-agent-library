@@ -122,8 +122,8 @@ export default function AgentCard({ agent, allAgents, onClick, stats }) {
 }
 
 function AgentCardStats({ stats }) {
-  // No average anywhere (src/lib/agentStats.js): a mean over 1-2 ratings is
-  // the "ตัวเลขประมาณ" the project forbids — so the star shows a COUNT.
+  // Card shows "★ 4.3 · 12 reviews" (user order 2026-12-17, see src/lib/agentStats.js header): the average
+  // is always paired with the count so a 1-review 5.0 is not read as an authoritative score.
   const s = readStats(stats);
   const rd = ratingDisplay(stats);
   return (
@@ -131,7 +131,7 @@ function AgentCardStats({ stats }) {
       {rd.kind === 'histogram' && (
         <span className="v7-ac-stat" title={rd.bars.map((b) => `${b.star}★ ${b.count}`).join(' · ')}>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="#f5a623" stroke="#f5a623" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></svg>
-          {rd.total} {rd.total === 1 ? 'review' : 'reviews'}
+          {rd.average.toFixed(1)} · {rd.total} {rd.total === 1 ? 'review' : 'reviews'}
         </span>
       )}
       {s.endpointClicks > 0
