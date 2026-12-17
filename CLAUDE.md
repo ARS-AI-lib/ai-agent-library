@@ -1678,6 +1678,40 @@ Spec `docs/superpowers/specs/2026-11-26-workflow-skills-design.md` · plan `docs
 - **Not done:** editing members/order from the Edit form, drag-to-reorder, converting existing items, nested workflows. KPI/Dashboard count workflows as Skills (via `getType`).
 - Verify: `node functions/verify-workflow.cjs` (19). No `firestore.rules` change.
 
+### Shared endpoint file (2026-12-17 — LIVE, test + prod)
+Progress/deploy cascade (above) already covered progress; the endpoint file did not — uploading to a
+member created its own copy, not shared with the workflow or its siblings. Fixed (user decision
+2026-12-17): **one package, one link, for the whole workflow.**
+- `functions/index.js` `resolveWorkflowOwner(agentId, agent)` — if `agent` is a workflow MEMBER,
+  returns the owning workflow's `{ref, data}` (query: `childSkillIds array-contains agentId`, filtered
+  to `isWorkflow===true`); returns `null` for the workflow itself (it owns itself) and for anything
+  not linked to a workflow. ⛔ Single source — don't re-derive this query at a call site.
+- `attachEndpointFile` / `setEndpointUrl`: the write is redirected to the **owner** doc when the
+  requested `agentId` is a member — storage path, version-history subcollection, and the permission
+  check (`checkUploadPermission`) all run against the workflow, not the member. After a real change,
+  `mirrorWorkflowEndpointToMembers(ownerRef)` copies `endpoint` / `endpointFile` /
+  `endpointFileVersion` / `endpointUrlSetAt` onto every id in `childSkillIds` (best-effort, like
+  `pruneEndpointVersions`). **The bytes live once**, in Storage under the workflow's own
+  `storagePath` — members hold a copy of the pointer, never a copy of the file.
+- `getEndpointFile` (version-specific branch) and `listEndpointVersions`: redirect the
+  `endpointVersions` subcollection read to the owner too, so a member's File History shows the real
+  shared log (not an empty one) — the no-version download path needs no redirect, since the member's
+  own `endpointFile` is already the mirrored copy.
+- Client: `canAttachFileTo()` (`src/lib/endpointFiles.js`) now takes `allAgents` and returns `false`
+  for a workflow member — hides it from both the ☰ menu check (`App.jsx`) and the Manage Endpoint
+  File picker (`UploadEndpointFileModal.jsx`); only the workflow itself is offered, so nobody uploads
+  "to one skill" and silently replaces the whole shared package.
+- No `firestore.rules` change — every write here goes through the Admin SDK (same reasoning as the
+  original §24 endpoint-file design).
+- Verified: `node --check` + `verify-endpoint-files/verify-endpoint-url/verify-agent-ready/
+  verify-workflow/verify-skills-mcp` (all pass; `verify-child-links` has one pre-existing, unrelated
+  count-drift failure on live data — not caused by this change) · a direct smoke test against the
+  `ai-agent-lib-test` Firestore DB confirmed the `array-contains` query and the mirror/clear logic for
+  both the file and URL-switch cases.
+- Deployed: scoped functions `attachEndpointFile,setEndpointUrl,getEndpointFile,listEndpointVersions`
+  + hosting, **both test and prod** · prod hosting backed up to channel `prod-backup-workflow-endpoint`
+  first.
+
 ---
 
 ## 39. Assessment menu — settings, results, archive (2026-11-26)
