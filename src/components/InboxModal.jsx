@@ -51,7 +51,7 @@ function AnnouncementRow({ a, unread, open, onToggle, onEdit }) {
           {a.createdAt && <span>{fmtDate(a.createdAt)}</span>}
         </span>
       </button>
-      {open && <AnnouncementBody text={a.body} />}
+      {open && a.body && a.body.trim() && <AnnouncementBody text={a.body} />}
       {open && isValidAnnouncementImage(a.image) && <AnnouncementImage src={a.image} title={a.title} />}
       {open && onEdit && (
         <div className="v7-ann-rowact">

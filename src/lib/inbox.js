@@ -81,7 +81,7 @@ export function validateAnnouncement(d) {
   const body = String(d?.body ?? '');
   if (!title) return 'กรุณากรอกหัวข้อประกาศ';
   if (title.length > TITLE_MAX) return `หัวข้อต้องไม่เกิน ${TITLE_MAX} ตัวอักษร`;
-  if (!body.trim()) return 'กรุณากรอกเนื้อหาประกาศ';
+  if (!body.trim() && !d?.image) return 'กรุณากรอกเนื้อหาประกาศ (หรือแนบรูปภาพแทนได้)';
   if (body.length > BODY_MAX) return `เนื้อหาต้องไม่เกิน ${BODY_MAX} ตัวอักษร`;
   if (!AUDIENCES.includes(d?.audience)) return 'กรุณาเลือกกลุ่มผู้รับประกาศ';
   if (d?.image != null && !isValidAnnouncementImage(d.image)) return 'รูปภาพต้องเป็น png / jpg / webp และไม่ใหญ่เกินไป';

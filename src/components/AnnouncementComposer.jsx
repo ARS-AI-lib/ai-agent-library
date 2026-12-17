@@ -99,7 +99,7 @@ export default function AnnouncementComposer({ user, announcement, onClose }) {
           <span className="v7-ann-count">{title.length}/{TITLE_MAX}</span>
         </div>
         <div className="fg">
-          <label htmlFor="ann-body">Message</label>
+          <label htmlFor="ann-body">Message{image ? ' (optional with an image)' : ''}</label>
           <textarea id="ann-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
           <span className="v7-ann-count">{body.length}/{BODY_MAX}</span>
           <span className="v7-ann-hint">แทรกลิงก์ได้: วาง https://… ตรงๆ หรือเขียน [ข้อความที่แสดง](https://…)</span>

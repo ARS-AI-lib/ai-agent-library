@@ -212,6 +212,8 @@ eq(I.knownReadIds(['a1'], [{ id: 'm2' }], true, ['msg:m1']), ['a1', 'msg:m2'], '
 eq(I.pruneReadIds(['msg:m1'], I.knownReadIds([], [], false, ['msg:m1'])), ['msg:m1'], 'msg read survives prune before load');
 // image (2026-12-02): one optional data-URL image per announcement
 const IMG = 'data:image/jpeg;base64,' + 'A'.repeat(100);
+eq(I.validateAnnouncement({ ...ok, body: '', image: IMG }), null, 'validate: empty body is fine when an image is attached');
+eq(typeof I.validateAnnouncement({ ...ok, body: '  ' }), 'string', 'validate: empty body without image is rejected');
 eq(I.isValidAnnouncementImage(IMG), true, 'image: jpeg data URL ok');
 eq(I.isValidAnnouncementImage('data:image/webp;base64,AAAA'), true, 'image: webp ok');
 eq(I.isValidAnnouncementImage('data:image/png;base64,AAAA'), true, 'image: png ok');

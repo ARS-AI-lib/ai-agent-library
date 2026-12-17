@@ -142,6 +142,8 @@ function valid(uid, over = {}) {
   // ── image (2026-12-02): one optional inline data URL ──
   const IMG = 'data:image/jpeg;base64,' + 'A'.repeat(1000);
   await allowed('create with jpeg image', fsdk.setDoc(ref('committee', 'i1'), valid(u('committee'), { image: IMG })));
+  await allowed('create image-only (empty body) allowed', fsdk.setDoc(ref('committee', 'i3'), valid(u('committee'), { body: '', image: IMG })));
+  await denied('create empty body without image denied', fsdk.setDoc(ref('committee', 'i4'), valid(u('committee'), { body: '', image: null })));
   await allowed('create with image null', fsdk.setDoc(ref('committee', 'i2'), valid(u('committee'), { image: null })));
   await allowed('update adds image', fsdk.updateDoc(ref('committee', 'c1'), { ...updatePayload(null), image: IMG }));
   await allowed('update removes image (null)', fsdk.updateDoc(ref('committee', 'c1'), { ...updatePayload(null), image: null }));
