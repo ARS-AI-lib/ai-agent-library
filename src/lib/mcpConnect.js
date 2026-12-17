@@ -5,12 +5,18 @@
  */
 export const TOKEN_PLACEHOLDER = '<YOUR_TOKEN>';
 
+// Name of the custom connector the Claude Enterprise admin registered for the company (2026-12-17).
+export const ENTERPRISE_CONNECTOR_NAME = 'Wolfy-ai-library MCP';
+
 export const TOOLS = [
   { key: 'claude-code', label: 'Claude Code' },
   { key: 'claude-desktop', label: 'Claude Desktop' },
   { key: 'codex', label: 'Codex' },
   { key: 'other', label: 'Hermes / other' },
 ];
+
+// "Sign in with Google" tabs: Claude Enterprise first (the admin already set up the connector), then the token tools.
+export const OAUTH_TOOLS = [{ key: 'claude-enterprise', label: 'Claude Enterprise' }, ...TOOLS];
 
 // Tokens last 90 days (server: TOKEN_DAYS). The page warns, and the server sends reminders, this many days before expiry.
 export const EXPIRY_WARN_DAYS = 7;
@@ -28,6 +34,7 @@ export function setupCommand(tool, url, token) {
 
 /** Setup with "Sign in with Google": URL only — the tool opens a browser and keeps itself signed in. */
 export function setupCommandOAuth(tool, url) {
+  if (tool === 'claude-enterprise') return ENTERPRISE_CONNECTOR_NAME;
   if (tool === 'claude-code') return `claude mcp add --transport http ai-lib ${url} --scope user`;
   if (tool === 'claude-desktop') return `Settings → Connectors → Add custom connector\nName: AI Library\nURL: ${url}`;
   if (tool === 'codex') return `[mcp_servers.ai-lib]\nurl = "${url}"`;
@@ -35,6 +42,7 @@ export function setupCommandOAuth(tool, url) {
 }
 
 export const OAUTH_NOTE = {
+  'claude-enterprise': 'สำหรับคนที่ใช้ Claude ผ่านบัญชีองค์กร (Claude Enterprise) — แอดมินตั้ง connector ไว้ให้แล้ว ไม่ต้องใส่ URL เอง: ใน Claude (เว็บหรือแอป) ไปที่ Settings → Connectors หา "Wolfy-ai-library MCP" (ขึ้นเป็น connector จากองค์กรของคุณ) แล้วกด Connect → เบราว์เซอร์เปิดให้ลงชื่อเข้าใช้ด้วย Google ขององค์กร กด Allow → เปิดแชทใหม่ เปิดใช้ connector นี้จากเมนูเครื่องมือในช่องพิมพ์ แล้วสั่งได้เลย เช่น "Search ai-lib for skills that help with meeting notes" (ชื่อเมนูอาจต่างกันตามเวอร์ชันของ Claude)',
   'claude-code': 'รันคำสั่งนี้ใน Terminal หนึ่งครั้ง แล้วเปิด Claude Code พิมพ์ /mcp เลือก ai-lib → Authenticate เบราว์เซอร์จะเปิดให้ลงชื่อเข้าใช้ด้วย Google ขององค์กร แล้วกด Allow ไม่ต้องใช้ token',
   'claude-desktop': 'ที่ Claude Desktop ไปที่ Settings → Connectors → Add custom connector ใส่ชื่อและ URL ด้านล่าง จากนั้นกด Connect แล้วลงชื่อเข้าใช้ด้วย Google ขององค์กร (ยังไม่ได้ทดสอบกับทุกเวอร์ชัน)',
   codex: 'เพิ่มบล็อกนี้ลงในไฟล์ ~/.codex/config.toml แล้วลงชื่อเข้าใช้ผ่านเบราว์เซอร์เมื่อ Codex เปิดหน้าให้ (ถ้า Codex เวอร์ชันของคุณยังไม่รองรับการลงชื่อแบบนี้ ให้ใช้ personal token ในส่วน Advanced)',

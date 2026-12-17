@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { failMsg } from '../lib/copy';
 import { fmtDate } from '../lib/agentUtils';
-import { TOOLS, TOOL_NOTE, OAUTH_NOTE, CAPABILITIES, EXPIRY_WARN_DAYS, mcpUrl, setupCommand, setupCommandOAuth, daysLeft } from '../lib/mcpConnect';
+import { TOOLS, OAUTH_TOOLS, TOOL_NOTE, OAUTH_NOTE, CAPABILITIES, EXPIRY_WARN_DAYS, mcpUrl, setupCommand, setupCommandOAuth, daysLeft } from '../lib/mcpConnect';
 import CopyBox from './CopyBox';
 import '../styles/Connect.css';
 
@@ -14,7 +14,7 @@ const call = (name, data) => httpsCallable(getFunctions(undefined, 'asia-southea
 export default function ConnectPanel() {
   const [rows, setRows] = useState(null);
   const [grants, setGrants] = useState(null);
-  const [otool, setOtool] = useState('claude-code');
+  const [otool, setOtool] = useState('claude-enterprise');
   const [meta, setMeta] = useState({ days: 30, max: 5 });
   const [label, setLabel] = useState('');
   const [fresh, setFresh] = useState(null);   // { token, expiresAt } — shown once
@@ -72,7 +72,7 @@ export default function ConnectPanel() {
         <h2>Connect your tool</h2>
         <div className="cn-help" style={{ marginTop: 0, marginBottom: 8 }}>ใส่แค่ URL ของ server — เครื่องมือจะเปิดเบราว์เซอร์ให้ลงชื่อเข้าใช้ด้วย Google ขององค์กร ไม่ต้องสร้างหรือก๊อป token</div>
         <div className="cn-tabs" role="tablist">
-          {TOOLS.map((t) => (
+          {OAUTH_TOOLS.map((t) => (
             <button key={t.key} type="button" role="tab" aria-selected={otool === t.key} className={`usage-toggle${otool === t.key ? ' on' : ''}`} onClick={() => setOtool(t.key)}>{t.label}</button>
           ))}
         </div>

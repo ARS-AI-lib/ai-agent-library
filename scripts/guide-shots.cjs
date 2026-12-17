@@ -208,10 +208,11 @@ const sections = {
       callouts: [
         { n: 1, text: 'Tier และ Reusable: ทีมอื่นนำไปใช้ต่อได้หรือไม่', at: el('.mbox .tier-badge') },
         { n: 2, text: 'ปุ่ม More: คำสั่งเพิ่มเติม เช่น เปลี่ยนชื่อ หรือเก็บเข้า Archive (ขึ้นเฉพาะเมื่อคุณมีสิทธิ์)', at: ['.mbox button', 'More'] },
-        { n: 3, text: 'Delivery: สถานะ ความคืบหน้า และวัน Launch', at: byText('.mbox', '/^delivery$/i') },
-        { n: 4, text: 'Endpoint: ลิงก์ไปใช้งานจริง กดแล้วเปิดแท็บใหม่', at: el('.mbox a[href*="example.com"]') },
-        { n: 5, text: 'Skill: Skill ที่ Agent ตัวนี้เรียกใช้ร่วมกัน', at: byText('.mbox', '/^Skill$/') },
-        { n: 6, text: 'Permitted Domains / Prohibited Uses: ขอบเขตที่ใช้ได้และสิ่งที่ห้ามใช้', at: byText('.mbox', '/^Prohibited Uses$/') },
+        { n: 3, text: 'ปุ่ม Share (ไอคอน): ก๊อปลิงก์ของงานนี้ส่งให้เพื่อนร่วมงาน คนที่เปิดลิงก์ต้อง login แล้วจะเห็นหน้านี้ทันที', at: el('.mbox .v7-icon-btn') },
+        { n: 4, text: 'Delivery: สถานะ ความคืบหน้า และวัน Launch', at: byText('.mbox', '/^delivery$/i') },
+        { n: 5, text: 'Endpoint: ลิงก์ไปใช้งานจริง กดแล้วเปิดแท็บใหม่', at: el('.mbox a[href*="example.com"]') },
+        { n: 6, text: 'Skill: Skill ที่ Agent ตัวนี้เรียกใช้ร่วมกัน', at: byText('.mbox', '/^Skill$/') },
+        { n: 7, text: 'Permitted Domains / Prohibited Uses: ขอบเขตที่ใช้ได้และสิ่งที่ห้ามใช้', at: byText('.mbox', '/^Prohibited Uses$/') },
       ],
     });
     await s.ev(modalScroll('99999'));
@@ -219,10 +220,11 @@ const sections = {
     await s.shot('detail_review', 4, 'ส่วน Feedback & Review: กราฟจำนวนดาว ช่องให้คะแนน และความเห็นของผู้ใช้อื่น', {
       clip: ['.mbox', null],
       callouts: [
-        { n: 1, text: 'จำนวนรีวิวแยกตามดาว แสดงเป็นจำนวนจริง ไม่ใช่ค่าเฉลี่ย', at: el('.mbox .v7-fb-bar') },
+        { n: 1, text: 'จำนวนรีวิวแยกตามดาว แสดงเป็นจำนวนจริง', at: el('.mbox .v7-fb-bar') },
         { n: 2, text: 'Opened / Used / Found in search: จำนวนครั้งที่เปิดดู ใช้งาน และปรากฏในผลค้นหา', at: byText('.mbox', '/^Opened/') },
         { n: 3, text: 'กดดาวเพื่อให้คะแนน (ให้ได้เฉพาะงานที่อนุมัติแล้ว และไม่ใช่งานของคุณเอง)', at: el('.mbox .v7-stars') },
-        { n: 4, text: 'ความเห็นของผู้ใช้อื่น ไม่แสดงชื่อผู้รีวิว', at: el('.mbox .v7-review-stars') },
+        { n: 4, text: 'คะแนนเฉลี่ยของงานนี้ อยู่ด้านขวาของกล่องให้ดาว', at: el('.mbox .v7-fb-avg') },
+        { n: 5, text: 'ความเห็นของผู้ใช้อื่น ไม่แสดงชื่อผู้รีวิว', at: el('.mbox .v7-review-stars') },
       ],
     });
     await s.click('.mbox .v7-stars button', null, 3);

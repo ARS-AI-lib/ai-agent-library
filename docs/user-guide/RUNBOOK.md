@@ -1,6 +1,6 @@
 # User guide: how to retake the screenshots
 
-App code version photographed: `56d6606` (the commit that added the User Guide menu entry; every other `src/` file is unchanged since the screenshots were taken).
+App code version photographed: `1d2dda6` (section 4 detail shots retaken 2026-12-17 for the Share icon and the average rating; the other shots were taken at `56d6606` and their screens are unchanged).
 Everything runs on the local emulator with fictional data. Nothing here touches production.
 
 1. Start the emulators (Firestore 8080, Auth 9099, Functions 5001) and the app (5173):

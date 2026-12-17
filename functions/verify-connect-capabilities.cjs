@@ -15,7 +15,7 @@ function loadEsm(file) {
 let n = 0, fails = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL', msg); } };
 
-const { CAPABILITIES, setupCommandOAuth, TOOLS } = loadEsm('mcpConnect.js');
+const { CAPABILITIES, setupCommandOAuth, TOOLS, OAUTH_TOOLS, OAUTH_NOTE, ENTERPRISE_CONNECTOR_NAME } = loadEsm('mcpConnect.js');
 ok(Array.isArray(CAPABILITIES), 'CAPABILITIES is an array');
 const caps = CAPABILITIES || [];
 ok(JSON.stringify(caps.map((c) => c.key)) === JSON.stringify(['search', 'details', 'install', 'update']), 'keys in order');
@@ -43,6 +43,13 @@ if (typeof setupCommandOAuth === 'function') {
     ok(!/Bearer|<YOUR_TOKEN>|ailib_/.test(c), `${t.key}: OAuth setup has no token`);
   }
 }
+
+// Claude Enterprise tab (2026-12-17): admin-provided connector, no URL/token to paste
+ok(OAUTH_TOOLS[0].key === 'claude-enterprise' && OAUTH_TOOLS.length === TOOLS.length + 1, 'OAuth tabs start with Claude Enterprise');
+ok(!TOOLS.some((t) => t.key === 'claude-enterprise'), 'token tabs do not offer Claude Enterprise');
+ok(setupCommandOAuth('claude-enterprise', U) === ENTERPRISE_CONNECTOR_NAME, 'enterprise shows the connector name');
+ok(OAUTH_NOTE['claude-enterprise'].includes(ENTERPRISE_CONNECTOR_NAME), 'enterprise note names the connector');
+for (const t of OAUTH_TOOLS) ok(!!OAUTH_NOTE[t.key], `${t.key}: has an OAuth note`);
 
 console.log(fails ? `FAIL ${fails}/${n}` : `PASS ${n}/${n}`);
 process.exit(fails ? 1 : 0);
