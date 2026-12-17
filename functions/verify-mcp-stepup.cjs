@@ -50,6 +50,8 @@ eq(R.filterAuditRows(rows, { fromMs: 1500, toMs: 2500 }).map((r) => r.atMs), [20
 eq(R.filterAuditRows(rows, { email: 'B@arise.tech' }).length, 2, 'email filter is case-insensitive');
 eq(R.filterAuditRows(rows, { agentId: 'x', action: 'search' }).length, 2, 'agent + action filter');
 eq(R.filterAuditRows(rows, { limit: 1 }).length, 1, 'limit honoured');
+const many = Array.from({ length: 2600 }, (_, i) => ({ atMs: i, action: 'search', email: 'a@arise.tech' }));
+eq(R.filterAuditRows(many, {}).length, 2600, 'no limit given: all rows up to the 5000 cap are kept (no silent 2000 cut)');
 
 // HTTPS_CODE: every refusal code of checkDecision maps to an HttpsError code
 eq(['not-found', 'wrong-account', 'expired', 'not-pending', 'needs-recent-signin', 'bad-decision'].map((c) => R.HTTPS_CODE[c]), ['not-found', 'permission-denied', 'deadline-exceeded', 'already-exists', 'failed-precondition', 'invalid-argument'], 'refusal codes map to HttpsError codes');

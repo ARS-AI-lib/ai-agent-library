@@ -56,7 +56,7 @@ function auditRow(input) {
 /** rows carry `atMs`. Newest first. */
 function filterAuditRows(rows, { fromMs, toMs, email, agentId, action, limit } = {}) {
   const e = email ? String(email).toLowerCase() : null;
-  const cap = Math.min(Math.max(Number(limit) || 2000, 1), MAX_ROWS);
+  const cap = Math.min(Math.max(Number(limit) || MAX_ROWS, 1), MAX_ROWS);
   return (rows || [])
     .filter((r) => (fromMs == null || r.atMs >= fromMs) && (toMs == null || r.atMs <= toMs)
       && (!e || String(r.email || '').toLowerCase() === e) && (!agentId || r.agentId === agentId) && (!action || r.action === action))
