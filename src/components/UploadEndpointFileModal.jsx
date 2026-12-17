@@ -6,6 +6,7 @@ import {
 } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
 import { failMsg } from '../lib/copy';
+import { skillPackageWarning } from '../lib/mcpConnect';
 import Hint from './Hint';
 
 /**
@@ -237,6 +238,12 @@ export default function UploadEndpointFileModal({
                     </span>
                   )}
                 </span>
+              </div>
+            )}
+            {result?.ok && skillPackageWarning(result.skillPackage) && (
+              <div className="msg warn" role="status" style={{ fontSize: 11.5, marginBottom: 12 }}>
+                <span className="dot" style={{ background: 'var(--msg-warn-fg)' }} />
+                {skillPackageWarning(result.skillPackage)}
               </div>
             )}
 

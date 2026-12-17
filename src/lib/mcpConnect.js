@@ -1,0 +1,123 @@
+/**
+ * Connect AI Tools (2026-12-09) — pure helpers for the /connect page and the skill detail box.
+ * Setup commands per AI tool; the token placeholder is used when the raw token is not on screen
+ * (it is shown only once, right after it is created).
+ */
+export const TOKEN_PLACEHOLDER = '<YOUR_TOKEN>';
+
+export const TOOLS = [
+  { key: 'claude-code', label: 'Claude Code' },
+  { key: 'claude-desktop', label: 'Claude Desktop' },
+  { key: 'codex', label: 'Codex' },
+  { key: 'other', label: 'Hermes / other' },
+];
+
+// Tokens last 90 days (server: TOKEN_DAYS). The page warns, and the server sends reminders, this many days before expiry.
+export const EXPIRY_WARN_DAYS = 7;
+
+export function mcpUrl(origin) { return `${String(origin || '').replace(/\/+$/, '')}/mcp`; }
+
+/** Text a user copies for the given tool. */
+export function setupCommand(tool, url, token) {
+  const t = token || TOKEN_PLACEHOLDER;
+  if (tool === 'claude-code') return `claude mcp add --transport http ai-lib ${url} --header "Authorization: Bearer ${t}" --scope user`;
+  if (tool === 'claude-desktop') return `{\n  "mcpServers": {\n    "ai-lib": {\n      "url": "${url}",\n      "headers": { "Authorization": "Bearer ${t}" }\n    }\n  }\n}`;
+  if (tool === 'codex') return `[mcp_servers.ai-lib]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${t}" }`;
+  return `URL: ${url}\nTransport: Streamable HTTP\nHeader: Authorization: Bearer ${t}`;
+}
+
+/** Setup with "Sign in with Google": URL only — the tool opens a browser and keeps itself signed in. */
+export function setupCommandOAuth(tool, url) {
+  if (tool === 'claude-code') return `claude mcp add --transport http ai-lib ${url} --scope user`;
+  if (tool === 'claude-desktop') return `Settings → Connectors → Add custom connector\nName: AI Library\nURL: ${url}`;
+  if (tool === 'codex') return `[mcp_servers.ai-lib]\nurl = "${url}"`;
+  return `URL: ${url}\nTransport: Streamable HTTP\nAuth: OAuth (sign in with your company Google account)`;
+}
+
+export const OAUTH_NOTE = {
+  'claude-code': 'รันคำสั่งนี้ใน Terminal หนึ่งครั้ง แล้วเปิด Claude Code พิมพ์ /mcp เลือก ai-lib → Authenticate เบราว์เซอร์จะเปิดให้ลงชื่อเข้าใช้ด้วย Google ขององค์กร แล้วกด Allow ไม่ต้องใช้ token',
+  'claude-desktop': 'ที่ Claude Desktop ไปที่ Settings → Connectors → Add custom connector ใส่ชื่อและ URL ด้านล่าง จากนั้นกด Connect แล้วลงชื่อเข้าใช้ด้วย Google ขององค์กร (ยังไม่ได้ทดสอบกับทุกเวอร์ชัน)',
+  codex: 'เพิ่มบล็อกนี้ลงในไฟล์ ~/.codex/config.toml แล้วลงชื่อเข้าใช้ผ่านเบราว์เซอร์เมื่อ Codex เปิดหน้าให้ (ถ้า Codex เวอร์ชันของคุณยังไม่รองรับการลงชื่อแบบนี้ ให้ใช้ personal token ในส่วน Advanced)',
+  other: 'เพิ่ม MCP server แบบ remote (Streamable HTTP) ด้วย URL ด้านล่าง ถ้าเครื่องมือรองรับ OAuth จะเปิดเบราว์เซอร์ให้ลงชื่อเข้าใช้เอง ถ้าไม่รองรับให้ใช้ personal token ในส่วน Advanced',
+};
+
+export const TOOL_NOTE = {
+  'claude-code': 'รันคำสั่งนี้ใน Terminal หนึ่งครั้ง (--scope user ทำให้ใช้ได้ทุกโปรเจกต์ ไม่ใช่แค่โฟลเดอร์ปัจจุบัน) แล้วเปิด Claude Code ใหม่ — แท็บนี้ใช้กับ Claude Code Desktop (แอปที่มีแท็บ Code/Terminal เหมือนที่กำลังเปิดอยู่นี้) ด้วย',
+  'claude-desktop': 'เพิ่มบล็อกนี้ในไฟล์ ~/Library/Application Support/Claude/claude_desktop_config.json (มี mcpServers อื่นอยู่แล้ว ให้เพิ่มเฉพาะ key "ai-lib" อย่าลบของเดิม) แล้ว quit แอปให้สนิทแล้วเปิดใหม่ (รูปแบบอาจต่างตามเวอร์ชัน)',
+  codex: 'เพิ่มบล็อกนี้ลงในไฟล์ ~/.codex/config.toml แล้วเปิด Codex ใหม่ (รูปแบบอาจต่างตามเวอร์ชัน ดูเอกสารของ Codex ประกอบ)',
+  other: 'เพิ่ม MCP server แบบ remote (Streamable HTTP) ในเครื่องมือของคุณด้วยค่าด้านล่าง ถ้าเครื่องมือรองรับ',
+};
+
+// What the Library MCP can do, shown as collapsible rows on the Connect page. MCP tools: search_skills, get_skill,
+// install_skill, check_updates (an update itself = install again).
+export const CAPABILITIES = [
+  {
+    key: 'search',
+    label: 'Search',
+    summary: 'ค้นหา Skill ที่ติดตั้งได้จาก Library',
+    how: [
+      'บอก AI ว่าต้องการ Skill แบบไหน จะใช้ภาษาไทยหรืออังกฤษก็ได้',
+      'ผลลัพธ์มีเฉพาะ Skill ที่อนุมัติแล้วและติดตั้งได้ แสดงชื่อ คำอธิบายสั้น เจ้าของ และสถานะ',
+    ],
+    prompt: 'Search ai-lib for skills that help with <topic>',
+  },
+  {
+    key: 'details',
+    label: 'Get details',
+    summary: 'ดูรายละเอียดของ Skill และตรวจว่าติดตั้งได้ไหม',
+    how: [
+      'ระบุชื่อหรือ id ของ Skill ที่สนใจ',
+      'AI จะบอกรายละเอียด ไฟล์ที่มี และเหตุผลถ้าติดตั้งไม่ได้ (เช่น ยังไม่อนุมัติ หรือไม่มีไฟล์ zip/md)',
+    ],
+    prompt: 'Show details of the skill "<name>" from ai-lib',
+  },
+  {
+    key: 'install',
+    label: 'Install',
+    summary: 'ติดตั้ง Skill ลงในเครื่องของคุณ',
+    how: [
+      'ติดตั้งได้เฉพาะ Skill ที่อนุมัติแล้วและมีไฟล์ zip หรือ md ใน Library',
+      'เซิร์ฟเวอร์ส่งไฟล์ให้ AI แล้ว AI เป็นฝ่ายเขียนไฟล์ลงเครื่อง Claude Code จะเขียนที่ ~/.claude/skills/<ชื่อ skill>/',
+      'เครื่องมืออื่นที่ไม่ระบุโฟลเดอร์ AI จะถามคุณว่าจะวางไว้ที่ไหน',
+    ],
+    prompt: 'Install the skill "<name>" from ai-lib',
+  },
+  {
+    key: 'update',
+    label: 'Check updates',
+    summary: 'เช็คว่า Skill ที่ติดตั้งไว้มีเวอร์ชันใหม่ไหม และอัปเดต',
+    how: [
+      'สั่งให้ AI เช็คอัปเดต AI จะอ่านไฟล์ .ailib.json ในโฟลเดอร์ของ Skill ที่ติดตั้งผ่าน ai-lib แล้วบอกว่าตัวไหนมีเวอร์ชันใหม่ (ยังไม่ติดตั้งอะไรให้จนกว่าคุณจะตอบตกลง)',
+      'ตัวไหนอยากอัปเดต ให้สั่งติดตั้งซ้ำ ไฟล์เดิมในโฟลเดอร์ของ Skill จะถูกเขียนทับ',
+    ],
+    prompt: 'Check ai-lib for updates to my installed skills',
+  },
+];
+
+/**
+ * The sentence the user types to their AI tool. The id is included because Library names are not unique
+ * (the AI passes it straight to install_skill); "ai-lib" is the server name used in the Connect AI Tools commands.
+ */
+export function installPrompt(skillName, agentId) { return `Install the skill "${skillName}"${agentId ? ` (id: ${agentId})` : ''} from ai-lib`; }
+
+/** Days left until expiry (rounded up), or 0 when expired. */
+export function daysLeft(expiresAt, now = Date.now()) {
+  if (!expiresAt) return 0;
+  return Math.max(0, Math.ceil((expiresAt - now) / 864e5));
+}
+
+/** Can the skill detail box offer "Install in your AI tool"? Mirrors functions/skillsMcp/installRules.js isInstallable. */
+export function isInstallableSkill(agent) {
+  if (!agent || agent.approvalStatus !== 'approved' || agent.archived === true) return false;
+  const f = agent.endpointFile;
+  if (!f || !f.storagePath) return false;
+  const m = /\.([A-Za-z0-9]+)$/.exec(String(f.name || '').trim());
+  const ext = m ? m[1].toLowerCase() : '';
+  return (ext === 'zip' || ext === 'md') && f.skillPackage?.ok === true;
+}
+
+/** Warning shown after uploading a zip/md that is not a valid skill package (upload still succeeds). */
+export function skillPackageWarning(skillPackage) {
+  if (!skillPackage || skillPackage.ok) return '';
+  return `ไฟล์นี้อัปโหลดแล้ว แต่ติดตั้งผ่าน AI tool (Connect AI Tools) ไม่ได้: ${skillPackage.reason}`;
+}

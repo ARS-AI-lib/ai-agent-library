@@ -12,7 +12,7 @@
 // the four fields above; the prompt asks for short Thai reasoning
 // (≤180 chars per candidate). Total prompt typically stays under 8K tokens.
 
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { GoogleGenAI } = require('@google/genai');
 const { initializeApp } = require('firebase-admin/app');
@@ -664,6 +664,8 @@ const RATE_LIMITS = {
   listArchivedAssessments: 60,
   backfillList: 30, backfillSend: 10, backfillMyItems: 60, backfillSubmit: 30, decideReassessment: 30, listAssessmentHistory: 60, getAssessmentEvidence: 60,
   listReassessedAgentIds: 30,
+  // Library MCP server (2026-12-09): mcpRequest is per token owner; the token callables are human actions.
+  mcpRequest: 120, createMcpToken: 10, listMcpTokens: 60, renewMcpToken: 20, revokeMcpToken: 20,
 };
 
 async function enforceRateLimit(uid, fnName) {
@@ -964,6 +966,13 @@ const USAGE_REPORT_ROLES = new Set(['admin', 'committee', 'staff', 'approver']);
 const BUCKET = 'wolfy-481609.appspot.com';
 const ENDPOINT_FILE_PREFIX = IS_TEST ? 'test-endpointFiles' : 'endpointFiles';
 
+/** { ok, name } | { ok:false, reason } for a zip/md upload, null for other types (not a skill package). */
+function skillPackageOf(buf, filename) {
+  const { INSTALLABLE_EXT, inspectSkillPackage, packageSummary } = require('./skillsMcp/installRules');
+  const ext = require('./endpointFileRules').extOf(filename);
+  return INSTALLABLE_EXT.has(ext) ? packageSummary(inspectSkillPackage(buf, ext)) : null;
+}
+
 // Origins that serve this SPA. The client sends its own origin so a preview
 // channel builds a working link, but it is NEVER trusted verbatim — an
 // unrecognised origin falls back to canonical. Storing a client-supplied
@@ -1105,6 +1114,9 @@ exports.attachEndpointFile = onCall(
     raise(checkUploadFile({ filename, buf }));
 
     const name = safeName(filename);
+    // Warn-only (user decision 2026-12-09): a zip/md that is not a valid skill package still uploads, but
+    // the result is stored so the MCP server never offers it and the uploader is told why.
+    const skillPackage = skillPackageOf(buf, name);
     const bucket = getStorage(adminApp).bucket(BUCKET);
     const sha256 = createHash('sha256').update(buf).digest('hex');
     const versionsRef = agentRef.collection('endpointVersions');
@@ -1120,6 +1132,7 @@ exports.attachEndpointFile = onCall(
         ok: true, endpoint: agent.endpoint || '', replacedEndpoint: agent.endpoint || '',
         name: agent.endpointFile.name, size: agent.endpointFile.size,
         version: agent.endpointFileVersion || null, unchanged: true,
+        skillPackage: agent.endpointFile.skillPackage || skillPackage,
       };
     }
 
@@ -1217,6 +1230,7 @@ exports.attachEndpointFile = onCall(
         storagePath: reserved.path,
         uploadedAt: FieldValue.serverTimestamp(),
         uploadedBy: uid,
+        ...(skillPackage ? { skillPackage } : {}),
       },
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -1226,7 +1240,7 @@ exports.attachEndpointFile = onCall(
     // ── Step 4: prune, best-effort, never fails the call ─────────────────
     await pruneEndpointVersions(agentId, reserved.version, reserved.path);
 
-    return { ok: true, endpoint, replacedEndpoint, name, size: buf.length, version: reserved.version };
+    return { ok: true, endpoint, replacedEndpoint, name, size: buf.length, version: reserved.version, skillPackage };
   },
 );
 
@@ -1547,10 +1561,12 @@ exports.usageReport = onCall(
     const fullAccess = role === 'admin' || role === 'committee';
     const myAreas = new Set(Array.isArray(userDoc.approveAreas) ? userDoc.approveAreas : []);
 
-    const [evSnap, taskSnap, agentSnap, userSnap] = await Promise.all([
+    const [evSnap, taskSnap, mcpSnap, agentSnap, userSnap] = await Promise.all([
       db.collection('agentEvents').where('kind', '==', 'endpoint').get(),
       // Portfolio task links (2026-09-25) — one row per task, see portfolioAdoption.js.
       db.collection('agentEvents').where('kind', '==', 'task').get(),
+      // Installs through the MCP server (2026-12-09) — one marker per (agent, person), see skillsMcp/dataSource.js.
+      db.collection('agentEvents').where('kind', '==', 'mcp-install').get(),
       db.collection('agents').get(),
       db.collection('users').get(),
     ]);
@@ -1612,6 +1628,30 @@ exports.usageReport = onCall(
         adoptedAt: e.createdAt?.toMillis ? e.createdAt.toMillis() : null,
         source: 'Portfolio',
         project: [e.projectName, e.taskName].filter(Boolean).join(' · '),
+        rowKey: d.id,
+      });
+    });
+
+    mcpSnap.docs.forEach((d) => {
+      const e = d.data() || {};
+      const a = agents.get(e.agentId);
+      if (!a) return;
+      const areas = Array.isArray(a.approveArea) ? a.approveArea : [];
+      if (!fullAccess && !areas.some((x) => myAreas.has(x))) return;
+      const u = users.get(e.uid) || {};
+      rows.push({
+        agentId: e.agentId,
+        agentName: a.agentName || '',
+        owner: a.owner || '',
+        area: areas.join(', '),
+        category: (Array.isArray(a.category) ? a.category : []).join(', '),
+        adopterName: u.displayName || '',
+        adopterEmail: u.email || '',
+        adoptedAt: e.createdAt?.toMillis ? e.createdAt.toMillis() : null,
+        source: 'MCP install',
+        installCount: e.installCount || 1,
+        // The page derives the Installation Type pill and "N installs" from source + installCount (§35).
+        project: '',
         rowKey: d.id,
       });
     });
@@ -2839,3 +2879,141 @@ if (IS_TEST) {
   delete exports.delayAlertsMon;
   delete exports.sendDelayDigest;
 }
+
+
+// ── Library MCP server + personal access tokens (2026-12-09) ─────────────────────────────────────
+// Employees install Library skills into Claude Code / Codex / … through an MCP server. Auth = a personal
+// token created on the web (/connect) by a signed-in company user. Only sha256(token) is stored. The server
+// is read-only (apart from the adoption marker) and returns file CONTENTS — the AI tool writes the files.
+const mcpTokens = require('./skillsMcp/tokenRules');
+const { makeHandler: makeMcpHandler } = require('./skillsMcp/handler');
+const { makeDataSource: makeMcpDataSource } = require('./skillsMcp/dataSource');
+const { makeOAuthStore } = require('./skillsMcp/oauthStore');
+
+async function mcpCaller(request, fnName) {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
+  requireCompanyUser(request);
+  assertOrgEmail(request);
+  await enforceRateLimit(request.auth.uid, fnName);
+  const user = (await db.collection('users').doc(request.auth.uid).get()).data() || {};
+  if (!user.role) throw new HttpsError('permission-denied', 'This account has no access yet.');
+  return { uid: request.auth.uid, email: String(request.auth.token?.email || user.email || '').toLowerCase() };
+}
+const mcpTokenView = (id, d, now) => ({
+  id, label: d.label || '', hint: d.hint || '',
+  createdAt: mcpTokens.ms(d.createdAt), expiresAt: mcpTokens.ms(d.expiresAt), lastUsedAt: mcpTokens.ms(d.lastUsedAt),
+  revoked: !!mcpTokens.ms(d.revokedAt), active: mcpTokens.isActive(d, now),
+});
+
+exports.createMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid, email } = await mcpCaller(request, 'createMcpToken');
+  const now = Date.now();
+  const mine = await db.collection('mcpTokens').where('uid', '==', uid).get();
+  // OAuth access tokens (kind 'oauth', 1 h, rotated on every refresh) are not personal tokens: they neither count toward the cap nor appear here.
+  if (mine.docs.filter((d) => d.data().kind !== 'oauth' && mcpTokens.isActive(d.data(), now)).length >= mcpTokens.MAX_ACTIVE_TOKENS) {
+    throw new HttpsError('failed-precondition', `มี token ที่ใช้งานอยู่ครบ ${mcpTokens.MAX_ACTIVE_TOKENS} อันแล้ว กรุณาเพิกถอนอันที่ไม่ใช้ก่อน`);
+  }
+  const token = mcpTokens.generateToken();
+  const expiresAt = new Date(now + mcpTokens.TOKEN_DAYS * 864e5);
+  await db.collection('mcpTokens').doc(mcpTokens.hashToken(token)).create({
+    uid, email, label: mcpTokens.cleanLabel(request.data?.label), hint: token.slice(-4),
+    createdAt: FieldValue.serverTimestamp(), expiresAt, lastUsedAt: null, revokedAt: null,
+  });
+  return { token, expiresAt: expiresAt.getTime(), days: mcpTokens.TOKEN_DAYS };   // the raw token is shown once
+});
+
+const mcpOAuth = makeOAuthStore({ db, FieldValue });
+const MCP_URL = `${CANONICAL_ORIGIN}/mcp`;
+const mcpParams = (d) => Object.fromEntries(['client_id', 'redirect_uri', 'code_challenge', 'code_challenge_method', 'state', 'resource'].map((k) => [k, typeof d?.[k] === 'string' ? d[k].slice(0, 2000) : undefined]));
+
+// Consent page → "Allow" / "Cancel". The page is the user's own signed-in session; the code goes only to a redirect
+// URI that is on the allowlist AND registered by that client (checked again here, never trusted from the page).
+exports.oauthApprove = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid, email } = await mcpCaller(request, 'oauthApprove');
+  const p = mcpParams(request.data);
+  const client = await mcpOAuth.getClient(p.client_id);
+  if (request.data?.deny === true) {
+    const d = require('./skillsMcp/oauthRules').denyRedirect(p, client);
+    if (!d.ok) throw new HttpsError('invalid-argument', d.error);
+    return { redirectTo: d.redirectTo };
+  }
+  const probe = require('./skillsMcp/oauthRules').validateAuthorize({ response_type: 'code', ...p }, client, MCP_URL);
+  if (!probe.ok) throw new HttpsError('invalid-argument', probe.error);
+  const code = await mcpOAuth.createCode({ clientId: client.id, uid, email, redirectUri: p.redirect_uri, codeChallenge: p.code_challenge, resource: p.resource });
+  return { redirectTo: require('./skillsMcp/oauthRules').approveRedirect(p, client, MCP_URL, code).redirectTo, clientName: client.name };
+});
+// Consent page needs the client's name and the host the browser will return to.
+exports.oauthClientInfo = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  await mcpCaller(request, 'oauthClientInfo');
+  const p = mcpParams(request.data);
+  const client = await mcpOAuth.getClient(p.client_id);
+  const v = require('./skillsMcp/oauthRules').validateAuthorize({ response_type: 'code', ...p }, client, MCP_URL);
+  if (!v.ok) throw new HttpsError('invalid-argument', v.error);
+  return { clientName: client.name, returnHost: new URL(p.redirect_uri).host };
+});
+exports.listMcpGrants = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid } = await mcpCaller(request, 'listMcpGrants');
+  return { rows: await mcpOAuth.listGrants(uid) };
+});
+exports.revokeMcpGrant = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid } = await mcpCaller(request, 'revokeMcpGrant');
+  const ok = await mcpOAuth.revokeGrant(String(request.data?.id || ''), uid);
+  if (!ok) throw new HttpsError('not-found', 'Connected app not found.');
+  return { ok: true };
+});
+
+exports.listMcpTokens = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid } = await mcpCaller(request, 'listMcpTokens');
+  const now = Date.now();
+  const snap = await db.collection('mcpTokens').where('uid', '==', uid).get();
+  const rows = snap.docs.filter((d) => d.data().kind !== 'oauth').map((d) => mcpTokenView(d.id, d.data(), now)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return { rows, days: mcpTokens.TOKEN_DAYS, max: mcpTokens.MAX_ACTIVE_TOKENS };
+});
+
+async function mcpOwnTokenRef(request, fnName) {
+  const { uid } = await mcpCaller(request, fnName);
+  const id = String(request.data?.id || '');
+  if (!/^[0-9a-f]{64}$/.test(id)) throw new HttpsError('invalid-argument', 'id is required.');
+  const ref = db.collection('mcpTokens').doc(id);
+  const snap = await ref.get();
+  if (!snap.exists || snap.data().uid !== uid || snap.data().kind === 'oauth') throw new HttpsError('not-found', 'Token not found.');   // OAuth sign-ins are revoked from Connected apps
+  return { ref, data: snap.data() };
+}
+
+exports.revokeMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { ref } = await mcpOwnTokenRef(request, 'revokeMcpToken');
+  await ref.update({ revokedAt: FieldValue.serverTimestamp() });
+  return { ok: true };
+});
+
+exports.renewMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { ref, data } = await mcpOwnTokenRef(request, 'renewMcpToken');
+  if (mcpTokens.ms(data.revokedAt)) throw new HttpsError('failed-precondition', 'Token ถูกเพิกถอนแล้ว ต่ออายุไม่ได้');
+  const expiresAt = new Date(Date.now() + mcpTokens.TOKEN_DAYS * 864e5);
+  await ref.update({ expiresAt, expiryNotices: FieldValue.delete() });   // a renewed token warns again next cycle
+  return { ok: true, expiresAt: expiresAt.getTime() };
+});
+
+// Public HTTPS entry; every request is authenticated by the Bearer token inside the handler.
+// Reached as https://<site>/mcp through a Hosting rewrite (firebase.json), so moving the server later only changes that URL.
+const mcpDataSource = makeMcpDataSource({
+  db, FieldValue,
+  readBucketFile: async (path) => (await getStorage(adminApp).bucket(BUCKET).file(path).download())[0],
+  weekKey: () => bangkokWeekKey(),
+  embedQuery: async (text) => (await embedTexts(ai, [text], 'RETRIEVAL_QUERY'))[0] || null,
+});
+exports.skillsMcp = onRequest(
+  { cors: false, timeoutSeconds: 60, memory: '512MiB', invoker: 'public' },
+  makeMcpHandler({ db, FieldValue, enforceRateLimit, ds: mcpDataSource, origin: CANONICAL_ORIGIN, oauth: mcpOAuth }),
+);
+
+// Daily 09:00 (Bangkok): remind token owners 7 days and 1 day before their token expires (inbox + Teams/email).
+// Delivery goes through /config/mail like every other notification (provider none = logged, not sent).
+exports.mcpTokenExpiryAlerts = onSchedule(
+  { schedule: '0 9 * * *', timeZone: 'Asia/Bangkok', timeoutSeconds: 300, secrets: [TEAMS_FLOW_URL] },
+  async () => {
+    const r = await require('./skillsMcp/expiryRun').runExpiryAlerts({ db, FieldValue, sendMail, origin: CANONICAL_ORIGIN });
+    console.log('mcpTokenExpiryAlerts', JSON.stringify(r));
+  },
+);
+if (IS_TEST) delete exports.mcpTokenExpiryAlerts;   // the test site never sends scheduled messages

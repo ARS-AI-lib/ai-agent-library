@@ -42,6 +42,7 @@ import AssessmentMenuModal from './components/AssessmentMenuModal';
 import AssessmentSettingsModal from './components/AssessmentSettingsModal';
 import ReportModal from './components/ReportModal';
 import UsageFeedbackPanel from './components/UsageFeedbackPanel';
+import ConnectModal from './components/ConnectModal';
 import AssessmentResultsPage from './components/AssessmentResultsPage';
 import UploadEndpointFileModal from './components/UploadEndpointFileModal';
 import EditAgentModal from './components/EditAgentModal';
@@ -219,6 +220,7 @@ export default function App() {
   const [showAssessmentMenu, setShowAssessmentMenu] = useState(false);
   const [showAssessmentSettings, setShowAssessmentSettings] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
+  const [showConnect, setShowConnect] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
 
@@ -568,6 +570,7 @@ export default function App() {
         onOpenRoleGroups={() => setShowRoleGroups(true)}
         onOpenAssessment={() => setShowAssessmentMenu(true)}
         onOpenUsage={() => setShowUsage(true)}
+        onOpenConnect={() => setShowConnect(true)}
         canSeeAssessment={isAdmin || isCommittee || role === 'approver'}
         canManageRoleGroups={isAdmin || isCommittee}
         canPostAnnouncement={canPostAnnouncements(role)}
@@ -775,6 +778,7 @@ export default function App() {
           onOpenResults={() => setShowResults(true)}
         />
       )}
+      {showConnect && <ConnectModal onClose={() => setShowConnect(false)} />}
       {showUsage && (
         <ReportModal label="Usage & Feedback" onClose={() => setShowUsage(false)}><UsageFeedbackPanel canSeeFeedback={role === 'admin' || role === 'committee'} /></ReportModal>
       )}

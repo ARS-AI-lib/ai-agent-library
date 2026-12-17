@@ -1910,7 +1910,7 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
   `docs/superpowers/specs/2026-12-09-connect-capabilities-design.md` ("What you can do" section on `/connect`).
 - **What it is:** a remote MCP server (`skillsMcp`, Streamable HTTP) so an employee's AI tool (Claude Code, Codex, …)
   can `search_skills` / `get_skill` / `install_skill` straight from the Library, authenticated with a personal
-  access token (`/mcpTokens`, 30-day expiry, `createMcpToken`/`listMcpTokens`/`renewMcpToken`/`revokeMcpToken`).
+  access token (`/mcpTokens`, 90-day expiry, `createMcpToken`/`listMcpTokens`/`renewMcpToken`/`revokeMcpToken`).
   New page `/connect` (☰ Connect AI Tools) creates the token and shows per-tool setup commands (Claude Code,
   Claude Desktop, Codex, Hermes/other) plus a "What you can do" explainer with copy-ready prompts.
 - **Verified working (test site, 2026-12-09):** token create/renew/revoke, `claude mcp add --transport http … --scope user`
@@ -1923,6 +1923,47 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
 - **Lesson learned the hard way:** a raw token was pasted into chat twice during testing (once as a literal placeholder,
   once as a real value) — both times the advice was to revoke and reissue. `claude mcp add` also defaults to **local
   scope** (tied to the exact folder a session was opened in); use **`--scope user`** so it works from any directory.
+- **Package + naming rules (2026-12-09, `functions/skillsMcp/installRules.js` `inspectSkillPackage`):**
+  a package is a `.md` or a `.zip` with a `SKILL.md` (any depth, `skill.md` ok); the **shallowest** one is the skill
+  and files are re-rooted at its folder (files outside it are dropped; deeper SKILL.md stay plain files); two at the
+  same level = not ok. Frontmatter needs `name` + `description`. **Installed folder = invoke name = frontmatter
+  `name`** (lowercased `[a-z0-9-]`), NOT the Library name — user decision. `install_skill` adds `.ailib.json`
+  `{agentId, version}`: same agentId in an existing folder = update, otherwise the AI must ask before overwriting.
+- **Upload check is warn-only** (user decision): `attachEndpointFile` stores `endpointFile.skillPackage
+  {ok,name|reason}`; the Install box and the MCP server only offer `ok` packages. Prod scan: 77 ok / 15 not
+  (9 no SKILL.md — mostly ALPHA's own tool files —, Sprint Planner has two, 3 `.md` without frontmatter, size caps).
+  Existing files need `node functions/backfill-skill-package.cjs --db ai-agent-lib --apply` when this ships.
+- **Usage:** own marker `agentEvents/{agentId}__{uid}__mcp` kind `mcp-install` (`installCount`, `lastVersion`).
+  First install = +1 `agentStats.endpointClicks`; reinstall (update) does not count again. Shown on the Usage page in
+  the Project / Task cell ("MCP install · ×N") — no Source column (removed on purpose, §35).
+- **Test data:** `node functions/copy-prod-files-to-test.cjs [--apply]` copies production files of the test-DB sample
+  into `test-endpointFiles/` (run after every `seed-test-db.cjs`). 2026-12-09: 14 files, 7 installable.
+- **Delivery = one-time download link (2026-12-09):** Claude Code caps an MCP tool result (~25k tokens) — Figma Use
+  Slide (29 KB zip → 72 KB text) overflowed, and 33 of 77 prod packages are > 50 KB. So `install_skill` now issues a
+  single-use, 10-minute link `<site>/mcp/download/<ticket>` (ticket hash in server-only `/mcpDownloads`) serving the
+  re-rooted zip + `.ailib.json`; the AI runs `curl … && unzip -o …` into the skill folder. Packages ≤ 40k chars also
+  carry `files` inline (for tools without a shell); larger ones are link-only. Needs the `/mcp/**` hosting rewrite
+  (in `firebase.json` + `firebase.test.json`). Verified on test: Figma Use Slide installed (8 files), 2nd use → 410.
+- **Token = 90 days + expiry reminders (2026-12-10):** `TOKEN_DAYS` 90 (Renew resets to a full 90; existing 30-day tokens
+  keep their date until renewed). Reminders at 7 days and 1 day before: daily 09:00 Bangkok scheduler
+  `mcpTokenExpiryAlerts` (`skillsMcp/expiryRun.js` + `tokenExpiry.js`) → inbox message + Teams/email through
+  `sendMail` (`/config/mail` rules apply; test env never runs the scheduler), stamped on the token as
+  `expiryNotices.d7/d1` (cleared by Renew). `/connect` also shows an amber banner + highlight when ≤ 7 days.
+  Deploy the new scheduler scoped: `functions:mcpTokenExpiryAlerts` (needs Cloud Scheduler, same as delayAlertsMon).
+- **Download link re-check:** the ticket stores the token hash; when the link is used the token must still be active
+  and its owner must still hold a role on an `@arise.tech` / `@infinitaskt.com` account (else 403). A `curl` carries no
+  credentials of its own, so who is downloading cannot be proven — single use + 10 min + 256-bit ticket + this re-check.
+- **Install prompt** on the skill detail now includes the Library id (names are not unique) and shows the invoke name.
+- **Usability batch (2026-12-10):** (B) tool `check_updates` — the AI reads each `.ailib.json` it wrote and passes
+  `{agentId, version}`; the server answers up-to-date / update-available / unavailable / not-found and tells the AI to
+  ask before calling `install_skill` again (`installRules.updateStatus`). (C) `search_skills` is hybrid like ALPHA's
+  `capability_search` (§18): keyword arm + embedding arm over `/agentVectors` (5-min cache), fused by reciprocal rank
+  (`skillsMcp/searchRules.js`); if Vertex/the index fails it falls back to keywords. Verified on test with a Thai-only
+  query that finds English skills. Rows now carry `version`. (D) `functions/notify-uninstallable-skills.cjs` — Inbox
+  notice per creator listing their skills that fail the package check, with the reason and fix in Thai
+  (`skillsMcp/packageNotice.js`); dry-run default; skips archived / unapproved / `internalTool`. Prod dry-run: 8 skills,
+  17 people (`epic-story-summarizer`/`story-generator` alone have 10 creators). ⛔ Do not `--apply` on prod before MCP
+  is live there. Next (designed, not built): login with Google (OAuth) instead of tokens.
 - **To finish before prod:**
   1. Decide whether the Claude Desktop tab should exist at all, given it is unverified.
   2. Deploy to prod in order: Firestore rules (new `/mcpTokens` deny-all block) via Console (named DB `ai-agent-lib`) →
@@ -1931,6 +1972,14 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
   3. Re-run `node functions/verify-skills-mcp.cjs` after any further edits.
 
 ---
+### OAuth "Sign in with Google" — built, on the TEST site only (2026-12-12)
+- Spec `docs/superpowers/specs/2026-12-10-mcp-oauth-design.md` · plan `docs/superpowers/plans/2026-12-10-mcp-oauth.md` (Tasks 1–5 done; Task 6 = real-tool check, below).
+- Own authorization server inside `skillsMcp` (path routing): `functions/skillsMcp/oauthRules.js` (pure: redirect allowlist, PKCE S256, metadata), `oauthStore.js` (clients, 60 s single-use codes, grants, rotating refresh), handler routes `/.well-known/oauth-*`, `/oauth/register|authorize|token`, 401 with `WWW-Authenticate … resource_metadata`.
+- Consent = SPA page `/oauth/consent` (`OAuthConsentPage.jsx`) + callables `oauthClientInfo`, `oauthApprove`, `listMcpGrants`, `revokeMcpGrant`. Connect page now shows URL-only setup, **Connected apps** (Revoke) and personal tokens under "Advanced".
+- Access token 1 h (`ailibo_`, in `/mcpTokens` `kind:'oauth'`), refresh rotates and a replay revokes the grant, grant dies after 90 idle days, every refresh re-checks role + company email. Download tickets carry `grantId` so they survive access-token expiry. Personal tokens (`ailib_`) unchanged.
+- Tests: `node functions/verify-mcp-oauth.cjs` (60) · `verify-skills-mcp.cjs` · `verify-connect-capabilities.cjs` (32).
+- ⚠️ Not yet checked with a real tool: Claude Code `/mcp` → Authenticate, and Claude Desktop "Add custom connector" (unverified whether Desktop accepts a loopback-free dynamic registration). Not deployed to prod; prod order = rules (new `mcpOAuth*` collections are default-deny, no change needed) → scoped functions `skillsMcp,oauthApprove,oauthClientInfo,listMcpGrants,revokeMcpGrant` → hosting.
+
 
 ## 52. Rating survey — comment required for "ใช้ได้ แต่ต้องปรับเพิ่ม" too (2026-12-09)
 
