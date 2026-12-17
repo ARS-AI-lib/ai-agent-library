@@ -23,6 +23,7 @@ import RatingSurveyModal from './RatingSurveyModal';
 import { isInstallableSkill, installPrompt, skillPackageWarning } from '../lib/mcpConnect';
 import CopyBox from './CopyBox';
 import ConnectModal from './ConnectModal';
+import { fileHint, acceptAttrFor } from '../lib/endpointFileName';
 import { handleEndpointClick, isLibraryFileUrl, markAgentReady, attachEndpointFile, validateUploadFile, formatBytes, listEndpointVersions, downloadEndpointFile, ACCEPT_ATTR, ALLOWED_EXT, MAX_UPLOAD_BYTES } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
 import { readStats, ratingDisplay, canRateAgent, STAR_LEVELS } from '../lib/agentStats';
@@ -309,7 +310,7 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
         return;
       }
       if (editFile) {
-        const fileErr = validateUploadFile(editFile);
+        const fileErr = validateUploadFile(editFile, agent);
         if (fileErr) { setSaveError(fileErr); return; }
       }
       setSaving(true);
@@ -796,17 +797,17 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
                   <input
                     ref={readyFileRef}
                     type="file"
-                    accept={ACCEPT_ATTR}
+                    accept={acceptAttrFor(agent)}
                     style={{ display: 'none' }}
                     onChange={(e) => {
                       const f = e.target.files?.[0] || null;
-                      const err = f ? validateUploadFile(f) : '';
+                      const err = f ? validateUploadFile(f, agent) : '';
                       setSaveError(err);
                       setEditFile(err ? null : f);
                     }}
                   />
                   <div style={{ fontSize: 11, color: 'var(--mu)', marginTop: 6 }}>
-                    File requirements <Hint text={`รองรับ ${ALLOWED_EXT.map((x) => `.${x}`).join(' ')} ขนาดไม่เกิน ${formatBytes(MAX_UPLOAD_BYTES)} — ผู้ดาวน์โหลดต้อง sign in ก่อน`} />
+                    File requirements <Hint text={`${fileHint(agent)} · ขนาดไม่เกิน ${formatBytes(MAX_UPLOAD_BYTES)} — ผู้ดาวน์โหลดต้อง sign in ก่อน`} />
                   </div>
                 </div>
               )}

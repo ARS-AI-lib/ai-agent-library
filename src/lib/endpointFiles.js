@@ -1,5 +1,6 @@
 import { getFunctions, httpsCallable } from './callable';
 import { isMyAgent, workflowOf } from './agentUtils';
+import { allowedExtFor } from './endpointFileName';
 
 // Endpoint file attachments + SSO-gated download (2026-08-18).
 //
@@ -148,11 +149,12 @@ export function formatBytes(n) {
  * specific error instead of a generic failure 3 seconds later.
  * Returns an error string, or '' when the file looks acceptable.
  */
-export function validateUploadFile(file) {
+export function validateUploadFile(file, agent) {
   if (!file) return 'ยังไม่ได้เลือกไฟล์';
   const ext = fileExt(file.name);
-  if (!ALLOWED_EXT.includes(ext)) {
-    return `นามสกุล .${ext || '(ไม่มี)'} ไม่รองรับ — รับเฉพาะ ${ALLOWED_EXT.map((e) => `.${e}`).join(', ')}`;
+  const allowed = agent ? allowedExtFor(agent) : ALLOWED_EXT;   // Skill: .zip/.md only (2026-12-18)
+  if (!allowed.includes(ext)) {
+    return `นามสกุล .${ext || '(ไม่มี)'} ไม่รองรับ — รับเฉพาะ ${allowed.map((e) => `.${e}`).join(', ')}`;
   }
   if (file.size > MAX_UPLOAD_BYTES) {
     return `ไฟล์ใหญ่เกินไป (${formatBytes(file.size)}) — จำกัดที่ ${formatBytes(MAX_UPLOAD_BYTES)}`;
