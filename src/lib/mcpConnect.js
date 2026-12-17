@@ -98,12 +98,13 @@ export const CAPABILITIES = [
   {
     key: 'search',
     label: 'Search',
-    summary: 'ค้นหา Skill ที่ติดตั้งได้จาก Library',
+    summary: 'ถามหา Agent/Skill ใน Library ได้เหมือนคุยกับ ALPHA',
     how: [
       'บอก AI ว่าต้องการ Skill แบบไหน จะใช้ภาษาไทยหรืออังกฤษก็ได้',
-      'ผลลัพธ์มีเฉพาะ Skill ที่อนุมัติแล้วและติดตั้งได้ แสดงชื่อ คำอธิบายสั้น เจ้าของ และสถานะ',
+      'ค้นจากทุกรายการที่สถานะ Pilot และ Ready to Use กรองตาม Category, Approve Area, Owner, Type ได้ และถามจำนวน/หมวดหมู่ได้',
+      'ถ้ารายการไหนติดตั้งผ่าน AI tool ไม่ได้ AI จะบอก และให้ลิงก์ไปเปิดใน Library แทน',
     ],
-    prompt: 'Search ai-lib for skills that help with <topic>',
+    prompt: 'มี Agent/Skill ไหนใน ai-lib ที่ช่วย <งานที่ต้องการ> ได้บ้าง',
   },
   {
     key: 'details',

@@ -28,14 +28,38 @@ function buildServer(ds, user, origin) {
     catch (e) { console.error('mcp audit failed:', e?.message); }
   };
 
+  // Not installable through MCP → say so and hand over a link (2026-12-17): the item's own URL endpoint, else its Library page.
+  const withLink = (r) => {
+    const { endpoint, ...rest } = r;
+    if (r.installable) return rest;
+    return { ...rest, link: /^https?:\/\//i.test(endpoint || '') ? endpoint : `${origin}/?agent=${encodeURIComponent(r.id)}` };
+  };
+  const LINK_NOTE = 'Only items with installable=true can go to install_skill. For installable=false tell the user it cannot be installed through MCP and give them its link.';
+
   server.registerTool('search_skills', {
-    description: 'Search the company AI Agent Library for skills that can be installed. Matches by meaning as well as keywords, so a question in Thai finds English skills and vice versa. Returns only installable skills.',
-    inputSchema: { query: z.string().min(1).max(200).describe('What the skill should do, in any language'), limit: z.number().int().min(1).max(20).optional() },
-  }, async ({ query, limit }) => {
-    const rows = await ds.searchSkills(query, limit || 10);
+    description: 'USE THIS FIRST for any question about which Agents/Skills the company AI Agent Library (ai-lib) has for a task, e.g. "which skill helps build a presentation". Searches all Pilot and Ready to Use items by meaning and keywords (Thai or English). Optional filters: category, approveArea, owner, type, status, installableOnly (valid values: library_overview). ' + LINK_NOTE,
+    inputSchema: {
+      query: z.string().min(1).max(200).describe('What the skill/agent should do, in any language'),
+      limit: z.number().int().min(1).max(20).optional(),
+      category: z.string().max(100).optional(), approveArea: z.string().max(100).optional(), owner: z.string().max(100).optional(),
+      type: z.enum(['agent', 'skill', 'workflow']).optional(), status: z.enum(['pilot', 'ready', 'any']).optional(),
+      installableOnly: z.boolean().optional(),
+    },
+  }, async ({ query, limit, ...filters }) => {
+    const rows = (await ds.searchSkills(query, limit || 10, filters)).map(withLink);
     await count(rows.slice(0, 10).map((r) => r.id), 'search');
-    await audit('search', { query, result: `${rows.length} found` });
-    return text(rows.length ? rows : 'No installable skill matches. Try other words.');
+    const used = Object.keys(filters).filter((k) => filters[k] !== undefined);
+    await audit('search', { query, result: `${rows.length} found${used.length ? ` (filters: ${used.join(',')})` : ''}` });
+    return text(rows.length ? { note: LINK_NOTE, results: rows } : 'Nothing in the Library matches (only Pilot / Ready to Use items are searched). Try other words or fewer filters.');
+  });
+
+  server.registerTool('library_overview', {
+    description: 'Counts of what the AI Agent Library offers (Pilot and Ready to Use items): total, by status, type, category and approve area, plus the valid filter values for search_skills. Use for "how many" / "which categories" questions. Optional category narrows the counts.',
+    inputSchema: { category: z.string().max(100).optional() },
+  }, async ({ category }) => {
+    const o = await ds.libraryOverview(category);
+    await audit('search', { query: '(library_overview)', result: `${o.total} items` });
+    return text(o);
   });
 
   server.registerTool('get_skill', {
@@ -45,7 +69,7 @@ function buildServer(ds, user, origin) {
     const row = await ds.getSkill(id);
     if (row) await count([id], 'detail');
     await audit('get', { agentId: id, result: row ? 'found' : 'not found' });
-    return row ? text(row) : fail('Skill not found.');
+    return row ? text(withLink(row)) : fail('Skill not found.');
   });
 
   server.registerTool('check_updates', {

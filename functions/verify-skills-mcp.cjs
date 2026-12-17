@@ -139,7 +139,8 @@ const db = { collection: (c) => ({ doc: (id) => ({
 }) }) };
 const installed = [];
 const ds = {
-  searchSkills: async (q) => (q.includes('meeting') ? [{ id: 'a1', name: 'Meeting Summarizer' }] : []),
+  searchSkills: async (q, _l, f) => (q.includes('meeting') ? [{ id: 'a1', name: 'Meeting Summarizer', installable: true, endpoint: '' }, { id: 'n1', name: 'Deck Maker', installable: false, notInstallableBecause: 'no file', endpoint: 'https://example.com/app' }, { id: 'n2', name: 'Slide Helper', installable: false, notInstallableBecause: 'no file', endpoint: '' }].filter((r) => !f?.installableOnly || r.installable) : []),
+  libraryOverview: async (c) => ({ total: 3, category: c || null }),
   getSkill: async (id) => (id === 'a1' ? { id, name: 'Meeting Summarizer', installable: true } : null),
   getAgent: async (id) => (id === 'a1' ? base : id === 'p1' ? { ...base, approvalStatus: 'pending' } : id === 'u1' ? { ...base, endpointFileVersion: 3 } : null),
   readFile: async (p) => Buffer.from(p === 'big' ? bigZip : zip),
@@ -195,9 +196,18 @@ server.listen(0, async () => {
   eq((await call(port, rpc(1, 'tools/list', {}), 'Bearer ailib_' + 'x'.repeat(43))).code, 401, 'unknown token → 401');
   eq((await call(port, null, A, 'GET')).code, 405, 'GET → 405 (stateless)');
   const list = dataOf(await call(port, rpc(1, 'tools/list', {}), A));
-  eq(list.result.tools.map((t) => t.name).sort(), ['check_updates', 'get_install_files', 'get_skill', 'install_skill', 'search_skills'], 'exposes exactly the five tools');
+  eq(list.result.tools.map((t) => t.name).sort(), ['check_updates', 'get_install_files', 'get_skill', 'install_skill', 'library_overview', 'search_skills'], 'exposes exactly the six tools');
   const s = dataOf(await call(port, rpc(2, 'tools/call', { name: 'search_skills', arguments: { query: 'meeting notes' } }), A));
-  eq(JSON.parse(s.result.content[0].text)[0].id, 'a1', 'search_skills finds the skill');
+  const found = JSON.parse(s.result.content[0].text).results;
+  eq(found[0].id, 'a1', 'search_skills finds the skill');
+  eq(found[0].link, undefined, 'installable item has no link');
+  eq(found[1].link, 'https://example.com/app', 'not installable + URL endpoint → that link');
+  eq(/\/\?agent=n2$/.test(found[2].link), true, 'not installable, no endpoint → Library page link');
+  eq(found.some((r) => 'endpoint' in r), false, 'raw endpoint field never leaks');
+  const f2 = dataOf(await call(port, rpc(3, 'tools/call', { name: 'search_skills', arguments: { query: 'meeting', installableOnly: true } }), A));
+  eq(JSON.parse(f2.result.content[0].text).results.length, 1, 'filters are passed to the data source');
+  const ov = dataOf(await call(port, rpc(4, 'tools/call', { name: 'library_overview', arguments: { category: 'X' } }), A));
+  eq(JSON.parse(ov.result.content[0].text).category, 'X', 'library_overview calls the data source');
   const g = dataOf(await call(port, rpc(3, 'tools/call', { name: 'get_skill', arguments: { id: 'nope' } }), A));
   eq(g.result.isError, true, 'get_skill unknown → tool error');
   const callTool = async (id, name, args) => dataOf(await call(port, rpc(id, 'tools/call', { name, arguments: args }), A));
@@ -254,7 +264,7 @@ server.listen(0, async () => {
   const text = (r) => JSON.parse(dataOf(r).result.content[0].text);
   events.length = 0;
   await call(port, rpc(20, 'tools/call', { name: 'search_skills', arguments: { query: 'meeting notes' } }), A);
-  eq(events, [[['a1'], 'u1', 'search']], 'search records the returned ids as search');
+  eq(events, [[['a1', 'n1', 'n2'], 'u1', 'search']], 'search records the returned ids as search');
   events.length = 0;
   await call(port, rpc(21, 'tools/call', { name: 'search_skills', arguments: { query: 'zzz unmatched' } }), A);
   eq(events, [], 'search with no rows records nothing');
@@ -282,7 +292,7 @@ server.listen(0, async () => {
   failAudit = false;
   failEvents = true;
   const okRes = await call(port, rpc(26, 'tools/call', { name: 'search_skills', arguments: { query: 'meeting notes' } }), A);
-  eq([okRes.code, JSON.parse(dataOf(okRes).result.content[0].text)[0].id], [200, 'a1'], 'counting failure does not fail the tool');
+  eq([okRes.code, JSON.parse(dataOf(okRes).result.content[0].text).results[0].id], [200, 'a1'], 'counting failure does not fail the tool');
   failEvents = false;
   limited = true;
   eq((await call(port, rpc(7, 'tools/list', {}), A)).code, 429, 'rate limit → 429');

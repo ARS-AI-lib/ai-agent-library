@@ -7,12 +7,51 @@ const { REQUEST_TTL_MS } = require('./stepUpRules');
 
 const REQUEST_ID_RE = /^ir_[A-Za-z0-9_-]{20,60}$/;
 
-function row(id, a) {
+const progressOf = (a) => { const n = typeof a.devProgress === 'number' ? a.devProgress : parseInt(String(a.devProgress || '').replace('%', ''), 10); return isNaN(n) ? 0 : n; };
+const typeOf = (a) => (a.isWorkflow === true ? 'workflow' : (a.aiAgent === false && a.skillMd === true ? 'skill' : 'agent'));
+const listOf = (v) => (Array.isArray(v) ? v : (v ? [v] : [])).map(String).filter(Boolean);
+const lc = (s) => String(s || '').toLowerCase();
+
+/** Discovery rule (2026-12-17): only Pilot (90–99%) and Ready to Use (100%) items are offered. */
+function discoverable(a) {
+  return a.approvalStatus === 'approved' && a.archived !== true && a.internalTool !== true && progressOf(a) >= 90;
+}
+
+/** Filters of search_skills; every one optional. `rows` = [{id, a}]. */
+function applyFilters(rows, f = {}) {
+  return rows.filter(({ a }) => {
+    if (f.type && typeOf(a) !== f.type) return false;
+    if (f.status === 'pilot' && progressOf(a) >= 100) return false;
+    if (f.status === 'ready' && progressOf(a) < 100) return false;
+    if (f.category && !listOf(a.category).some((c) => lc(c) === lc(f.category))) return false;
+    if (f.approveArea && !listOf(a.approveArea).some((c) => lc(c) === lc(f.approveArea))) return false;
+    if (f.owner && !lc(a.owner).includes(lc(f.owner))) return false;
+    if (f.installableOnly && !isInstallable(a).ok) return false;
+    return true;
+  });
+}
+
+function overview(rows) {
+  const by = (fn) => { const m = {}; rows.forEach(({ a }) => fn(a).forEach((k) => { m[k] = (m[k] || 0) + 1; })); return m; };
   return {
+    total: rows.length,
+    installableViaMcp: rows.filter(({ a }) => isInstallable(a).ok).length,
+    byStatus: { 'Ready to Use': rows.filter(({ a }) => progressOf(a) >= 100).length, Pilot: rows.filter(({ a }) => progressOf(a) < 100).length },
+    byType: by((a) => [typeOf(a)]),
+    byCategory: by((a) => listOf(a.category)),
+    byApproveArea: by((a) => listOf(a.approveArea)),
+  };
+}
+
+function row(id, a) {
+  const ok = isInstallable(a);
+  return {
+    type: typeOf(a), category: listOf(a.category), approveArea: listOf(a.approveArea),
+    installable: ok.ok, ...(ok.ok ? {} : { notInstallableBecause: ok.reason }), endpoint: String(a.endpoint || ''),
     id, name: a.agentName || '', skillName: a.endpointFile?.skillPackage?.ok ? a.endpointFile.skillPackage.name : null,
     version: a.endpointFileVersion || 1,
     description: String(a.description || '').slice(0, 300), owner: a.owner || '',
-    status: a.devProgress === 100 || String(a.devProgress) === '100%' ? 'Ready to Use' : 'In development',
+    status: progressOf(a) >= 100 ? 'Ready to Use' : 'Pilot',
     file: a.endpointFile ? { name: a.endpointFile.name, size: a.endpointFile.size } : null,
   };
 }
@@ -34,13 +73,17 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery, r
     if (Date.now() - cache.at < 60e3) return cache.rows;
     const snap = await db.collection('agents').where('approvalStatus', '==', 'approved').get();
     const rows = [];
-    snap.forEach((d) => { const a = d.data(); if (isInstallable(a).ok) rows.push({ id: d.id, a }); });
+    snap.forEach((d) => { const a = d.data(); if (discoverable(a)) rows.push({ id: d.id, a }); });
     cache = { at: Date.now(), rows };
     return rows;
   }
   return {
-    async searchSkills(query, limit) {
+    async libraryOverview(category) {
       const rows = await installable();
+      return overview(category ? applyFilters(rows, { category }) : rows);
+    },
+    async searchSkills(query, limit, filters) {
+      const rows = applyFilters(await installable(), filters);
       const byId = new Map(rows.map((r) => [r.id, r.a]));
       const lex = lexicalRank(rows, query);
       let sem = [];
