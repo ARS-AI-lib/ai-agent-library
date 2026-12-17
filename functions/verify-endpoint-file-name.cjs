@@ -41,6 +41,13 @@ eq(Object.keys(N.planRename(ag('abcdefghij', 'X', { name: 'a.zip', storagePath: 
 const many = Array.from({ length: 401 }, (_, i) => ag(`agent_${String(i).padStart(4, '0')}`, `Same Name`, { name: 'f.zip', storagePath: 'p' }));
 eq(new Set(many.map((a) => N.planRename(a).to)).size, 401, 'planRename: 401 items with the SAME Library name still get 401 distinct file names');
 
+// ── planRenameForNewName: an approved Library rename carries the file name along
+const stdOld = N.standardFileName({ agentId: 'abcdefghij', agentName: 'Old Name', ext: 'zip' });
+eq(N.planRenameForNewName({ endpointFile: { name: stdOld, storagePath: 'p' } }, 'abcdefghij', 'New Name'), { from: stdOld, to: 'abc_fghij_new-name.zip' }, 'rename approved: the file follows the new Library name');
+eq(N.planRenameForNewName({ endpointFile: { name: stdOld, storagePath: 'p' } }, 'abcdefghij', 'Old Name (ชื่อไทย)'), null, 'rename that only adds Thai text: file name unchanged → null');
+eq(N.planRenameForNewName({}, 'abcdefghij', 'New Name'), null, 'rename of an item without a file → null');
+eq(N.planRenameForNewName({ endpointFile: { name: 'whatever.zip', storagePath: 'p' } }, 'abcdefghij', 'New Name').to, 'abc_fghij_new-name.zip', 'an old non-standard file name is normalised at the same time');
+
 // ── client mirror (src/lib/endpointFileName.js) must agree with the server rule
 const fs = require('fs'); const path = require('path');
 function loadEsm(file) {

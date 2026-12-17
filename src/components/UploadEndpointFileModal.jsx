@@ -158,7 +158,7 @@ export default function UploadEndpointFileModal({
                     key={a.id}
                     type="button"
                     className={`uef-row${selected?.id === a.id ? ' sel' : ''}`}
-                    onClick={() => { setSelected(a); setResult(null); setError(''); }}
+                    onClick={() => { setSelected(a); setFile(null); setResult(null); setError(''); }}
                   >
                     <span className="uef-name">{a.agentName}</span>
                     {String(a.endpoint || '').trim() && <span className="uef-has">มีไฟล์/ลิงก์แล้ว</span>}

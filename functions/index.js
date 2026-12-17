@@ -925,7 +925,7 @@ exports.submitRating = onCall(
 const {
   safeName, isOrgEmail, checkUploadPermission, checkUploadFile, checkEndpointUrl, planUrlSwitch,
 } = require('./endpointFileRules');
-const { standardFileName, allowedExtFor } = require('./endpointFileName');
+const { standardFileName, allowedExtFor, planRenameForNewName } = require('./endpointFileName');
 const {
   checkAgentActor, checkMarkReady, checkRenameDecider, checkRenameValue,
   checkVersionHistoryViewer, checkVersionDownload,
@@ -1914,14 +1914,31 @@ exports.decideRenameRequest = onCall(
       return !!ca && ca === cb;
     });
 
+    // The uploaded file's standard name contains the Library name (2026-12-18), so an approved rename carries it along:
+    // the display name, the history row of the current file (matched by storagePath) and a workflow's member copies.
+    // A workflow MEMBER's file belongs to the workflow and keeps the workflow's name, so it is left alone.
+    const isMember = agent.endpointFile?.name ? !!(await resolveWorkflowOwner(agentRef.id, agent)) : false;
+    const filePlan = isMember ? null : planRenameForNewName(agent, agentRef.id, newName);
+    const versionRows = filePlan && agent.endpointFile?.storagePath
+      ? (await agentRef.collection('endpointVersions').where('storagePath', '==', agent.endpointFile.storagePath).get()).docs : [];
+
     const batch = db.batch();
-    batch.update(agentRef, { agentName: newName, updatedAt: FieldValue.serverTimestamp() });
+    batch.update(agentRef, {
+      agentName: newName, updatedAt: FieldValue.serverTimestamp(),
+      ...(filePlan ? { 'endpointFile.name': filePlan.to } : {}),
+    });
+    if (filePlan) {
+      versionRows.forEach((r) => batch.update(r.ref, { name: filePlan.to }));
+      if (agent.isWorkflow === true) {
+        (agent.childSkillIds || []).forEach((mId) => batch.update(db.collection('agents').doc(mId), { 'endpointFile.name': filePlan.to }));
+      }
+    }
     children.forEach((d) => {
       batch.update(d.ref, { matchingAgent: newName, updatedAt: FieldValue.serverTimestamp() });
     });
     // previousName lets Portfolio task links that still hold the old name keep
     // counting as adoption (portfolioAdoption.js loadNameIndex).
-    batch.update(reqRef, { ...stamp, appliedName: newName, previousName: oldName, childrenUpdated: children.length });
+    batch.update(reqRef, { ...stamp, appliedName: newName, previousName: oldName, childrenUpdated: children.length, ...(filePlan ? { fileRenamedTo: filePlan.to } : {}) });
     await batch.commit();
 
     return { ok: true, verdict, childrenUpdated: children.length };

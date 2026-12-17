@@ -49,4 +49,9 @@ function planRename(agent) {
   return to === from ? null : { from, to };
 }
 
-module.exports = { planRename, ALL_EXT, SKILL_EXT, SLUG_MAX, isSkillItem, allowedExtFor, standardFileName };
+/** Library rename approved (decideRenameRequest): what the file should be called under the NEW name, or null. */
+function planRenameForNewName(agent, agentId, newName) {
+  return planRename({ ...(agent || {}), id: agentId, agentName: newName });
+}
+
+module.exports = { planRename, planRenameForNewName, ALL_EXT, SKILL_EXT, SLUG_MAX, isSkillItem, allowedExtFor, standardFileName };
