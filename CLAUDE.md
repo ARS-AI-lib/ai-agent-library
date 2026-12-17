@@ -212,6 +212,25 @@ Tier:
   อาการที่ผู้ใช้เห็นคือ **"Missing or insufficient permissions" เปล่าๆ ไม่บอกว่า field ไหน**
   → แก้ rules ให้ใช้ `.get()` แล้ว + backfill ด้วย `functions/backfill-deployment-status.cjs`
 - Gmail SMTP AUTH ถูกบล็อกโดย Google Workspace org policy ของ `@arise.tech` → แก้โดยใช้ in-app pending approval badge อ่านตรงจาก Firestore (`status == "pending"`) แทนการส่งอีเมล
+- ⛔ **"Deploy complete" ของ `firebase deploy --only functions:...` ไม่ได้แปลว่า function เรียกใช้ได้จริง**
+  (เคสจริง 2026-12-17) — v2 onCall/onRequest function ต้องมี **Cloud Run invoker binding** (`allUsers` →
+  `roles/run.invoker`) แยกเป็นคนละ step จาก deploy โค้ด ถ้า step นี้ fail (เช่น service account ขาด
+  `roles/functions.admin`/`roles/run.admin`) deploy log จะพิมพ์ `Failed to set the IAM Policy on the
+  Service …`/`Unable to set the invoker …` ชัดเจน **แต่รัน deploy ซ้ำแล้วขึ้น "Successful update
+  operation" ก็ยังไม่ได้แปลว่า invoker ถูกตั้งจริง** (เป็นคนละ step กัน — เคยพลาดคิดว่าแก้แล้วเพราะ retry
+  รายงานสำเร็จ) → ผลคือ function **ไม่มีใครเรียกได้เลยแม้แต่ user ที่ login ถูกต้อง** client เห็นแค่
+  `internal [0]` (Firebase SDK แปลง network-level rejection เป็น error ทั่วไปเพราะไม่มี HTTP response จริง
+  ให้แปลเป็น error code) — อาการนี้ **ไม่เกี่ยวกับ domain/role ของผู้ใช้เลย** เป็น infra ล้วนๆ
+  - **วิธีตรวจ:** `gcloud run services get-iam-policy <functionNameLowercase> --project wolfy-481609
+    --region asia-southeast1 --format="value(bindings)"` — ถ้าว่างเปล่า = ไม่มีใครเรียกได้
+  - **วิธีแก้:** `gcloud run services add-iam-policy-binding <fn> --project=wolfy-481609
+    --region=asia-southeast1 --member="allUsers" --role="roles/run.invoker"` (ไม่ต้อง redeploy)
+  - **วิธี sanity check หลัง deploy functions ที่สร้างใหม่ทุกครั้ง:** ลอง `curl -X POST
+    https://asia-southeast1-wolfy-481609.cloudfunctions.net/<FunctionName> -d '{"data":{}}'` — ถ้าได้
+    `{"error":{"message":"Sign-in required.","status":"UNAUTHENTICATED"}}` กลับมา = invoker ตั้งถูกแล้ว
+    (เข้าถึงโค้ดจริง); ถ้าได้ 401 เปล่าไม่มี JSON body หรือ log ขึ้น `Empty Authorization header value` =
+    invoker ยังไม่ได้ตั้ง · ตัวอย่าง scheduler-only function (เช่น `mcpTokenExpiryAlerts`) **ไม่ควรมี
+    `allUsers`** — ของนั้น invoker ที่ถูกต้องคือ compute service account เท่านั้น อย่าไปเปิดสาธารณะ
 
 ---
 
@@ -2016,6 +2035,14 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
 - Access token 1 h (`ailibo_`, in `/mcpTokens` `kind:'oauth'`), refresh rotates and a replay revokes the grant, grant dies after 90 idle days, every refresh re-checks role + company email. Download tickets carry `grantId` so they survive access-token expiry. Personal tokens (`ailib_`) unchanged.
 - Tests: `node functions/verify-mcp-oauth.cjs` (60) · `verify-skills-mcp.cjs` · `verify-connect-capabilities.cjs` (32).
 - ✅ Checked with a real tool before shipping: Claude Code `/mcp` → Authenticate against the test site worked end to end (token create/renew/revoke, search/get/install). Claude Desktop "Add custom connector" is still unverified (see §51 above).
+- 🔴 **Fixed 2026-12-17 (prod incident):** a Claude Enterprise user's consent-page Allow click failed with
+  `internal [0]`. Root cause was the Cloud Run invoker binding (§9), not the OAuth code or the user's
+  domain — `oauthApprove`, `createMcpToken`, `revokeMcpGrant`, `listMcpGrants` had **no invoker at all**
+  (the original scoped deploy's IAM-set step failed and a later "successful" redeploy never re-applied
+  it). Fixed with `gcloud run services add-iam-policy-binding … --member=allUsers --role=roles/run.invoker`
+  on all four; confirmed via `curl` that each now returns a real `{"error":{"message":"Sign-in
+  required."...}}` from inside the function instead of a bare Cloud Run rejection. No code change, no
+  redeploy. User confirmed working after the fix.
 
 
 ## 52. Rating survey — comment required for "ใช้ได้ แต่ต้องปรับเพิ่ม" too (2026-12-09)
