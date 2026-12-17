@@ -61,5 +61,14 @@ eq(typeof R.bangkokRange('2026-12-02', '2026-12-01').error, 'string', 'bangkokRa
 eq(typeof R.bangkokRange('2026-01-01', '2026-12-31').error, 'string', 'bangkokRange: over 92 days');
 eq(typeof R.bangkokRange('nope', '2026-12-31').error, 'string', 'bangkokRange: garbage');
 
+// approval page wiring (Task 4)
+const fsx = require('fs'); const pth = require('path');
+const root = pth.join(__dirname, '..');
+const mainJsx = fsx.readFileSync(pth.join(root, 'src', 'main.jsx'), 'utf8');
+eq(/path === '\/install\/approve' \? InstallApprovePage/.test(mainJsx), true, 'main.jsx routes /install/approve to InstallApprovePage');
+const pagePath = pth.join(root, 'src', 'components', 'InstallApprovePage.jsx');
+const page = fsx.existsSync(pagePath) ? fsx.readFileSync(pagePath, 'utf8') : '';
+eq(['Allow install', 'Deny', 'needs-recent-signin', 'reauthenticateWithPopup', 'decideInstall', 'installRequestInfo'].map((t) => page.includes(t)), [true, true, true, true, true, true], 'approval page has the buttons, re-auth retry and both callables');
+
 console.log(fails ? `\n${fails} FAILED` : '\n✓ all mcp-stepup cases pass');
 process.exit(fails ? 1 : 0);
