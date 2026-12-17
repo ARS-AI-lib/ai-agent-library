@@ -92,10 +92,11 @@ function checkUploadPermission({ agent, role, userEmail, userUid, userApproveAre
  * `buf` is the decoded payload, so size is checked on real bytes rather than
  * on a base64 string that is 33% larger than the file it represents.
  */
-function checkUploadFile({ filename, buf }) {
+function checkUploadFile({ filename, buf, allowedExt }) {
   const ext = extOf(filename);
-  if (!ALLOWED_EXT.has(ext)) {
-    return { code: 'invalid-argument', message: `Unsupported file type: .${ext || '(none)'}` };
+  const allowed = allowedExt ? new Set(allowedExt) : ALLOWED_EXT;   // per-type list (2026-12-18): Skill = zip/md only
+  if (!allowed.has(ext)) {
+    return { code: 'invalid-argument', message: `Unsupported file type: .${ext || '(none)'} — accepted: ${[...allowed].map((e) => `.${e}`).join(' ')}` };
   }
   if (!buf || !buf.length) return { code: 'invalid-argument', message: 'File is empty.' };
   if (buf.length > MAX_UPLOAD_BYTES) {

@@ -1,0 +1,34 @@
+// Guard the endpoint file naming standard (2026-12-18).   node functions/verify-endpoint-file-name.cjs
+const N = require('./endpointFileName');
+const R = require('./endpointFileRules');
+let fails = 0;
+const eq = (a, b, m) => { const ok = JSON.stringify(a) === JSON.stringify(b); console.log(`${ok ? '✓' : '✗'} ${m}`); if (!ok) { console.log('  got', JSON.stringify(a), '\n  want', JSON.stringify(b)); fails++; } };
+const name = (agentId, agentName, ext = 'zip') => N.standardFileName({ agentId, agentName, ext });
+
+eq(name('jNc2veSeeiBKqpXe8hDz', '[Talent-Capybara] impact-analysis'), 'jnc_e8hdz_talent-capybara-impact-analysis.zip', 'new id + brackets');
+eq(name('agent_0102', '1. knowledge selector'), 'age_t0102_1-knowledge-selector.zip', 'legacy agent_ id loses the underscore before slicing');
+eq(name('agent_0103', '1.identity.md', 'md'), 'age_t0103_1-identity.md', 'trailing .md of the name is dropped');
+eq(name('agent_0093', 'นส. รับรองหักเงินเดือนนำส่ง'), 'age_t0093.zip', 'Thai-only name → id part only');
+eq(name('agent_0096', 'AIPhbt - Document Extraction - สัญญาจ้าง'), 'age_t0096_aiphbt-document-extraction.zip', 'Thai part cut, English kept');
+eq(name('abc123', 'X'), 'abc_bc123_x.zip', 'short id (6 chars): first 3 and last 5 simply overlap');
+eq(name('ABCDEFGHIJ', 'Name'), 'abc_fghij_name.zip', 'id is lowercased');
+eq(name('abcdefghij', 'a'.repeat(300)).length <= 3 + 1 + 5 + 1 + 80 + 4, true, 'slug capped at 80 chars');
+eq(name('abcdefghij', '  &&  Hello,   World!!  '), 'abc_fghij_hello-world.zip', 'spaces and punctuation collapse to one -');
+eq(name('abcdefghij', undefined), 'abc_fghij.zip', 'missing name');
+eq(name('abcdefghij', 'x', 'MD'), 'abc_fghij_x.md', 'extension lowercased');
+
+// type + allowed extensions
+eq(N.isSkillItem({ aiAgent: false, skillMd: true }), true, 'Skill = aiAgent false + skillMd true');
+eq([N.isSkillItem({ aiAgent: true, skillMd: false }), N.isSkillItem({ aiAgent: true, skillMd: true }), N.isSkillItem({})], [false, false, false], 'Agent / Agent+Skill-doc / empty are not Skill');
+eq(N.allowedExtFor({ aiAgent: false, skillMd: true }), ['zip', 'md'], 'Skill accepts zip + md only');
+eq(N.allowedExtFor({ isWorkflow: true }), ['zip', 'md'], 'Workflow accepts zip + md only');
+eq(N.allowedExtFor({ aiAgent: true }), ['zip', 'md', 'txt', 'pdf', 'csv'], 'Agent keeps the five types');
+
+// checkUploadFile with a per-type allowlist
+const buf = Buffer.from('%PDF-1.4 hello');
+eq(R.checkUploadFile({ filename: 'a.pdf', buf, allowedExt: ['zip', 'md'] })?.message.includes('.pdf'), true, 'Skill upload of .pdf is refused and the message names the type');
+eq(R.checkUploadFile({ filename: 'a.pdf', buf }), null, 'without a per-type list the old behaviour is unchanged');
+eq(R.checkUploadFile({ filename: 'a.md', buf: Buffer.from('# hi'), allowedExt: ['zip', 'md'] }), null, 'Skill .md is fine');
+
+console.log(fails ? `\n${fails} FAILED` : '\n✓ all endpoint-file-name cases pass');
+process.exit(fails ? 1 : 0);

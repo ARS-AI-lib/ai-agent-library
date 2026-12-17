@@ -925,6 +925,7 @@ exports.submitRating = onCall(
 const {
   safeName, isOrgEmail, checkUploadPermission, checkUploadFile, checkEndpointUrl, planUrlSwitch,
 } = require('./endpointFileRules');
+const { standardFileName, allowedExtFor } = require('./endpointFileName');
 const {
   checkAgentActor, checkMarkReady, checkRenameDecider, checkRenameValue,
   checkVersionHistoryViewer, checkVersionDownload,
@@ -1136,9 +1137,11 @@ exports.attachEndpointFile = onCall(
     }));
 
     const buf = Buffer.from(dataBase64, 'base64');
-    raise(checkUploadFile({ filename, buf }));
+    // Skill / Workflow skills accept only .zip/.md (2026-12-18); the file is saved under the standard name
+    // <id3>_<id5>_<library name slug>.<ext>, whatever the uploader called it (a workflow member's file belongs to the workflow).
+    raise(checkUploadFile({ filename, buf, allowedExt: allowedExtFor(agent) }));
 
-    const name = safeName(filename);
+    const name = standardFileName({ agentId, agentName: agent.agentName, ext: require('./endpointFileRules').extOf(filename) });
     // Warn-only (user decision 2026-12-09): a zip/md that is not a valid skill package still uploads, but
     // the result is stored so the MCP server never offers it and the uploader is told why.
     const skillPackage = skillPackageOf(buf, name);
