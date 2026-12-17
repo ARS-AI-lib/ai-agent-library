@@ -50,7 +50,7 @@ export default function UploadEndpointFileModal({
       // creators included (8 base-'user' creators own a deploy-approved agent);
       // 2026-10-07: moved into canAttachFileTo() so App.jsx can decide whether
       // to show the menu at all with the exact same rule.
-      .filter((a) => canAttachFileTo(a, viewer))
+      .filter((a) => canAttachFileTo(a, viewer, agents))
       .sort((a, b) => {
         // Most-recently deploy-approved first. `deployDecidedAt` (set by
         // decideDeploy() in PendingApprovalModal on every approve/reject) is

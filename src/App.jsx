@@ -123,7 +123,7 @@ export default function App() {
     if (!user || !role) return false;
     if (role !== 'user') return true;
     const viewer = { isAdmin, role, approveAreas, user };
-    return allAgents.some((a) => canAttachFileTo(a, viewer));
+    return allAgents.some((a) => canAttachFileTo(a, viewer, allAgents));
   }, [user, role, isAdmin, approveAreas, allAgents]);
   // Agent/Skill Usage (2026-08-26). Plain role gating — the roles were named
   // exactly, so unlike Timeline/Dashboard there is no /config allowlist. The

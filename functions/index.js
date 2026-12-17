@@ -1071,6 +1071,52 @@ async function pruneEndpointVersions(agentId, currentVersion, currentPath) {
   }
 }
 
+/**
+ * Workflow skills (§38) share ONE package across every member (user decision 2026-12-17): the
+ * endpoint/file lives on the workflow doc only, and every member's own doc resolves to it. This is
+ * the single place that finds the owning workflow of a given agent doc — never re-derive it at a
+ * call site (same anti-drift rule as normalizeProgress / isPairedSubSkill).
+ *
+ * Returns `{ ref, data }` of the workflow doc when `agent` is one of its members, or `null` when
+ * `agent` IS a workflow (it owns itself — callers already hold its ref/data) or is not linked to any.
+ */
+async function resolveWorkflowOwner(agentId, agent) {
+  if (agent?.isWorkflow === true) return null;
+  const q = await db.collection('agents').where('childSkillIds', 'array-contains', agentId).get();
+  const wf = q.docs.find((d) => d.data().isWorkflow === true);
+  return wf ? { ref: wf.ref, data: wf.data() } : null;
+}
+
+/**
+ * Copies the pointer fields (never the bytes — those stay once in Storage, referenced by the
+ * workflow's own storagePath) from a workflow doc onto every member listed in its `childSkillIds`,
+ * so each member's OWN doc resolves to the identical file/link without any reader (AgentCard,
+ * ChatAssistant, DashboardTab, the MCP server) needing to know workflows exist. Best-effort, like
+ * pruneEndpointVersions: a just-completed upload must not be reported as failed because this
+ * cosmetic mirror step had a hiccup.
+ */
+async function mirrorWorkflowEndpointToMembers(ownerRef) {
+  try {
+    const snap = await ownerRef.get();
+    const data = snap.data() || {};
+    if (data.isWorkflow !== true) return;
+    const ids = Array.isArray(data.childSkillIds) ? data.childSkillIds : [];
+    if (!ids.length) return;
+    const patch = {
+      endpoint: data.endpoint || '',
+      endpointFile: data.endpointFile ? data.endpointFile : FieldValue.delete(),
+      endpointFileVersion: data.endpointFileVersion || 0,
+      ...(data.endpointUrlSetAt ? { endpointUrlSetAt: data.endpointUrlSetAt } : { endpointUrlSetAt: FieldValue.delete() }),
+      updatedAt: FieldValue.serverTimestamp(),
+    };
+    const batch = db.batch();
+    for (const id of ids) batch.update(db.collection('agents').doc(id), patch);
+    await batch.commit();
+  } catch (e) {
+    console.error('mirrorWorkflowEndpointToMembers failed', e?.message || e);
+  }
+}
+
 exports.attachEndpointFile = onCall(
   { cors: true, timeoutSeconds: 60, memory: '512MiB' },
   async (request) => {
@@ -1085,8 +1131,8 @@ exports.attachEndpointFile = onCall(
     const uid = request.auth.uid;
     await enforceRateLimit(uid, 'attachEndpointFile');
 
-    const { agentId, filename, contentType, dataBase64, origin } = request.data || {};
-    if (!agentId || typeof agentId !== 'string') {
+    const { agentId: requestedAgentId, filename, contentType, dataBase64, origin } = request.data || {};
+    if (!requestedAgentId || typeof requestedAgentId !== 'string') {
       throw new HttpsError('invalid-argument', 'agentId is required.');
     }
     if (!dataBase64 || typeof dataBase64 !== 'string') {
@@ -1097,10 +1143,17 @@ exports.attachEndpointFile = onCall(
     // signed-in user who knows its name, so the role is verified HERE too —
     // same reasoning as the full-reindex guard above.
     const userDoc = (await db.collection('users').doc(uid).get()).data() || {};
-    const agentRef = db.collection('agents').doc(agentId);
-    const agentSnap = await agentRef.get();
-    if (!agentSnap.exists) throw new HttpsError('not-found', 'Agent not found.');
-    const agent = agentSnap.data() || {};
+    const requestedRef = db.collection('agents').doc(requestedAgentId);
+    const requestedSnap = await requestedRef.get();
+    if (!requestedSnap.exists) throw new HttpsError('not-found', 'Agent not found.');
+    const requestedAgent = requestedSnap.data() || {};
+
+    // Workflow skills (§38) share ONE package: a member's own request is redirected to its workflow,
+    // so the write (and the permission it needs) always lands on the doc that actually owns the file.
+    const owner = await resolveWorkflowOwner(requestedAgentId, requestedAgent);
+    const agentRef = owner ? owner.ref : requestedRef;
+    const agent = owner ? owner.data : requestedAgent;
+    const agentId = agentRef.id;
 
     raise(checkUploadPermission({
       agent,
@@ -1240,6 +1293,9 @@ exports.attachEndpointFile = onCall(
     // ── Step 4: prune, best-effort, never fails the call ─────────────────
     await pruneEndpointVersions(agentId, reserved.version, reserved.path);
 
+    // Step 5: if this wrote to a workflow, every member now resolves to the same file too.
+    await mirrorWorkflowEndpointToMembers(agentRef);
+
     return { ok: true, endpoint, replacedEndpoint, name, size: buf.length, version: reserved.version, skillPackage };
   },
 );
@@ -1260,14 +1316,19 @@ exports.setEndpointUrl = onCall(
     const uid = request.auth.uid;
     await enforceRateLimit(uid, 'setEndpointUrl');
 
-    const { agentId, url } = request.data || {};
-    if (!agentId || typeof agentId !== 'string') throw new HttpsError('invalid-argument', 'agentId is required.');
+    const { agentId: requestedAgentId, url } = request.data || {};
+    if (!requestedAgentId || typeof requestedAgentId !== 'string') throw new HttpsError('invalid-argument', 'agentId is required.');
     const userDoc = (await db.collection('users').doc(uid).get()).data() || {};
-    const agentRef = db.collection('agents').doc(agentId);
-    const agentSnap = await agentRef.get();
-    if (!agentSnap.exists) throw new HttpsError('not-found', 'Agent not found.');
+    const requestedRef = db.collection('agents').doc(requestedAgentId);
+    const requestedSnap = await requestedRef.get();
+    if (!requestedSnap.exists) throw new HttpsError('not-found', 'Agent not found.');
+    const requestedAgent = requestedSnap.data() || {};
+    // Workflow skills (§38) share ONE package — same redirect as attachEndpointFile.
+    const owner = await resolveWorkflowOwner(requestedAgentId, requestedAgent);
+    const agentRef = owner ? owner.ref : requestedRef;
+    const agentId = agentRef.id;
     raise(checkUploadPermission({
-      agent: agentSnap.data() || {}, role: userDoc.role,
+      agent: owner ? owner.data : requestedAgent, role: userDoc.role,
       userEmail: request.auth.token?.email, userUid: uid, userApproveAreas: userDoc.approveAreas,
     }));
     const checked = checkEndpointUrl({ url, ownOrigins: [...LIBRARY_ORIGINS] });
@@ -1312,7 +1373,10 @@ exports.setEndpointUrl = onCall(
       });
       return { version, endpoint: checked.url, replacedEndpoint: String(fresh.endpoint || '').trim() };
     });
-    if (!out.unchanged) await pruneEndpointVersions(agentId, out.version, null);
+    if (!out.unchanged) {
+      await pruneEndpointVersions(agentId, out.version, null);
+      await mirrorWorkflowEndpointToMembers(agentRef);
+    }
     return { ok: true, ...out };
   },
 );
@@ -1361,7 +1425,9 @@ exports.getEndpointFile = onCall(
         userEmail: request.auth.token?.email,
         userUid: request.auth.uid,
       }));
-      const vSnap = await db.collection('agents').doc(agentId)
+      // Workflow skills (§38) have no version rows of their own — the history lives on the workflow.
+      const owner = await resolveWorkflowOwner(agentId, agent);
+      const vSnap = await db.collection('agents').doc(owner ? owner.ref.id : agentId)
         .collection('endpointVersions').doc(`v${n}`).get();
       const v = vSnap.exists ? vSnap.data() : null;
       if (!v || v.state !== 'complete') throw new HttpsError('not-found', 'That version does not exist.');
@@ -1422,7 +1488,10 @@ exports.listEndpointVersions = onCall(
     // that it existed, so it is decided once here and reported per row.
     const mayDownloadOld = checkVersionDownload(actor) === null;
 
-    const vSnap = await db.collection('agents').doc(agentId)
+    // Workflow skills (§38): the version ROWS live only on the workflow doc; the member's own
+    // endpointFile/endpointFileVersion (read below) are mirrored copies of the same values.
+    const owner = await resolveWorkflowOwner(agentId, agent);
+    const vSnap = await db.collection('agents').doc(owner ? owner.ref.id : agentId)
       .collection('endpointVersions').orderBy('version', 'desc').get();
 
     // Firestore Timestamp does NOT survive an onCall JSON transport as

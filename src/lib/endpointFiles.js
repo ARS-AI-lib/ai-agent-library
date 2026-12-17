@@ -1,5 +1,5 @@
 import { getFunctions, httpsCallable } from './callable';
-import { isMyAgent } from './agentUtils';
+import { isMyAgent, workflowOf } from './agentUtils';
 
 // Endpoint file attachments + SSO-gated download (2026-08-18).
 //
@@ -75,10 +75,15 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
  * Area scoping reads the STORED approveArea, matching the server; an agent
  * without one is admin/creator-only.
  */
-export function canAttachFileTo(agent, { isAdmin, role, approveAreas, user } = {}) {
+export function canAttachFileTo(agent, { isAdmin, role, approveAreas, user } = {}, allAgents = []) {
   if (!agent || !user) return false;
   if (agent.approvalStatus !== 'approved' || agent.archived === true) return false;
   if (agent.deploymentStatus !== 'approved') return false;
+  // Workflow skills (§38) share ONE package, managed on the workflow doc only (2026-12-17) — a
+  // member is never its own eligible target, even for an admin. Server mirrors any write anyway,
+  // so hiding members here is purely to stop someone thinking they are uploading one skill's own
+  // file when it would actually replace the whole workflow's.
+  if (workflowOf(agent, allAgents)) return false;
   if (isAdmin) return true;
   if (isMyAgent(agent, user)) return true;
   if (agent.createdBy && agent.createdBy === user.uid) return true;
