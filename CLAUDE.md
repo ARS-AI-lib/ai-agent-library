@@ -1898,14 +1898,18 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
 
 ---
 
-## 51. ⏸️ Library MCP server — built, parked on a branch, NOT merged to main (2026-12-09)
+## 51. ✅ Library MCP server + OAuth — LIVE in production (2026-12-17)
 
-> **Status:** built end-to-end and verified on the **test site only**. Deliberately moved off `main` on 2026-12-09
-> so an unrelated small fix (§52) could reach prod without waiting on this. **Nothing here is in `main` or in prod.**
+> Merged `feat/mcp-skills-server` into `main` and shipped end to end on 2026-12-17: prod data backfilled
+> (`backfill-skill-package.cjs --apply`, 77 installable), scoped functions deployed (`skillsMcp`, `createMcpToken`,
+> `listMcpTokens`, `renewMcpToken`, `revokeMcpToken`, `mcpTokenExpiryAlerts`, `oauthApprove`, `oauthClientInfo`,
+> `listMcpGrants`, `revokeMcpGrant`), hosting deployed. No `firestore.rules` change was needed — `/mcpTokens`,
+> `/mcpOAuth*`, `/mcpDownloads` have no match block in the rules file, so they were already default-deny.
+> Verified on prod: `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`,
+> `POST /mcp` with no token → 401 + `WWW-Authenticate`, `/connect` loads. Pushed to `origin/main` (`66a2d7a`).
 
-- **Where the work lives:** branch **`feat/mcp-skills-server`** (8 commits, tip `a4b9a66`, branched off `main`
-  right after `a779d43`). `main` was `git reset --hard` back to `a779d43` the same day — the commits are not lost,
-  just not on `main`. To resume: `git merge feat/mcp-skills-server` (or rebase) once ready to finish/ship it.
+- **Where the work lives:** merged from branch `feat/mcp-skills-server` into `main` via merge commit, then pushed.
+  The branch is stale now (fully contained in `main`) — safe to delete.
 - **Spec:** `docs/superpowers/specs/2026-12-09-skills-mcp-server-design.md` (server/tools/auth design) +
   `docs/superpowers/specs/2026-12-09-connect-capabilities-design.md` ("What you can do" section on `/connect`).
 - **What it is:** a remote MCP server (`skillsMcp`, Streamable HTTP) so an employee's AI tool (Claude Code, Codex, …)
@@ -1964,21 +1968,20 @@ Spec `docs/superpowers/specs/2026-12-02-question-description-design.md`. Each qu
   (`skillsMcp/packageNotice.js`); dry-run default; skips archived / unapproved / `internalTool`. Prod dry-run: 8 skills,
   17 people (`epic-story-summarizer`/`story-generator` alone have 10 creators). ⛔ Do not `--apply` on prod before MCP
   is live there. Next (designed, not built): login with Google (OAuth) instead of tokens.
-- **To finish before prod:**
-  1. Decide whether the Claude Desktop tab should exist at all, given it is unverified.
-  2. Deploy to prod in order: Firestore rules (new `/mcpTokens` deny-all block) via Console (named DB `ai-agent-lib`) →
-     scoped functions `skillsMcp,createMcpToken,listMcpTokens,renewMcpToken,revokeMcpToken` → hosting. None of this is
-     in prod yet — `firebase functions:list --project wolfy-481609` shows only `test-skillsMcp`.
-  3. Re-run `node functions/verify-skills-mcp.cjs` after any further edits.
+- **Still open after shipping:**
+  1. Claude Desktop tab's `claude_desktop_config.json` method is still unverified (see above) — decide whether to keep it.
+  2. `notify-uninstallable-skills.cjs` has not been run `--apply` on prod yet (8 skills, 17 creators, dry-run numbers from
+     2026-12-10 — re-check before applying since the backfill may have changed the count).
+  3. Branch `feat/mcp-skills-server` is now fully merged into `main`; delete it once nobody needs to diff against it.
 
 ---
-### OAuth "Sign in with Google" — built, on the TEST site only (2026-12-12)
+### OAuth "Sign in with Google" — LIVE in production (2026-12-17, shipped with the above)
 - Spec `docs/superpowers/specs/2026-12-10-mcp-oauth-design.md` · plan `docs/superpowers/plans/2026-12-10-mcp-oauth.md` (Tasks 1–5 done; Task 6 = real-tool check, below).
 - Own authorization server inside `skillsMcp` (path routing): `functions/skillsMcp/oauthRules.js` (pure: redirect allowlist, PKCE S256, metadata), `oauthStore.js` (clients, 60 s single-use codes, grants, rotating refresh), handler routes `/.well-known/oauth-*`, `/oauth/register|authorize|token`, 401 with `WWW-Authenticate … resource_metadata`.
 - Consent = SPA page `/oauth/consent` (`OAuthConsentPage.jsx`) + callables `oauthClientInfo`, `oauthApprove`, `listMcpGrants`, `revokeMcpGrant`. Connect page now shows URL-only setup, **Connected apps** (Revoke) and personal tokens under "Advanced".
 - Access token 1 h (`ailibo_`, in `/mcpTokens` `kind:'oauth'`), refresh rotates and a replay revokes the grant, grant dies after 90 idle days, every refresh re-checks role + company email. Download tickets carry `grantId` so they survive access-token expiry. Personal tokens (`ailib_`) unchanged.
 - Tests: `node functions/verify-mcp-oauth.cjs` (60) · `verify-skills-mcp.cjs` · `verify-connect-capabilities.cjs` (32).
-- ⚠️ Not yet checked with a real tool: Claude Code `/mcp` → Authenticate, and Claude Desktop "Add custom connector" (unverified whether Desktop accepts a loopback-free dynamic registration). Not deployed to prod; prod order = rules (new `mcpOAuth*` collections are default-deny, no change needed) → scoped functions `skillsMcp,oauthApprove,oauthClientInfo,listMcpGrants,revokeMcpGrant` → hosting.
+- ✅ Checked with a real tool before shipping: Claude Code `/mcp` → Authenticate against the test site worked end to end (token create/renew/revoke, search/get/install). Claude Desktop "Add custom connector" is still unverified (see §51 above).
 
 
 ## 52. Rating survey — comment required for "ใช้ได้ แต่ต้องปรับเพิ่ม" too (2026-12-09)
