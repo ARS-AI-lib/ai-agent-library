@@ -1,0 +1,91 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getFunctions, httpsCallable } from '../lib/callable';
+import { ACTION_LABEL, auditCsv, bangkokStamp } from '../lib/mcpAudit';
+import { failMsg } from '../lib/copy';
+import '../styles/UsageReport.css';
+
+/**
+ * MCP Audit tab of "Usage & Feedback" (2026-12-17) — Admin + Committee only (mcpAuditReport re-checks the role).
+ * Who searched, viewed and installed Library skills through an AI tool, and which client name the tool reported.
+ */
+const bangkokDay = (offsetDays = 0) => new Date(Date.now() + 7 * 3600e3 - offsetDays * 864e5).toISOString().slice(0, 10);
+
+export default function McpAuditReport() {
+  const [from, setFrom] = useState(bangkokDay(6));
+  const [to, setTo] = useState(bangkokDay(0));
+  const [email, setEmail] = useState('');
+  const [action, setAction] = useState('');
+  const [skill, setSkill] = useState('');
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+
+  const load = useCallback(() => {
+    setData(null); setError('');
+    httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'mcpAuditReport')({ from, to, email, action })
+      .then((r) => setData(r.data))
+      .catch((e) => setError(failMsg('โหลดข้อมูล MCP audit', e)));
+  }, [from, to, email, action]);
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+
+  const rows = useMemo(() => {
+    const q = skill.trim().toLowerCase();
+    return (data?.rows || []).filter((r) => !q || `${r.agentName} ${r.agentId}`.toLowerCase().includes(q));
+  }, [data, skill]);
+
+  const exportCsv = () => {
+    const blob = new Blob(['﻿', auditCsv(rows)], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `mcp-audit-${from}_${to}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  return (
+    <div>
+      <div className="usage-head">
+        <div><h2>MCP Audit</h2></div>
+        <button className="btn btn-secondary" onClick={exportCsv} disabled={!rows.length}>↓ Download CSV</button>
+      </div>
+      <div className="usage-filters">
+        <label>From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label>To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <label>Email<input type="text" value={email} placeholder="name@arise.tech" onChange={(e) => setEmail(e.target.value)} /></label>
+        <label>Action
+          <select value={action} onChange={(e) => setAction(e.target.value)}>
+            <option value="">All actions</option>
+            {Object.entries(ACTION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <label>Skill<input type="text" value={skill} placeholder="name or id" onChange={(e) => setSkill(e.target.value)} /></label>
+        <button type="button" className="btn btn-primary btn-sm" onClick={load}>Apply</button>
+      </div>
+      {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}
+      {data === null && !error && <div className="tl-center"><div className="spin" /><span>กำลังโหลด MCP audit…</span></div>}
+      {data !== null && (
+        <>
+          <div className="usage-count">{rows.length} events{data.truncated ? ' · แสดงเฉพาะ 5,000 รายการล่าสุด — ย่อช่วงวันที่เพื่อดูให้ครบ' : ''}</div>
+          {rows.length === 0 ? <div className="empty-state">ไม่มีกิจกรรม MCP ตามเงื่อนไขนี้</div> : (
+            <div className="usage-scroll">
+              <table className="usage-table">
+                <thead><tr><th>Time (Bangkok)</th><th>Action</th><th>Email</th><th>Client</th><th>Skill / Search</th><th>Result</th></tr></thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={`${r.atMs}-${i}`}>
+                      <td>{bangkokStamp(r.atMs)}</td>
+                      <td>{ACTION_LABEL[r.action] || r.action}</td>
+                      <td>{r.email}</td>
+                      <td>{r.clientName}</td>
+                      <td>{r.agentName || r.query || r.agentId || '—'}</td>
+                      <td>{r.result || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

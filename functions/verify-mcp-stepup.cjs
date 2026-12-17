@@ -61,6 +61,19 @@ eq(typeof R.bangkokRange('2026-12-02', '2026-12-01').error, 'string', 'bangkokRa
 eq(typeof R.bangkokRange('2026-01-01', '2026-12-31').error, 'string', 'bangkokRange: over 92 days');
 eq(typeof R.bangkokRange('nope', '2026-12-31').error, 'string', 'bangkokRange: garbage');
 
+// MCP Audit CSV (Task 5) — pure helper in src/lib/mcpAudit.js
+function loadEsm(file) {
+  const code = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'lib', file), 'utf8').replace(/^\s*import\s[^;]*;\s*$/gm, '').replace(/^export\s+/gm, '');
+  const decls = [...code.matchAll(/^(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  return new Function('csvCell', `${code}\n;return { ${[...new Set(decls)].join(', ')} };`);
+}
+let AU = null;
+try { AU = loadEsm('mcpAudit.js')((v) => { const t = v == null ? '' : String(v); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }); } catch (e) { console.log('  (mcpAudit.js not loadable yet:', e.message, ')'); }
+eq(AU ? AU.AUDIT_CSV_HEADERS : null, ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Result'], 'audit CSV header');
+const arow = { atMs: Date.parse('2026-12-17T03:00:00Z'), action: 'search', email: 'a@arise.tech', clientName: 'Claude Code', agentName: 'S', agentId: 'x', query: '=cmd()', requestId: '', result: '1 found' };
+eq(AU ? AU.auditCsv([arow]).split('\n') : null, ['Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Result', '2026-12-17 10:00,Search,a@arise.tech,Claude Code,S,x,\'=cmd(),,1 found'], 'audit CSV row: Bangkok time, label, formula cell quote-prefixed');
+eq(AU ? AU.auditCsv([]) : null, 'Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Result', 'empty audit CSV is the header only');
+
 // approval page wiring (Task 4)
 const fsx = require('fs'); const pth = require('path');
 const root = pth.join(__dirname, '..');
