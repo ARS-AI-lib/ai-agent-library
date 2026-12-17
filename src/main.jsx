@@ -13,6 +13,7 @@ import AssessBackfillPage from './components/AssessBackfillPage.jsx'
 import AssessmentBackfillPage from './components/AssessmentBackfillPage.jsx'
 import WorkshopPage from './components/WorkshopPage.jsx'
 import OAuthConsentPage from './components/OAuthConsentPage.jsx'
+import InstallApprovePage from './components/InstallApprovePage.jsx'
 import ConnectPage from './components/ConnectPage';
 import GuidePage from './components/GuidePage.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
@@ -40,6 +41,7 @@ const Root = path === '/timeline' ? TimelinePage
     : path === '/guide' ? GuidePage
     : path === '/connect' ? ConnectPage
     : path === '/oauth/consent' ? OAuthConsentPage
+    : path === '/install/approve' ? InstallApprovePage
       : path.startsWith('/f/') ? FileDownloadPage
         : App;
 

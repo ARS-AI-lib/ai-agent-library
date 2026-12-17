@@ -3003,6 +3003,62 @@ exports.revokeMcpGrant = onCall({ cors: true, timeoutSeconds: 30 }, async (reque
   return { ok: true };
 });
 
+// ── Install approval (2026-12-17): install_skill only opens a request; the signed-in employee approves it here.
+const mcpStepUp = require('./skillsMcp/stepUpRules');
+exports.installRequestInfo = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid } = await mcpCaller(request, 'installRequestInfo');
+  const r = await mcpDataSource.getInstallRequest(String(request.data?.requestId || ''));
+  if (!r) throw new HttpsError('not-found', 'Install request not found.', { code: 'not-found' });
+  if (r.uid !== uid) return { isMine: false };
+  const agent = await mcpDataSource.getAgent(r.agentId);
+  const gate = mcpStepUp.installGate(r, Date.now());
+  return {
+    isMine: true, status: r.status, state: gate.state, clientName: r.clientName || 'AI tool', email: r.email || '',
+    libraryName: agent?.agentName || '', skillName: agent?.endpointFile?.skillPackage?.ok ? agent.endpointFile.skillPackage.name : '',
+    version: agent?.endpointFileVersion || 1,
+  };
+});
+exports.decideInstall = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
+  const { uid, email } = await mcpCaller(request, 'decideInstall');
+  const requestId = String(request.data?.requestId || '');
+  const r = await mcpDataSource.getInstallRequest(requestId);
+  const v = mcpStepUp.checkDecision({ request: r, uid, authTimeSec: request.auth.token?.auth_time, now: Date.now(), decision: request.data?.decision });
+  if (!v.ok) throw new HttpsError(mcpStepUp.HTTPS_CODE[v.code] || 'failed-precondition', v.reason, { code: v.code });
+  const done = await mcpDataSource.decideInstallRequest(requestId, v.status);
+  if (!done) throw new HttpsError('already-exists', 'This request was already decided.', { code: 'not-pending' });
+  await mcpDataSource.audit(mcpStepUp.auditRow({
+    action: v.status === 'approved' ? 'install_approved' : 'install_denied', uid, email, clientName: r.clientName, agentId: r.agentId, requestId,
+  }));
+  if (v.status === 'approved') {   // adoption counts on approval, not on the request
+    const agent = await mcpDataSource.getAgent(r.agentId);
+    await mcpDataSource.recordInstall(r.agentId, { uid }, agent?.endpointFileVersion || 1).catch((e) => console.error('recordInstall failed:', e?.message));
+  }
+  return { status: v.status };
+});
+// Admin + committee: who searched / viewed / installed what through MCP, with the client name the tool reported.
+exports.mcpAuditReport = onCall({ cors: true, timeoutSeconds: 60, memory: '512MiB' }, async (request) => {
+  const { uid } = await mcpCaller(request, 'mcpAuditReport');
+  const role = ((await db.collection('users').doc(uid).get()).data() || {}).role;
+  if (role !== 'admin' && role !== 'committee') throw new HttpsError('permission-denied', 'Only admin or committee can view the MCP audit.');
+  const range = mcpStepUp.bangkokRange(request.data?.from, request.data?.to);
+  if (range.error) throw new HttpsError('invalid-argument', range.error);
+  const snap = await db.collection('mcpAudit').where('at', '>=', new Date(range.fromMs)).where('at', '<=', new Date(range.toMs)).orderBy('at', 'desc').limit(mcpStepUp.MAX_ROWS + 1).get();
+  const all = snap.docs.map((d) => { const x = d.data() || {}; return { ...x, atMs: x.at?.toMillis ? x.at.toMillis() : 0 }; });
+  const truncated = all.length > mcpStepUp.MAX_ROWS;
+  const rows = mcpStepUp.filterAuditRows(all.slice(0, mcpStepUp.MAX_ROWS), {
+    email: typeof request.data?.email === 'string' ? request.data.email.trim() : '',
+    agentId: typeof request.data?.agentId === 'string' ? request.data.agentId : '',
+    action: typeof request.data?.action === 'string' ? request.data.action : '',
+  });
+  const ids = [...new Set(rows.map((r) => r.agentId).filter(Boolean))];
+  const names = new Map();
+  if (ids.length) (await db.getAll(...ids.map((id) => db.collection('agents').doc(id)))).forEach((d) => names.set(d.id, d.exists ? (d.data().agentName || '') : ''));
+  return {
+    truncated,
+    rows: rows.map((r) => ({ atMs: r.atMs, action: r.action, email: r.email || '', clientName: r.clientName || '', agentId: r.agentId || '', agentName: names.get(r.agentId) || '', query: r.query || '', requestId: r.requestId || '', result: r.result || '' })),
+  };
+});
+
 exports.listMcpTokens = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
   const { uid } = await mcpCaller(request, 'listMcpTokens');
   const now = Date.now();

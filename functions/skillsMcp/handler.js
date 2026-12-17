@@ -6,6 +6,7 @@ const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/ser
 const { z } = require('zod');
 const { hashToken, looksLikeToken, checkToken } = require('./tokenRules');
 const OAuth = require('./oauthRules');
+const { newRequestId, installGate, auditRow } = require('./stepUpRules');
 const { TARGET_KEYS, inspectSkillPackage, installInstructions, isInstallable, markerFile, zipPackage, inlineOk, updateStatus, DOWNLOAD_TTL_MS } = require('./installRules');
 
 const text = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
@@ -20,12 +21,20 @@ function buildServer(ds, user, origin) {
     try { await ds.recordEvents(ids, user.uid, kind); } catch (e) { console.error('mcp usage count failed:', e?.message); }
   };
 
+  // Audit (2026-12-17): who did what through which tool. Same rule as count(): awaited, never fails the call.
+  const audit = async (action, extra) => {
+    if (!ds.audit) return;
+    try { await ds.audit(auditRow({ action, uid: user.uid, email: user.email, clientName: user.clientName, ...extra })); }
+    catch (e) { console.error('mcp audit failed:', e?.message); }
+  };
+
   server.registerTool('search_skills', {
     description: 'Search the company AI Agent Library for skills that can be installed. Matches by meaning as well as keywords, so a question in Thai finds English skills and vice versa. Returns only installable skills.',
     inputSchema: { query: z.string().min(1).max(200).describe('What the skill should do, in any language'), limit: z.number().int().min(1).max(20).optional() },
   }, async ({ query, limit }) => {
     const rows = await ds.searchSkills(query, limit || 10);
     await count(rows.slice(0, 10).map((r) => r.id), 'search');
+    await audit('search', { query, result: `${rows.length} found` });
     return text(rows.length ? rows : 'No installable skill matches. Try other words.');
   });
 
@@ -35,6 +44,7 @@ function buildServer(ds, user, origin) {
   }, async ({ id }) => {
     const row = await ds.getSkill(id);
     if (row) await count([id], 'detail');
+    await audit('get', { agentId: id, result: row ? 'found' : 'not found' });
     return row ? text(row) : fail('Skill not found.');
   });
 
@@ -50,6 +60,7 @@ function buildServer(ds, user, origin) {
       rows.push({ agentId: it.agentId, libraryName: agent?.agentName || null, installedVersion: it.version, ...updateStatus(agent, it.version) });
     }
     await count(seen, 'detail');
+    await audit('check_updates', { result: `${installed.length} checked` });
     const n = rows.filter((r) => r.status === 'update-available').length;
     return text({
       summary: n ? `${n} of ${rows.length} installed skill(s) have a newer version.` : 'Everything checked is up to date.',
@@ -58,8 +69,10 @@ function buildServer(ds, user, origin) {
     });
   });
 
+  // Installing is a two-step flow (2026-12-17): install_skill opens a request the signed-in employee must approve in the
+  // browser; get_install_files hands over the files only after that approval.
   server.registerTool('install_skill', {
-    description: 'Get the files of a library skill so you can install them for the user. Returns file contents and where to write them; you write the files.',
+    description: 'Start installing a library skill for the user. This does NOT return files yet: it returns an approval link the user must open and approve in their browser (company sign-in). After they confirm, call get_install_files with the returned requestId.',
     inputSchema: { id: z.string().min(1).max(200), tool: z.enum(TARGET_KEYS).describe('The AI tool the user is running') },
   }, async ({ id, tool }) => {
     const agent = await ds.getAgent(id);
@@ -70,15 +83,45 @@ function buildServer(ds, user, origin) {
     catch (e) { return fail(`The skill package could not be read: ${e.message}.`); }
     if (!pkg.ok) return fail(`This skill cannot be installed: ${pkg.reason}.`);
     const version = agent.endpointFileVersion || 1;
-    const files = [...pkg.files, markerFile(id, version)];
-    const ticket = await ds.createDownloadTicket(id, user.uid, DOWNLOAD_TTL_MS, user.tokenHash, user.grantId);
+    const r = await ds.createOrReuseInstallRequest({ agentId: id, user, clientName: user.clientName, tool, newId: newRequestId });
+    if (!r.reused) await audit('install_request', { agentId: id, requestId: r.requestId, result: pkg.name });
+    const approveUrl = `${origin}/install/approve?r=${r.requestId}`;
+    return text({
+      requestId: r.requestId, approveUrl, expiresInMinutes: Math.max(1, Math.round((r.expiresAt - Date.now()) / 60000)),
+      skill: { libraryName: agent.agentName, skillName: pkg.name, version },
+      instructions: `The user must approve this install in their browser first. Show them this link and ask them to open it, sign in with their company Google account and press "Allow install": ${approveUrl} . Wait until they tell you they approved, then call get_install_files with requestId "${r.requestId}" and tool "${tool}". Do not write any files before that.`,
+    });
+  });
+
+  server.registerTool('get_install_files', {
+    description: 'After the user approved the install (see install_skill), get the files of the skill and where to write them. Fails until the user has approved.',
+    inputSchema: { requestId: z.string().min(1).max(100), tool: z.enum(TARGET_KEYS).describe('The AI tool the user is running') },
+  }, async ({ requestId, tool }) => {
+    const request = await ds.getInstallRequest(requestId);
+    const mine = request && request.uid === user.uid ? request : null;
+    const gate = installGate(mine, Date.now());
+    if (gate.state === 'missing') return fail('Install request not found. Call install_skill first.');
+    const approveUrl = `${origin}/install/approve?r=${requestId}`;
+    if (gate.state === 'pending') return fail(`The user has not approved this install yet. Ask them to open ${approveUrl} and press "Allow install", then call get_install_files again.`);
+    if (gate.state === 'denied') return fail('The user denied this install. Do not install it.');
+    if (gate.state === 'expired') return fail('This install request expired. Call install_skill again.');
+    const agent = await ds.getAgent(mine.agentId);
+    const ok = isInstallable(agent);
+    if (!ok.ok) return fail(`This skill cannot be installed: ${ok.reason}.`);
+    let pkg;
+    try { pkg = inspectSkillPackage(await ds.readFile(agent.endpointFile.storagePath), ok.ext); }
+    catch (e) { return fail(`The skill package could not be read: ${e.message}.`); }
+    if (!pkg.ok) return fail(`This skill cannot be installed: ${pkg.reason}.`);
+    const version = agent.endpointFileVersion || 1;
+    const files = [...pkg.files, markerFile(mine.agentId, version)];
+    const ticket = await ds.createDownloadTicket(mine.agentId, user.uid, DOWNLOAD_TTL_MS, user.tokenHash, user.grantId);
     const url = `${origin}/mcp/download/${ticket}`;
-    await ds.recordInstall(id, user, version).catch(() => {});
+    await audit('install_files', { agentId: mine.agentId, requestId, result: `v${version}` });
     const inline = inlineOk(files);
     return text({
       libraryName: agent.agentName, skillName: pkg.name, folderName: pkg.name, version, tool,
       download: { url, format: 'zip', singleUse: true, expiresInMinutes: DOWNLOAD_TTL_MS / 60000 },
-      instructions: installInstructions({ tool, name: pkg.name, agentId: id, files, url }),
+      instructions: installInstructions({ tool, name: pkg.name, agentId: mine.agentId, files, url }),
       ...(inline ? { files } : { fileCount: files.length }),
     });
   });
@@ -92,7 +135,15 @@ function buildServer(ds, user, origin) {
  */
 async function serveDownload({ ds, db, oauth }, ticket, res, json) {
   const t = await ds.consumeDownloadTicket(ticket);
-  if (t.error) return json(410, { error: t.error });
+  if (t.error) {
+    // A reused / expired / unknown link is worth a row too (uid + skill are kept when the ticket exists).
+    if (ds.audit) { try { await ds.audit(auditRow({ action: 'download_refused', uid: t.uid, agentId: t.agentId, result: t.error })); } catch (e) { console.error('mcp audit failed:', e?.message); } }
+    return json(410, { error: t.error });
+  }
+  const auditDl = async (action, result) => {
+    if (!ds.audit) return;
+    try { await ds.audit(auditRow({ action, uid: t.uid, agentId: t.agentId, result })); } catch (e) { console.error('mcp audit failed:', e?.message); }
+  };
   // Same gate as an MCP call, re-checked now: the token that asked for this link must still be valid and its owner
   // must still hold a role on a company (@arise.tech / @infinitaskt.com) account. A curl download carries no
   // credentials of its own, so this — plus single use, 10 minutes and a 256-bit ticket — is the strongest check possible.
@@ -107,13 +158,14 @@ async function serveDownload({ ds, db, oauth }, ticket, res, json) {
     tokenDoc = t.tokenHash ? ((await db.collection('mcpTokens').doc(t.tokenHash).get()).data() || null) : null;
   }
   const verdict = checkToken(tokenDoc, userDoc, Date.now());
-  if (!verdict.ok) return json(403, { error: `Download not allowed: ${verdict.reason}.` });
+  if (!verdict.ok) { await auditDl('download_refused', verdict.reason); return json(403, { error: `Download not allowed: ${verdict.reason}.` }); }
   const agent = await ds.getAgent(t.agentId);
   const ok = isInstallable(agent);
   if (!ok.ok) return json(410, { error: `This skill cannot be installed: ${ok.reason}.` });
   const pkg = inspectSkillPackage(await ds.readFile(agent.endpointFile.storagePath), ok.ext);
   if (!pkg.ok) return json(410, { error: `This skill cannot be installed: ${pkg.reason}.` });
   const zip = zipPackage([...pkg.files, markerFile(t.agentId, agent.endpointFileVersion || 1)]);
+  await auditDl('download', pkg.name);
   res.setHeader('content-type', 'application/zip');
   res.setHeader('content-disposition', `attachment; filename="${pkg.name}.zip"`);
   res.setHeader('cache-control', 'no-store');
@@ -191,7 +243,7 @@ function makeHandler({ db, FieldValue, enforceRateLimit, ds, origin, oauth }) {
       const last = tokenDoc.lastUsedAt?.toMillis ? tokenDoc.lastUsedAt.toMillis() : 0;
       if (Date.now() - last > 3600e3) tokenRef.update({ lastUsedAt: FieldValue.serverTimestamp() }).catch(() => {});
 
-      const server = buildServer(ds, { uid: tokenDoc.uid, email: tokenDoc.email, tokenHash: hash, grantId: tokenDoc.kind === 'oauth' ? tokenDoc.grantId : null }, origin);
+      const server = buildServer(ds, { uid: tokenDoc.uid, email: tokenDoc.email, tokenHash: hash, grantId: tokenDoc.kind === 'oauth' ? tokenDoc.grantId : null, clientName: tokenDoc.label || 'AI tool' }, origin);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on('close', () => { transport.close().catch(() => {}); server.close().catch(() => {}); });
       await server.connect(transport);
