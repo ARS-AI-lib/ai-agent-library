@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import useEscapeKey from '../hooks/useEscapeKey';
+import { fileHint, acceptAttrFor, standardFileName } from '../lib/endpointFileName';
 import {
   ACCEPT_ATTR, ALLOWED_EXT, MAX_UPLOAD_BYTES,
   attachEndpointFile, setEndpointUrl, canAttachFileTo, formatBytes, validateUploadFile,
