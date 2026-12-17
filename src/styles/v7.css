@@ -379,6 +379,11 @@ body.v7 .mbox:has(.v7-dhead) { max-width: 760px; padding: 22px 28px 26px; }
 .v7-dhead-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
 .v7-dhead-scope { font-size: 12.5px; color: var(--tx2); }
 .v7-dtitle { font-size: 22px !important; letter-spacing: -.015em; margin: 4px 0 16px !important; padding-right: 0 !important; }
+.v7-annpop { max-width: 520px; }
+.v7-annpop-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; color: var(--mu); }
+.v7-annpop-title { margin: 0 0 10px !important; padding-right: 28px; }
+.v7-annpop .v7-ann-body { max-height: 52vh; overflow-y: auto; font-size: 13px; line-height: 1.6; }
+.v7-annpop-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .v7-dtitle-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .v7-dtitle-row .v7-dtitle { flex: 1; min-width: 0; }
 .v7-share-btn { flex: 0 0 auto; margin-top: 4px; font: inherit; font-size: 11.5px; font-weight: 600; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--bd-soft); background: var(--sf); color: var(--accent); cursor: pointer; }

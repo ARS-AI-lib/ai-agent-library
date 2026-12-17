@@ -5,6 +5,7 @@ import {
 } from '../lib/inbox';
 import useEscapeKey from '../hooks/useEscapeKey';
 import useMyRejected from '../hooks/useMyRejected';
+import { AnnouncementBody, AnnouncementImage } from './AnnouncementBody';
 
 // Inbox (2026-11-17, spec docs/superpowers/specs/2026-11-17-inbox-announcements-design.md).
 // Read-only view of three sources:
@@ -34,36 +35,6 @@ function requestTime(agent) {
   if (agent.approvalStatus === 'rejected') return agent.rejectedAt || agent.updatedAt;
   if (agent.approvalStatus === 'pending') return agent.createdAt;
   return agent.deployRequestedAt || agent.updatedAt;
-}
-
-// Plain text only: every segment is a React text node; only http(s) segments
-// (splitLinks gives them an href) become links. Never dangerouslySetInnerHTML.
-function AnnouncementBody({ text }) {
-  return (
-    <div className="v7-ann-body">
-      {splitLinks(text).map((seg, i) => (seg.href
-        ? <a key={i} href={seg.href} target="_blank" rel="noopener noreferrer">{seg.text}</a>
-        : <span key={i}>{seg.text}</span>))}
-    </div>
-  );
-}
-
-// Inline image (2026-12-02). Re-validated at render: only png/jpeg/webp data URLs are ever put in src.
-function AnnouncementImage({ src, title }) {
-  const [big, setBig] = useState(false);
-  return (
-    <>
-      <button type="button" className="v7-ann-img" onClick={() => setBig(true)} aria-label="Enlarge image">
-        <img src={src} alt={title} />
-      </button>
-      {big && (
-        <div className="v7-ann-lightbox" role="dialog" aria-label={title}
-          onClick={(e) => { e.stopPropagation(); setBig(false); }}>
-          <img src={src} alt={title} />
-        </div>
-      )}
-    </>
-  );
 }
 
 function AnnouncementRow({ a, unread, open, onToggle, onEdit }) {

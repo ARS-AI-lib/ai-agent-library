@@ -9,7 +9,7 @@ import { getType, getTier } from './lib/tier';
 import { queueViewer } from './lib/pendingQueue';
 import { deepLinkOutcome } from './lib/deepLink';
 import { toast } from './lib/toast';
-import { activeAnnouncements, unreadAnnouncements, inboxQueueCount, inboxBadgeCount, canPostAnnouncements, unreadMessages as unreadMessagesOf, msgReadId, knownReadIds } from './lib/inbox';
+import { activeAnnouncements, popupQueue, unreadAnnouncements, inboxQueueCount, inboxBadgeCount, canPostAnnouncements, unreadMessages as unreadMessagesOf, msgReadId, knownReadIds } from './lib/inbox';
 import useAnnouncements from './hooks/useAnnouncements';
 import useInboxState from './hooks/useInboxState';
 import useInboxMessages from './hooks/useInboxMessages';
@@ -35,6 +35,7 @@ import { nextStep } from './lib/mySubmissions';
 import Toast from './components/Toast';
 import PendingApprovalModal from './components/PendingApprovalModal';
 import InboxModal from './components/InboxModal';
+import AnnouncementPopup from './components/AnnouncementPopup';
 import AnnouncementComposer from './components/AnnouncementComposer';
 import ChatAssistant from './components/ChatAssistant';
 import UserManagementModal from './components/UserManagementModal';
@@ -334,9 +335,16 @@ export default function App() {
   // early return, so hook order never changes. Both stay detached until the
   // role doc has resolved (and useAnnouncements also until the role has an
   // audience), so a brand-new user never fires a denied listen.
-  const { announcements } = useAnnouncements(role, roleReady);
-  const { readIds, markRead, markAllRead } = useInboxState(user?.uid, roleReady);
+  const { announcements, loading: annLoading } = useAnnouncements(role, roleReady);
+  const { readIds, dismissedIds, ready: inboxReady, markRead, markAllRead, dismissPopup } = useInboxState(user?.uid, roleReady);
   const activeAnns = useMemo(() => activeAnnouncements(announcements), [announcements]);
+  // Popup announcements (2026-12-17): one at a time, newest first, only when nothing else is open. "Close" hides it
+  // for this page load only (popupSeen); "Don't show again" is stored per account via dismissPopup.
+  const [popupSeen, setPopupSeen] = useState(() => new Set());
+  const popupNext = useMemo(
+    () => popupQueue(activeAnns, dismissedIds).find((a) => !popupSeen.has(a.id)) || null,
+    [activeAnns, dismissedIds, popupSeen],
+  );
   const { messages: inboxMessages, loaded: msgsLoaded } = useInboxMessages(roleReady ? user?.email : null);
   // Known ids for pruning: announcements + messages (`msg:` ids), so reading a
   // message is never pruned away.
@@ -734,6 +742,20 @@ export default function App() {
           onClose={() => setShowInbox(false)}
           canPost={canPostAnnouncements(role)}
           onEditAnnouncement={(a) => setComposer({ announcement: a })}
+        />
+      )}
+
+      {popupNext && roleReady && inboxReady && !annLoading
+        && !(selectedAgent || editingAgent || showPreReg || showMySubs || showPending || showInbox || composer
+          || showUsers || showExport || showRoleGroups || showUsage || showConnect || showResults || showUpload) && (
+        <AnnouncementPopup
+          key={popupNext.id}
+          announcement={popupNext}
+          onClose={() => setPopupSeen((st) => new Set(st).add(popupNext.id))}
+          onDismiss={() => {
+            dismissPopup(popupNext.id, activeAnns.map((x) => x.id));
+            setPopupSeen((st) => new Set(st).add(popupNext.id));
+          }}
         />
       )}
 
