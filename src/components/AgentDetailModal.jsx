@@ -1,6 +1,7 @@
 import { goToField } from '../lib/formFocus';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '../lib/toast';
+import { shareUrl, canShare } from '../lib/deepLink';
 import { addDoc, collection, doc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { getType, getTier, TIER_DEF, isInternalOrExternal } from '../lib/tier';
@@ -559,6 +560,21 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
     }
   }
 
+  // Share (2026-12-17): copies the deep link (src/lib/deepLink.js). clipboard API first; the textarea
+  // fallback covers browsers/contexts where it is unavailable.
+  async function copyShareLink() {
+    const url = shareUrl(agent.id);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } finally { document.body.removeChild(ta); }
+    }
+    toast('Link copied');
+  }
+
   return (
     <div className="mov open" onClick={(e) => e.target.classList.contains('mov') && onClose()}>
       <div className="mbox">
@@ -633,7 +649,12 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
             )}
           </div>
         </div>
-        <h2 className="mtitle v7-dtitle">{agent.agentName}</h2>
+        <div className="v7-dtitle-row">
+          <h2 className="mtitle v7-dtitle">{agent.agentName}</h2>
+          {canShare(agent) && (
+            <button type="button" className="v7-share-btn" title="Copy a link to this item" onClick={copyShareLink}>Share</button>
+          )}
+        </div>
 
         {/* V7 Delivery box — the same progress / deploy UI as before
             (startEdit, cascade picker, Ready-to-Use gate, Deployment Request);

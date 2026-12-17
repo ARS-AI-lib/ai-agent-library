@@ -7,6 +7,8 @@ import { useConfigSchema } from './hooks/useConfigSchema';
 import { buildAgentFilter, uniq, splitRoles, isMyAgent, isPairedSubSkill } from './lib/agentUtils';
 import { getType, getTier } from './lib/tier';
 import { queueViewer } from './lib/pendingQueue';
+import { deepLinkOutcome } from './lib/deepLink';
+import { toast } from './lib/toast';
 import { activeAnnouncements, unreadAnnouncements, inboxQueueCount, inboxBadgeCount, canPostAnnouncements, unreadMessages as unreadMessagesOf, msgReadId, knownReadIds } from './lib/inbox';
 import useAnnouncements from './hooks/useAnnouncements';
 import useInboxState from './hooks/useInboxState';
@@ -237,8 +239,11 @@ export default function App() {
     const view = q.get('view');
     if (!id && !view) return;
     const hit = id ? (allAgents || []).find((a) => a.id === id) : null;
-    if (hit) setSelectedAgent(hit);
-    else if (view === 'pending' || id) setShowPending(true);
+    // Share links (2026-12-17): an id the viewer cannot see is "not found" for a base user, not the approval queue.
+    const outcome = deepLinkOutcome({ agent: hit, id, view, canOpenQueue: role !== 'user' && role !== 'workshop' });
+    if (outcome === 'open') setSelectedAgent(hit);
+    else if (outcome === 'queue') setShowPending(true);
+    else if (outcome === 'notfound') toast('ไม่พบรายการนี้ หรือยังไม่เผยแพร่');
     window.history.replaceState(null, '', window.location.pathname);
   }, [role, agentsLoading, allAgents]);
   const [editingAgent, setEditingAgent] = useState(null);
