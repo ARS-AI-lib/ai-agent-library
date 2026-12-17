@@ -51,6 +51,9 @@ eq(R.filterAuditRows(rows, { email: 'B@arise.tech' }).length, 2, 'email filter i
 eq(R.filterAuditRows(rows, { agentId: 'x', action: 'search' }).length, 2, 'agent + action filter');
 eq(R.filterAuditRows(rows, { limit: 1 }).length, 1, 'limit honoured');
 
+// HTTPS_CODE: every refusal code of checkDecision maps to an HttpsError code
+eq(['not-found', 'wrong-account', 'expired', 'not-pending', 'needs-recent-signin', 'bad-decision'].map((c) => R.HTTPS_CODE[c]), ['not-found', 'permission-denied', 'deadline-exceeded', 'already-exists', 'failed-precondition', 'invalid-argument'], 'refusal codes map to HttpsError codes');
+
 // bangkokRange
 const br = R.bangkokRange('2026-12-01', '2026-12-02');
 eq([br.fromMs, br.toMs], [Date.UTC(2026, 10, 30, 17, 0, 0), Date.UTC(2026, 11, 2, 16, 59, 59, 999)], 'bangkokRange: Bangkok day boundaries');

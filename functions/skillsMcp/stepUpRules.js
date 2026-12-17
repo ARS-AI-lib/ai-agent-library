@@ -77,4 +77,10 @@ function bangkokRange(fromIso, toIso) {
   return { fromMs, toMs };
 }
 
-module.exports = { STEPUP_MAX_AGE_MS, REQUEST_TTL_MS, AUDIT_QUERY_MAX, AUDIT_ACTIONS, MAX_ROWS, MAX_RANGE_DAYS, newRequestId, checkDecision, installGate, auditRow, filterAuditRows, bangkokRange };
+/** checkDecision refusal code -> HttpsError code (the page branches on details.code, the status is for logs). */
+const HTTPS_CODE = {
+  'not-found': 'not-found', 'wrong-account': 'permission-denied', expired: 'deadline-exceeded',
+  'not-pending': 'already-exists', 'needs-recent-signin': 'failed-precondition', 'bad-decision': 'invalid-argument',
+};
+
+module.exports = { HTTPS_CODE, STEPUP_MAX_AGE_MS, REQUEST_TTL_MS, AUDIT_QUERY_MAX, AUDIT_ACTIONS, MAX_ROWS, MAX_RANGE_DAYS, newRequestId, checkDecision, installGate, auditRow, filterAuditRows, bangkokRange };
