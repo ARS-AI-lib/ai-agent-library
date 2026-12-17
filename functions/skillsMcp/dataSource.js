@@ -3,6 +3,9 @@ const { randomBytes } = require('crypto');
 const { isInstallable } = require('./installRules');
 const { hashToken } = require('./tokenRules');
 const { lexicalRank, semanticRank, fuse } = require('./searchRules');
+const { REQUEST_TTL_MS } = require('./stepUpRules');
+
+const REQUEST_ID_RE = /^ir_[A-Za-z0-9_-]{20,60}$/;
 
 function row(id, a) {
   return {
@@ -91,6 +94,48 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery, r
         tx.update(ref, { usedAt: FieldValue.serverTimestamp() });
         return { agentId: d.agentId, uid: d.uid, tokenHash: d.tokenHash, grantId: d.grantId || null };
       });
+    },
+    /**
+     * Install request (2026-12-17): install_skill only opens one; files come after the user approves it in the browser.
+     * The request id is the doc id. It is not a credential — every use needs the owner's own token (get_install_files)
+     * or the owner's signed-in browser session (decideInstall). A pending, unexpired request for the same user + skill is reused.
+     */
+    async createOrReuseInstallRequest({ agentId, user, clientName, tool, newId }) {
+      const now = Date.now();
+      const open = await db.collection('mcpInstallRequests').where('uid', '==', user.uid).where('agentId', '==', agentId).where('status', '==', 'pending').get();
+      for (const d of open.docs) {
+        const exp = d.data().expiresAt?.toMillis ? d.data().expiresAt.toMillis() : 0;
+        if (exp > now) return { requestId: d.id, reused: true, expiresAt: exp };
+      }
+      const requestId = newId();
+      const expiresAt = now + REQUEST_TTL_MS;
+      await db.collection('mcpInstallRequests').doc(requestId).create({
+        agentId, uid: user.uid, email: user.email || '', clientName: clientName || '', tool: tool || '',
+        tokenHash: user.tokenHash || null, grantId: user.grantId || null,
+        status: 'pending', createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(expiresAt), decidedAt: null,
+      });
+      return { requestId, reused: false, expiresAt };
+    },
+    async getInstallRequest(requestId) {
+      if (!REQUEST_ID_RE.test(String(requestId || ''))) return null;
+      const snap = await db.collection('mcpInstallRequests').doc(requestId).get();
+      return snap.exists ? { id: snap.id, ...snap.data() } : null;
+    },
+    /** pending → approved|denied, exactly once. Returns the stored request, or null when it was no longer pending. */
+    async decideInstallRequest(requestId, status) {
+      const ref = db.collection('mcpInstallRequests').doc(requestId);
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const d = snap.data();
+        if (!d || d.status !== 'pending') return null;
+        tx.update(ref, { status, decidedAt: FieldValue.serverTimestamp() });
+        return { id: requestId, ...d, status };
+      });
+    },
+    /** Audit row (server-only /mcpAudit). The caller builds it with stepUpRules.auditRow. Never throws. */
+    async audit(row) {
+      try { await db.collection('mcpAudit').add({ ...row, at: FieldValue.serverTimestamp() }); }
+      catch (e) { console.error('mcp audit failed:', e?.message); }
     },
     /**
      * One marker per user+agent (kind 'mcp-install'). The first install counts as adoption (+1 endpointClicks,

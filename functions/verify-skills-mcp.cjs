@@ -147,7 +147,19 @@ const ds = {
   createDownloadTicket: async (agentId, uid, _ttl, tokenHash) => { const t = `dl_${'t'.repeat(30)}${tickets.size}`; tickets.set(t, { agentId, uid, tokenHash, used: false }); return t; },
   consumeDownloadTicket: async (t) => { const d = tickets.get(t); if (!d) return { error: 'unknown link' }; if (d.used) return { error: 'already used' }; d.used = true; return d; },
   recordEvents: async (ids, uid, kind) => { if (failEvents) throw new Error('boom'); events.push([ids, uid, kind]); },
+  createOrReuseInstallRequest: async ({ agentId, user, clientName, tool }) => {
+    for (const [rid, r] of requests) if (r.uid === user.uid && r.agentId === agentId && r.status === 'pending') return { requestId: rid, reused: true, expiresAt: r.expiresAt };
+    const rid = `ir_${'r'.repeat(30)}${requests.size}`;
+    const r = { agentId, uid: user.uid, clientName, tool, status: 'pending', expiresAt: Date.now() + 9e5 };
+    requests.set(rid, r);
+    return { requestId: rid, reused: false, expiresAt: r.expiresAt };
+  },
+  getInstallRequest: async (rid) => requests.get(rid) || null,
+  audit: async (row) => { if (failAudit) throw new Error('boom'); audits.push(row); },
 };
+const requests = new Map();
+const audits = [];
+let failAudit = false;
 const events = [];
 let failEvents = false;
 const tickets = new Map();
@@ -183,32 +195,55 @@ server.listen(0, async () => {
   eq((await call(port, rpc(1, 'tools/list', {}), 'Bearer ailib_' + 'x'.repeat(43))).code, 401, 'unknown token → 401');
   eq((await call(port, null, A, 'GET')).code, 405, 'GET → 405 (stateless)');
   const list = dataOf(await call(port, rpc(1, 'tools/list', {}), A));
-  eq(list.result.tools.map((t) => t.name).sort(), ['check_updates', 'get_skill', 'install_skill', 'search_skills'], 'exposes exactly the four tools');
+  eq(list.result.tools.map((t) => t.name).sort(), ['check_updates', 'get_install_files', 'get_skill', 'install_skill', 'search_skills'], 'exposes exactly the five tools');
   const s = dataOf(await call(port, rpc(2, 'tools/call', { name: 'search_skills', arguments: { query: 'meeting notes' } }), A));
   eq(JSON.parse(s.result.content[0].text)[0].id, 'a1', 'search_skills finds the skill');
   const g = dataOf(await call(port, rpc(3, 'tools/call', { name: 'get_skill', arguments: { id: 'nope' } }), A));
   eq(g.result.isError, true, 'get_skill unknown → tool error');
-  const i = dataOf(await call(port, rpc(4, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'claude-code' } }), A));
-  const out = JSON.parse(i.result.content[0].text);
-  eq([out.folderName, out.skillName, out.libraryName, out.files.map((f) => f.path)], ['figma-use', 'figma-use', 'Meeting Summarizer', ['SKILL.md', 'img.bin', 'scripts/a.js', '.ailib.json']], 'install_skill: folder = SKILL.md name, files + marker');
-  eq(installed, [['a1', 'u1', 1]], 'install is recorded once for the token owner, with the version');
-  eq([/^https:\/\/lib\.test\/mcp\/download\/dl_/.test(out.download.url), out.download.singleUse, /curl -fsSL/.test(out.instructions), /unzip -o -q/.test(out.instructions)], [true, true, true, true], 'install_skill returns a one-time link + shell steps');
+  const callTool = async (id, name, args) => dataOf(await call(port, rpc(id, 'tools/call', { name, arguments: args }), A));
+  const parse = (r) => JSON.parse(r.result.content[0].text);
+  // ── step-up flow (2026-12-17): install_skill only opens a request; files come after the user approves in the browser
+  const req1 = parse(await callTool(4, 'install_skill', { id: 'a1', tool: 'claude-code' }));
+  eq([/^ir_/.test(req1.requestId), req1.approveUrl === `https://lib.test/install/approve?r=${req1.requestId}`, req1.skill.libraryName, req1.skill.skillName], [true, true, 'Meeting Summarizer', 'figma-use'], 'install_skill returns a request id + approve URL');
+  eq([req1.download, req1.files, req1.fileCount, tickets.size, installed.length], [undefined, undefined, undefined, 0, 0], 'no files, link or ticket before approval; nothing recorded as adoption yet');
+  const req1b = parse(await callTool(40, 'install_skill', { id: 'a1', tool: 'claude-code' }));
+  eq([req1b.requestId === req1.requestId, audits.filter((x) => x.action === 'install_request').length], [true, 1], 'a second install_skill reuses the pending request (one audit row)');
+  const early = await callTool(41, 'get_install_files', { requestId: req1.requestId, tool: 'claude-code' });
+  eq([early.result.isError, /install\/approve/.test(early.result.content[0].text)], [true, true], 'get_install_files before approval is refused and points at the approve URL');
+  requests.get(req1.requestId).status = 'approved';
+  const out = parse(await callTool(42, 'get_install_files', { requestId: req1.requestId, tool: 'claude-code' }));
+  eq([out.folderName, out.skillName, out.libraryName, out.files.map((f) => f.path)], ['figma-use', 'figma-use', 'Meeting Summarizer', ['SKILL.md', 'img.bin', 'scripts/a.js', '.ailib.json']], 'after approval: folder = SKILL.md name, files + marker');
+  eq([/^https:\/\/lib\.test\/mcp\/download\/dl_/.test(out.download.url), out.download.singleUse, /curl -fsSL/.test(out.instructions), /unzip -o -q/.test(out.instructions)], [true, true, true, true], 'after approval: a one-time link + shell steps');
+  requests.get(req1.requestId).uid = 'someone-else';
+  eq((await callTool(43, 'get_install_files', { requestId: req1.requestId, tool: 'claude-code' })).result.isError, true, "another user's request id yields nothing");
+  requests.get(req1.requestId).uid = 'u1';
+  requests.get(req1.requestId).status = 'denied';
+  eq((await callTool(44, 'get_install_files', { requestId: req1.requestId, tool: 'claude-code' })).result.isError, true, 'a denied request yields nothing');
+  requests.get(req1.requestId).status = 'approved';
+  requests.get(req1.requestId).expiresAt = Date.now() - 1;
+  eq((await callTool(45, 'get_install_files', { requestId: req1.requestId, tool: 'claude-code' })).result.isError, true, 'an expired request yields nothing');
+  requests.get(req1.requestId).expiresAt = Date.now() + 9e5;
+  eq((await callTool(46, 'get_install_files', { requestId: 'ir_nope', tool: 'claude-code' })).result.isError, true, 'an unknown request id yields nothing');
   const path = new URL(out.download.url).pathname;
   const get = (p) => new Promise((resolve) => { http.get({ port, path: p }, (r) => { const ch = []; r.on('data', (c) => ch.push(c)); r.on('end', () => resolve({ code: r.statusCode, type: r.headers['content-type'], body: Buffer.concat(ch) })); }); });
   const dl1 = await get(path);
   const { unzipSync } = require('fflate');
   eq([dl1.code, dl1.type, Object.keys(unzipSync(new Uint8Array(dl1.body))).sort()], [200, 'application/zip', ['.ailib.json', 'SKILL.md', 'img.bin', 'scripts/a.js']], 'link serves the re-rooted zip with the marker (no token needed)');
+  eq(audits.filter((x) => x.action === 'download').map((x) => [x.uid, x.agentId]), [['u1', 'a1']], 'a successful download is audited');
   eq((await get(path)).code, 410, 'the same link cannot be used twice');
   eq((await get('/mcp/download/dl_' + 'z'.repeat(30))).code, 410, 'unknown link → 410');
   // A link is re-checked when used: revoking the token that asked for it (or removing the account) kills it.
-  const out2 = JSON.parse(dataOf(await call(port, rpc(10, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'claude-code' } }), A)).result.content[0].text);
+  const out2 = parse(await callTool(47, 'get_install_files', { requestId: req1.requestId, tool: 'claude-code' }));
   tokenDoc.revokedAt = ts(now);
   eq((await get(new URL(out2.download.url).pathname)).code, 403, 'link stops working when its token is revoked');
+  eq(audits.filter((x) => x.action === 'download_refused').length, 1, 'a refused download is audited');
   tokenDoc.revokedAt = null;
-  const big = JSON.parse(dataOf(await call(port, rpc(9, 'tools/call', { name: 'install_skill', arguments: { id: 'b1', tool: 'claude-code' } }), A)).result.content[0].text);
+  const reqBig = parse(await callTool(48, 'install_skill', { id: 'b1', tool: 'claude-code' }));
+  requests.get(reqBig.requestId).status = 'approved';
+  const big = parse(await callTool(9, 'get_install_files', { requestId: reqBig.requestId, tool: 'claude-code' }));
   eq([big.files, big.fileCount, /too large to send inline/.test(big.instructions)], [undefined, 32, true], 'a large package is link-only (no inline files)');
   const n = dataOf(await call(port, rpc(5, 'tools/call', { name: 'install_skill', arguments: { id: 'p1', tool: 'claude-code' } }), A));
-  eq([n.result.isError, installed.length], [true, 3], 'a pending skill cannot be installed and is not recorded (3 = a1, a1 again, b1 above)');
+  eq([n.result.isError, [...requests.values()].some((r) => r.agentId === 'p1')], [true, false], 'a pending skill cannot be installed and no request is created');
   const badTool = dataOf(await call(port, rpc(6, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'vim' } }), A));
   eq(!!(badTool.error || badTool.result?.isError), true, 'unknown tool name is rejected');
   const cu = JSON.parse(dataOf(await call(port, rpc(11, 'tools/call', { name: 'check_updates', arguments: { installed: [{ agentId: 'a1', version: 1 }, { agentId: 'u1', version: 1 }, { agentId: 'nope', version: 1 }, { agentId: 'p1', version: 1 }] } }), A)).result.content[0].text);
@@ -230,7 +265,19 @@ server.listen(0, async () => {
   eq(events, [[['a1', 'u1', 'p1'], 'u1', 'detail']], 'check_updates records detail for existing skills only');
   events.length = 0;
   await call(port, rpc(25, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'claude-code' } }), A);
-  eq(events, [], 'install_skill is counted only through recordInstall, not recordEvents');
+  eq([events, installed.length], [[], 0], 'install_skill is counted by neither recordEvents nor recordInstall (adoption is counted on approval)');
+  // ── audit (2026-12-17)
+  audits.length = 0;
+  await callTool(60, 'search_skills', { query: 'meeting notes' });
+  await callTool(61, 'get_skill', { id: 'a1' });
+  await callTool(62, 'check_updates', { installed: [{ agentId: 'a1', version: 1 }] });
+  eq(audits.map((x) => [x.action, x.uid, x.clientName]), [['search', 'u1', 'AI tool'], ['get', 'u1', 'AI tool'], ['check_updates', 'u1', 'AI tool']], 'search / get / check_updates are audited with uid and client name');
+  eq([audits[0].query, audits[1].agentId], ['meeting notes', 'a1'], 'audit keeps the search text and the skill id');
+  failAudit = true;
+  const aOk = await callTool(63, 'search_skills', { query: 'meeting notes' });
+  const aInst = await callTool(64, 'install_skill', { id: 'a1', tool: 'claude-code' });
+  eq([!!aOk.result.isError, !!aInst.result.isError], [false, false], 'an audit failure never fails a tool call');
+  failAudit = false;
   failEvents = true;
   const okRes = await call(port, rpc(26, 'tools/call', { name: 'search_skills', arguments: { query: 'meeting notes' } }), A);
   eq([okRes.code, JSON.parse(dataOf(okRes).result.content[0].text)[0].id], [200, 'a1'], 'counting failure does not fail the tool');
