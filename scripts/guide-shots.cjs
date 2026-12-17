@@ -184,7 +184,7 @@ const sections = {
         { n: 2, text: 'สถานะความพร้อมใช้ (Ready to Use = ใช้ได้เต็มที่)', at: inCard('User Story Writer', '.status-pill') },
         { n: 3, text: 'ไอคอนลิงก์ เปิด endpoint ของงานนี้ในแท็บใหม่', at: inCard('User Story Writer', '.v7-open') },
         { n: 4, text: 'ทีมเจ้าของ ติดต่อทีมนี้เมื่อมีคำถาม', at: inCard('User Story Writer', '.v7-ac-owner') },
-        { n: 5, text: 'จำนวนรีวิวที่ได้รับ', at: inCard('User Story Writer', '.v7-ac-stat') },
+        { n: 5, text: 'คะแนนเฉลี่ยและจำนวนรีวิวที่ได้รับ (รูปแบบ ★ 4.3 · 6 reviews)', at: inCard('User Story Writer', '.v7-ac-stat') },
         { n: 6, text: 'จำนวนคนที่ใช้งานแล้ว', at: inCard('User Story Writer', '.v7-ac-stat:last-child') },
       ],
     });
