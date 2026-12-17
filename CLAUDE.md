@@ -2085,3 +2085,16 @@ Why: management wants Skills used by **employees only**, also on machines that c
 - The client name shown on the approve page is self-declared by the tool (OAuth dynamic registration) — a label, not proof.
 - Tests: `node functions/verify-mcp-stepup.cjs` (rules + CSV + page wiring), `verify-skills-mcp.cjs` (full handler flow). Deploy scoped: `functions:decideInstall,installRequestInfo,mcpAuditReport,skillsMcp` + hosting; check the Cloud Run invoker of the three new callables (§9).
 
+---
+
+## 55. Endpoint file naming standard (2026-12-18)
+
+Spec `docs/superpowers/specs/2026-12-18-endpoint-file-naming-design.md` · plan `docs/superpowers/plans/2026-12-18-endpoint-file-naming.md`.
+Why: uploaded files kept whatever the uploader named them (Thai, `[ ] ( ) &`, collisions: 130 of 401 items had a problem, `skill-file-names.xlsx`). **Doc ids are NOT changed** (user decision — it would break shared `?agent=`/`/f/{id}` links, `.ailib.json` on users' machines and every id-keyed collection).
+
+- **Rule (`functions/endpointFileName.js` = authority, `src/lib/endpointFileName.js` = UI mirror, drift test in `verify-endpoint-file-name.cjs`):** `<id first 3>_<id last 5>_<slug>.<ext>`, lowercase; id = lowercased with non `[a-z0-9]` removed (`agent_0102` → `age_t0102`); slug = Library name minus a trailing `.md`/`.zip`, everything outside `a-z0-9` removed, runs → `-`, ≤ 80 chars; no English at all → `<id part>.<ext>`. The id part makes names unique. A workflow member's file is named from the **workflow's** id + name (§38).
+- **Upload:** `attachEndpointFile` always saves under the standard name (the uploaded name is ignored). **Skill / Workflow skills accept only `.zip` + `.md`** (`allowedExtFor`, enforced server-side via `checkUploadFile({allowedExt})`); Agent keeps `zip md txt pdf csv`. Skill = `aiAgent === false && skillMd === true` or `isWorkflow`.
+- **UI:** `UploadEndpointFileModal` and the 100% flow in `AgentDetailModal` show a hint (accepted types for that item, recommend `.zip` with `SKILL.md` or one `.md`, "the system names the file"), restrict the picker `accept` per type, and the modal shows "Will be saved as: …" after a file is picked. ⚠️ Vite does not flag a missing import — run `node_modules/.bin/oxlint -D no-undef <files>` on touched JSX.
+- **Existing files:** `functions/rename-endpoint-files.cjs` (dry-run default on the TEST db; `--db ai-agent-lib` dry-run on prod; `--apply` writes). It sets `endpointFile.name` and the `endpointVersions` row of the current file (found by `storagePath`), mirrors a workflow's name to its members, and never touches `storagePath`. Prod dry-run 2026-12-18: **94 renames** (78 zip, 16 md), no duplicate targets.
+- Deploy: scoped `functions:attachEndpointFile` + hosting; no rules change.
+
