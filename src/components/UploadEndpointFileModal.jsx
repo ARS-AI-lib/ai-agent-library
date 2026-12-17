@@ -83,7 +83,7 @@ export default function UploadEndpointFileModal({
 
   function pickFile(f) {
     setResult(null);
-    const err = validateUploadFile(f);
+    const err = validateUploadFile(f, selected);
     setError(err);
     setFile(err ? null : f);
   }
@@ -185,7 +185,7 @@ export default function UploadEndpointFileModal({
             {mode === 'file' && (<div className="fg" style={{ marginBottom: 12 }}>
               <label>
                 3. Select File{' '}
-                <Hint text={`รองรับไฟล์ ${ALLOWED_EXT.map((e) => `.${e}`).join(' ')} ขนาดไม่เกิน ${formatBytes(MAX_UPLOAD_BYTES)} — ผู้ดาวน์โหลดต้อง sign in ก่อน`} />
+                <Hint text={`${fileHint(selected)} · ขนาดไม่เกิน ${formatBytes(MAX_UPLOAD_BYTES)} — ผู้ดาวน์โหลดต้อง sign in ก่อน`} />
               </label>
               <div
                 className={`uef-drop${file ? ' has' : ''}`}
@@ -196,10 +196,13 @@ export default function UploadEndpointFileModal({
               >
                 {file ? `${file.name} · ${formatBytes(file.size)}` : 'Click to select file'}
               </div>
+              {file && selected && (
+                <div className="fhelp">Will be saved as: <code>{standardFileName({ agentId: selected.id, agentName: selected.agentName, ext: file.name.split('.').pop() })}</code> — ระบบตั้งชื่อไฟล์ให้ตามมาตรฐานอัตโนมัติ</div>
+              )}
               <input
                 ref={inputRef}
                 type="file"
-                accept={ACCEPT_ATTR}
+                accept={selected ? acceptAttrFor(selected) : ACCEPT_ATTR}
                 style={{ display: 'none' }}
                 onChange={(e) => pickFile(e.target.files?.[0] || null)}
               />

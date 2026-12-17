@@ -30,5 +30,28 @@ eq(R.checkUploadFile({ filename: 'a.pdf', buf, allowedExt: ['zip', 'md'] })?.mes
 eq(R.checkUploadFile({ filename: 'a.pdf', buf }), null, 'without a per-type list the old behaviour is unchanged');
 eq(R.checkUploadFile({ filename: 'a.md', buf: Buffer.from('# hi'), allowedExt: ['zip', 'md'] }), null, 'Skill .md is fine');
 
+// ── client mirror (src/lib/endpointFileName.js) must agree with the server rule
+const fs = require('fs'); const path = require('path');
+function loadEsm(file) {
+  const code = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', file), 'utf8').replace(/^\s*import\s[^;]*;\s*$/gm, '').replace(/^export\s+/gm, '');
+  const decls = [...code.matchAll(/^(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  return new Function(`${code}\n;return { ${[...new Set(decls)].join(', ')} };`)();
+}
+let C = null;
+try { C = loadEsm('endpointFileName.js'); } catch (e) { console.log('  (client mirror not loadable:', e.message, ')'); }
+const SAMPLES = [
+  ['jNc2veSeeiBKqpXe8hDz', '[Talent-Capybara] impact-analysis', 'zip'], ['agent_0102', '1. knowledge selector', 'md'],
+  ['agent_0103', '1.identity.md', 'md'], ['agent_0093', 'นส. รับรองหักเงินเดือนนำส่ง', 'zip'],
+  ['agent_0096', 'AIPhbt - Document Extraction - สัญญาจ้าง', 'zip'], ['abc123', 'X', 'zip'], ['ABCDEFGHIJ', 'Name', 'ZIP'],
+  ['abcdefghij', 'a'.repeat(300), 'zip'], ['abcdefghij', '  &&  Hello,   World!!  ', 'md'], ['abcdefghij', undefined, 'zip'],
+  ['xyz987654321', 'Meeting Summarizer (v2).zip', 'zip'], ['id-with-dash_9', 'Café déjà vu', 'zip'],
+];
+eq(C ? SAMPLES.map(([agentId, agentName, ext]) => C.standardFileName({ agentId, agentName, ext })) : null, SAMPLES.map(([agentId, agentName, ext]) => N.standardFileName({ agentId, agentName, ext })), 'client standardFileName == server on 12 samples');
+const TYPES = [{ aiAgent: false, skillMd: true }, { isWorkflow: true }, { aiAgent: true }, { aiAgent: true, skillMd: true }, {}];
+eq(C ? TYPES.map((t) => C.allowedExtFor(t)) : null, TYPES.map((t) => N.allowedExtFor(t)), 'client allowedExtFor == server on 5 item shapes');
+eq(C ? [C.acceptAttrFor({ aiAgent: false, skillMd: true }), C.acceptAttrFor({ aiAgent: true })] : null, ['.zip,.md', '.zip,.md,.txt,.pdf,.csv'], 'file picker accept attribute per type');
+eq(C ? /\.zip.*\.md/.test(C.fileHint({ aiAgent: false, skillMd: true })) && /SKILL\.md/.test(C.fileHint({ aiAgent: false, skillMd: true })) && !/\.pdf/.test(C.fileHint({ aiAgent: false, skillMd: true })) : null, true, 'Skill hint names .zip/.md and SKILL.md, not .pdf');
+eq(C ? /\.pdf/.test(C.fileHint({ aiAgent: true })) : null, true, 'Agent hint lists the wider set');
+
 console.log(fails ? `\n${fails} FAILED` : '\n✓ all endpoint-file-name cases pass');
 process.exit(fails ? 1 : 0);
