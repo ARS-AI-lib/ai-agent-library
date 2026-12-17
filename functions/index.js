@@ -3039,6 +3039,7 @@ exports.renewMcpToken = onCall({ cors: true, timeoutSeconds: 30 }, async (reques
 // Reached as https://<site>/mcp through a Hosting rewrite (firebase.json), so moving the server later only changes that URL.
 const mcpDataSource = makeMcpDataSource({
   db, FieldValue,
+  record: recordUsageEvent,
   readBucketFile: async (path) => (await getStorage(adminApp).bucket(BUCKET).file(path).download())[0],
   weekKey: () => bangkokWeekKey(),
   embedQuery: async (text) => (await embedTexts(ai, [text], 'RETRIEVAL_QUERY'))[0] || null,

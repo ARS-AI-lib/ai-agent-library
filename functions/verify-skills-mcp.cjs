@@ -146,7 +146,10 @@ const ds = {
   recordInstall: async (id, u, v) => { installed.push([id, u.uid, v]); },
   createDownloadTicket: async (agentId, uid, _ttl, tokenHash) => { const t = `dl_${'t'.repeat(30)}${tickets.size}`; tickets.set(t, { agentId, uid, tokenHash, used: false }); return t; },
   consumeDownloadTicket: async (t) => { const d = tickets.get(t); if (!d) return { error: 'unknown link' }; if (d.used) return { error: 'already used' }; d.used = true; return d; },
+  recordEvents: async (ids, uid, kind) => { if (failEvents) throw new Error('boom'); events.push([ids, uid, kind]); },
 };
+const events = [];
+let failEvents = false;
 const tickets = new Map();
 const bigFiles = { 'big/SKILL.md': strToU8(fm('big-skill', 'b')) };
 for (let k = 0; k < 30; k += 1) bigFiles[`big/ref/${k}.md`] = strToU8('x'.repeat(2000));
@@ -210,6 +213,28 @@ server.listen(0, async () => {
   eq(!!(badTool.error || badTool.result?.isError), true, 'unknown tool name is rejected');
   const cu = JSON.parse(dataOf(await call(port, rpc(11, 'tools/call', { name: 'check_updates', arguments: { installed: [{ agentId: 'a1', version: 1 }, { agentId: 'u1', version: 1 }, { agentId: 'nope', version: 1 }, { agentId: 'p1', version: 1 }] } }), A)).result.content[0].text);
   eq([cu.skills.map((x) => x.status), /1 of 4/.test(cu.summary), /install_skill/.test(cu.next || '')], [['up-to-date', 'update-available', 'not-found', 'unavailable'], true, true], 'check_updates: per-skill status through the handler, tells the AI to ask before installing');
+  // ── usage counting (2026-12-17): same counters as the web
+  const text = (r) => JSON.parse(dataOf(r).result.content[0].text);
+  events.length = 0;
+  await call(port, rpc(20, 'tools/call', { name: 'search_skills', arguments: { query: 'meeting notes' } }), A);
+  eq(events, [[['a1'], 'u1', 'search']], 'search records the returned ids as search');
+  events.length = 0;
+  await call(port, rpc(21, 'tools/call', { name: 'search_skills', arguments: { query: 'zzz unmatched' } }), A);
+  eq(events, [], 'search with no rows records nothing');
+  await call(port, rpc(22, 'tools/call', { name: 'get_skill', arguments: { id: 'a1' } }), A);
+  eq(events, [[['a1'], 'u1', 'detail']], 'get_skill found records detail');
+  events.length = 0;
+  await call(port, rpc(23, 'tools/call', { name: 'get_skill', arguments: { id: 'nope' } }), A);
+  eq(events, [], 'get_skill not found records nothing');
+  await call(port, rpc(24, 'tools/call', { name: 'check_updates', arguments: { installed: [{ agentId: 'a1', version: 1 }, { agentId: 'u1', version: 1 }, { agentId: 'nope', version: 1 }, { agentId: 'p1', version: 1 }] } }), A);
+  eq(events, [[['a1', 'u1', 'p1'], 'u1', 'detail']], 'check_updates records detail for existing skills only');
+  events.length = 0;
+  await call(port, rpc(25, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'claude-code' } }), A);
+  eq(events, [], 'install_skill is counted only through recordInstall, not recordEvents');
+  failEvents = true;
+  const okRes = await call(port, rpc(26, 'tools/call', { name: 'search_skills', arguments: { query: 'meeting notes' } }), A);
+  eq([okRes.code, JSON.parse(dataOf(okRes).result.content[0].text)[0].id], [200, 'a1'], 'counting failure does not fail the tool');
+  failEvents = false;
   limited = true;
   eq((await call(port, rpc(7, 'tools/list', {}), A)).code, 429, 'rate limit → 429');
   tokenDoc.revokedAt = ts(now);
