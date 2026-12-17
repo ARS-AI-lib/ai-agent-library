@@ -39,4 +39,14 @@ function standardFileName({ agentId, agentName, ext }) {
   return `${idPart(agentId)}${slug ? `_${slug}` : ''}${e ? `.${e}` : ''}`;
 }
 
-module.exports = { ALL_EXT, SKILL_EXT, SLUG_MAX, isSkillItem, allowedExtFor, standardFileName };
+/** One existing item → what its file should be called, or null when there is nothing to do. Never touches storagePath. */
+function planRename(agent) {
+  const f = agent?.endpointFile;
+  const from = String(f?.name || '').trim();
+  if (!from) return null;
+  const m = /\.([A-Za-z0-9]+)$/.exec(from);
+  const to = standardFileName({ agentId: agent.id, agentName: agent.agentName, ext: m ? m[1] : '' });
+  return to === from ? null : { from, to };
+}
+
+module.exports = { planRename, ALL_EXT, SKILL_EXT, SLUG_MAX, isSkillItem, allowedExtFor, standardFileName };

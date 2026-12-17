@@ -30,6 +30,17 @@ eq(R.checkUploadFile({ filename: 'a.pdf', buf, allowedExt: ['zip', 'md'] })?.mes
 eq(R.checkUploadFile({ filename: 'a.pdf', buf }), null, 'without a per-type list the old behaviour is unchanged');
 eq(R.checkUploadFile({ filename: 'a.md', buf: Buffer.from('# hi'), allowedExt: ['zip', 'md'] }), null, 'Skill .md is fine');
 
+// ── planRename (Task 4): existing files get the standard display name; storagePath is never part of the plan
+const ag = (id, name, file, extra = {}) => ({ id, agentName: name, endpointFile: file, ...extra });
+eq(N.planRename(ag('jNc2veSeeiBKqpXe8hDz', '[Talent-Capybara] impact-analysis', { name: 'impact-analysis-skills-main.zip', storagePath: 'x/y' })), { from: 'impact-analysis-skills-main.zip', to: 'jnc_e8hdz_talent-capybara-impact-analysis.zip' }, 'planRename: old name → standard name');
+eq(N.planRename(ag('jNc2veSeeiBKqpXe8hDz', '[Talent-Capybara] impact-analysis', { name: 'jnc_e8hdz_talent-capybara-impact-analysis.zip', storagePath: 'x/y' })), null, 'planRename: already standard → null (idempotent)');
+eq(N.planRename(ag('a1', 'X', null)), null, 'planRename: no file → null');
+eq(N.planRename(ag('a1', 'X', { name: '', storagePath: 'p' })), null, 'planRename: file without a name → null (nothing to rename)');
+eq(N.planRename(ag('abcdefghij', 'X', { name: 'a.pdf', storagePath: 'p' }, { aiAgent: false, skillMd: true })).to, 'abc_fghij_x.pdf', 'planRename keeps the real extension even if a Skill has a legacy .pdf');
+eq(Object.keys(N.planRename(ag('abcdefghij', 'X', { name: 'a.zip', storagePath: 'p' }))).sort(), ['from', 'to'], 'planRename result has only from/to — storagePath is never in the plan');
+const many = Array.from({ length: 401 }, (_, i) => ag(`agent_${String(i).padStart(4, '0')}`, `Same Name`, { name: 'f.zip', storagePath: 'p' }));
+eq(new Set(many.map((a) => N.planRename(a).to)).size, 401, 'planRename: 401 items with the SAME Library name still get 401 distinct file names');
+
 // ── client mirror (src/lib/endpointFileName.js) must agree with the server rule
 const fs = require('fs'); const path = require('path');
 function loadEsm(file) {
