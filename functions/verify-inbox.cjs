@@ -218,5 +218,20 @@ eq(I.isValidAnnouncementImage('data:image/jpeg;base64,AA"><script>'), false, 'im
 eq(I.validateAnnouncement({ ...ok, image: IMG }), null, 'validate: with a valid image');
 eq(typeof I.validateAnnouncement({ ...ok, image: 'data:text/html;base64,AA' }), 'string', 'validate: bad image refused');
 eq(I.validateAnnouncement({ ...ok, image: null }), null, 'validate: image null = no image');
+
+// ── popup announcements (2026-12-17)
+const PNOW = Date.UTC(2026, 11, 17);
+const dayAgo = (n) => new Date(PNOW - n * 864e5);
+const ann = (id, over = {}) => ({ id, popup: true, createdAt: dayAgo(1), expiresAt: null, pinned: false, ...over });
+eq(I.popupQueue([ann('a'), ann('b', { popup: false }), ann('c', { popup: undefined })], [], PNOW).map((a) => a.id), ['a'], 'popupQueue keeps only popup=true');
+eq(I.popupQueue([ann('a', { expiresAt: new Date(PNOW - 1) }), ann('b', { expiresAt: new Date(PNOW + 1e6) })], [], PNOW).map((a) => a.id), ['b'], 'popupQueue drops expired');
+eq(I.popupQueue([ann('a'), ann('b')], new Set(['a']), PNOW).map((a) => a.id), ['b'], 'popupQueue drops dismissed (Set)');
+eq(I.popupQueue([ann('a'), ann('b')], ['b'], PNOW).map((a) => a.id), ['a'], 'popupQueue drops dismissed (array)');
+eq(I.popupQueue([ann('old', { createdAt: dayAgo(5) }), ann('pin', { pinned: true, createdAt: dayAgo(9) }), ann('new', { createdAt: dayAgo(1) })], [], PNOW).map((a) => a.id), ['new', 'old', 'pin'], 'popupQueue orders newest first and ignores pinned');
+eq(I.popupQueue(null, null, PNOW), [], 'popupQueue tolerates nulls');
+eq(I.pruneDismissedIds(['a', 'gone', 'b'], ['a', 'b']), ['a', 'b'], 'pruneDismissedIds drops ids of deleted announcements');
+eq(I.pruneDismissedIds(Array.from({ length: 400 }, (_, i) => `k${i}`), Array.from({ length: 400 }, (_, i) => `k${i}`)).length, I.READ_IDS_CAP, 'pruneDismissedIds caps the list');
+eq(typeof I.validateAnnouncement({ ...ok, popup: 'yes' }), 'string', 'validate: popup must be a boolean');
+eq([I.validateAnnouncement({ ...ok, popup: true }), I.validateAnnouncement({ ...ok, popup: false }), I.validateAnnouncement(ok)], [null, null, null], 'validate: popup true / false / absent');
 if (fails) { console.error(`\n✗ ${fails} case(s) failed`); process.exit(1); }
 console.log('\n✓ all inbox cases pass');

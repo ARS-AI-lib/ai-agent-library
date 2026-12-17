@@ -25,6 +25,7 @@ export default function AnnouncementComposer({ user, announcement, onClose }) {
   const [body, setBody] = useState(announcement?.body || '');
   const [audience, setAudience] = useState(announcement?.audience || 'all');
   const [pinned, setPinned] = useState(!!announcement?.pinned);
+  const [popup, setPopup] = useState(!!announcement?.popup);
   const [expires, setExpires] = useState(toLocalInput(announcement?.expiresAt));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -43,7 +44,7 @@ export default function AnnouncementComposer({ user, announcement, onClose }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose, saving]);
 
-  const fields = () => ({ title, body, audience, pinned, expiresAt: expires ? new Date(expires) : null, image });
+  const fields = () => ({ title, body, audience, pinned, popup, expiresAt: expires ? new Date(expires) : null, image });
 
   const pickImage = async (file) => {
     if (!file) return;
@@ -132,6 +133,13 @@ export default function AnnouncementComposer({ user, announcement, onClose }) {
             <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
             Pin to top
           </label>
+        </div>
+        <div className="fg">
+          <label className="v7-ann-radio">
+            <input type="checkbox" checked={popup} onChange={(e) => setPopup(e.target.checked)} />
+            Show as a popup when people open the site
+          </label>
+          <div className="fhelp">แสดงเป็น popup ตอนเปิดเว็บ ผู้ใช้กด Don't show again เพื่อไม่ให้เด้งอีกได้</div>
         </div>
         <div className="fg">
           <label htmlFor="ann-exp">Expires (optional)</label>
