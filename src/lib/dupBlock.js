@@ -46,8 +46,7 @@ export function duplicateBlock(aiResult, isArchived = () => false, opts = {}) {
   const sameTeam = opts?.sameTeam;
   if (typeof sameTeam === 'function') {
     const top = byConf.find((c) => c.verdict === 'likely_overlap' && (c.confidence || 0) >= SAME_TEAM_OVERLAP && sameTeam(c));
-    const best = byConf.find((c) => c.verdict === 'likely_overlap' && (c.confidence || 0) >= SAME_TEAM_OVERLAP);
-    if (top && top === best) return { ...out, needsVersionChoice: true, reason: 'same_team', candidate: top, sameTeamCandidate: top };
+    if (top) return { ...out, needsVersionChoice: true, reason: 'same_team', candidate: top, sameTeamCandidate: top };
   }
   const overlap = byConf.find((c) => c.verdict === 'likely_overlap' && (c.confidence || 0) >= JUSTIFY_OVERLAP);
   if (overlap) return { ...out, needsJustification: true, reason: 'overlap', candidate: overlap };
