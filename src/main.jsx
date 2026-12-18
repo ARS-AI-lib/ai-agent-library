@@ -11,6 +11,7 @@ import UsageReportPage from './components/UsageReportPage.jsx'
 import AssessmentResultsPage from './components/AssessmentResultsPage.jsx'
 import AssessBackfillPage from './components/AssessBackfillPage.jsx'
 import AssessmentBackfillPage from './components/AssessmentBackfillPage.jsx'
+import SdlcReviewPage from './components/SdlcReviewPage.jsx'
 import WorkshopPage from './components/WorkshopPage.jsx'
 import OAuthConsentPage from './components/OAuthConsentPage.jsx'
 import InstallApprovePage from './components/InstallApprovePage.jsx'
@@ -37,6 +38,7 @@ const Root = path === '/timeline' ? TimelinePage
     : path === '/assessments' ? AssessmentResultsPage
     : path === '/assess' ? AssessBackfillPage
     : path === '/assessment-backfill' ? AssessmentBackfillPage
+    : path === '/sdlc-review' ? SdlcReviewPage
     : path === '/workshop' ? WorkshopPage
     : path === '/guide' ? GuidePage
     : path === '/connect' ? ConnectPage
