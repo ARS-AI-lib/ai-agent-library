@@ -22,20 +22,28 @@ export function draftFromForm(form) {
   };
 }
 
-// Same inputs as the server's contentHash: a changed form never reuses a stale result.
+// Typed inputs only. The process mapping is excluded on purpose: applying the suggestion
+// changes it, and the key must stay stable so Back -> Next keeps the cached result + choice.
 export function suggestKey(form) {
   const d = draftFromForm(form);
-  return [d.agentName, d.type, d.description, d.relatedRole, d.input, d.output, d.sdlcProcessMapping]
+  return [d.agentName, d.type, d.description, d.relatedRole, d.input, d.output]
     .map((v) => lc(Array.isArray(v) ? v.join(',') : v)).join('|');
 }
 
-// catalog = { processes: Map<id,{id,name,stage}> }. Returns a new form.
+// Usable result of a suggestSdlc response (a partial 'ai-failed' may still carry results.draft).
+export function pickDraftResult(res) {
+  const r = res && res.data && res.data.results && res.data.results.draft;
+  return r && typeof r === 'object' ? r : null;
+}
+
+// catalog = { processes: Map<id,{id,name,stage}> }. Returns a new form,
+// or null when nothing could be applied (no suggested process is in the catalog).
 export function applySuggestionToForm(form, suggestion, catalog) {
   if (!suggestion || suggestion.verdict === 'not_sdlc') {
     return { ...form, sdlcProcessMapping: new Set(), sdlcStage: new Set(), useCase: new Set() };
   }
   const procs = (suggestion.processes || []).map((p) => catalog.processes.get(p.id)).filter(Boolean);
-  if (!procs.length) return form;
+  if (!procs.length) return null;
   return {
     ...form,
     sdlcProcessMapping: new Set(procs.map(mappingEntry)),

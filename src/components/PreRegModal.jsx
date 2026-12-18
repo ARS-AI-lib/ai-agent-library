@@ -30,7 +30,7 @@ import { goToSkillRowError, showFieldErrors } from '../lib/formFocus';
 import SkillRow, { emptySkillRow, validateSkillRows } from './SkillRow';
 import Hint from './Hint';
 import SdlcSuggestPanel from './SdlcSuggestPanel';
-import { draftFromForm, suggestKey, applySuggestionToForm, suggestionPayload } from '../lib/sdlcSuggest';
+import { draftFromForm, suggestKey, applySuggestionToForm, suggestionPayload, pickDraftResult } from '../lib/sdlcSuggest';
 
 // Submit is hard-blocked based on verdict FIRST, confidence as a secondary
 // filter within that verdict — not a single flat confidence ceiling. Decided
@@ -160,6 +160,7 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
   const [sgs, setSgs] = useState({ status: 'idle' });
   const sgsCacheRef = useRef(new Map());
   const sgsKeyRef = useRef('');
+  const sgsInflightRef = useRef(new Set());
   const sgsCatalog = useMemo(() => ({ processes: new Map(processes.map((p) => [p.id, { id: p.id, name: p.name, stage: p.stage }])) }), [processes]);
 
   function startSuggest() {
@@ -168,22 +169,23 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
     const cached = sgsCacheRef.current.get(key);
     if (cached) { setSgs(cached); return; }
     setSgs({ status: 'loading' });
+    if (sgsInflightRef.current.has(key)) return;   // already requested: its response will set state
+    sgsInflightRef.current.add(key);
     const call = httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'suggestSdlc')({ draft: draftFromForm(form) });
     const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000));
     Promise.race([call, timeout]).then((res) => {
-      const r = res?.data?.results?.draft;
+      const r = pickDraftResult(res);
       if (!r) throw new Error('empty');
       const next = { status: 'ready', suggestion: r };
       sgsCacheRef.current.set(key, next);
       if (sgsKeyRef.current === key) setSgs(next);
-    }).catch(() => { if (sgsKeyRef.current === key) setSgs({ status: 'error' }); });
+    }).catch(() => { if (sgsKeyRef.current === key) setSgs({ status: 'error' }); })
+      .finally(() => { sgsInflightRef.current.delete(key); });
   }
   function sgsChoose(choice) {
-    setSgs((st) => {
-      const next = { ...st, choice };
-      sgsCacheRef.current.set(sgsKeyRef.current, next);
-      return next;
-    });
+    const next = { ...sgs, choice };
+    sgsCacheRef.current.set(sgsKeyRef.current, next);
+    setSgs(next);
   }
 
   // Warm the directory cache the moment the form opens — a safety net for when
@@ -1267,7 +1269,11 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
                 currentHasProcess: form.sdlcProcessMapping.size > 0,
                 suggestion: { ...sgs.suggestion, processes: (sgs.suggestion?.processes || []).map((p) => ({ ...p, name: sgsCatalog.processes.get(p.id)?.name, stage: sgsCatalog.processes.get(p.id)?.stage })) },
               } : sgs}
-              onUse={() => { setForm((f) => applySuggestionToForm(f, sgs.suggestion, sgsCatalog)); sgsChoose('use'); }}
+              onUse={() => {
+                const nf = applySuggestionToForm(form, sgs.suggestion, sgsCatalog);
+                if (!nf) return;   // nothing resolvable: do not mark accepted
+                setForm(nf); sgsChoose('use');
+              }}
               onKeep={() => sgsChoose('keep')}
             />
             <ScreeningQuestions

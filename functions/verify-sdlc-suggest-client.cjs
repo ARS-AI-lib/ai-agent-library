@@ -30,6 +30,21 @@ t('applySuggestionToForm sdlc: 2 processes, 2 stages', () => {
   assert.deepStrictEqual([...f.sdlcStage].sort(), ['Design', 'Plan']);
   assert.deepStrictEqual([...f.useCase], ['UC1']);
 });
+t('nothing applied -> null', () => {
+  assert.strictEqual(S.applySuggestionToForm(form(), { verdict: 'sdlc', processes: [{ id: '99.9' }] }, catalog), null);
+});
+t('suggestKey ignores the mapping the suggestion sets (Back/Next keeps choice)', () => {
+  const k = S.suggestKey(form());
+  const applied = S.applySuggestionToForm(form(), { verdict: 'sdlc', processes: [{ id: '2.2' }] }, catalog);
+  assert.strictEqual(S.suggestKey(applied), k);
+  const cleared = S.applySuggestionToForm(form(), { verdict: 'not_sdlc' }, catalog);
+  assert.strictEqual(S.suggestKey(cleared), k);
+});
+t('pickDraftResult uses partial results despite error', () => {
+  assert.deepStrictEqual(S.pickDraftResult({ data: { error: 'ai-failed', results: { draft: { verdict: 'sdlc' } } } }), { verdict: 'sdlc' });
+  assert.strictEqual(S.pickDraftResult({ data: { error: 'ai-failed', results: {} } }), null);
+  assert.strictEqual(S.pickDraftResult(null), null);
+});
 t('applySuggestionToForm not_sdlc empties sets', () => {
   const f = S.applySuggestionToForm(form(), { verdict: 'not_sdlc', processes: [] }, catalog);
   assert.strictEqual(f.sdlcProcessMapping.size + f.sdlcStage.size + f.useCase.size, 0);
