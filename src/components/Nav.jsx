@@ -1,15 +1,17 @@
 import { canSeeSdlcReview } from '../lib/sdlcReview';
 import { useEffect, useRef, useState } from 'react';
 import { rebuildAllVectors } from '../lib/reindex';
-import ThemeToggle from './ThemeToggle';
+import { useTheme } from '../hooks/useTheme';
 import { toast } from '../lib/toast';
 import { failMsg } from '../lib/copy';
 import { GUIDE_URL } from '../lib/guide';
 
-// V7 header (2026-10-01). Same items and the same role conditions as before —
-// only the layout changed: segmented tabs with icons, and the ☰ menu grouped
-// into Data / Reports / Admin / Appearance. A group heading renders only when
-// at least one of its items is visible to this user.
+// V7 header (2026-10-01, menu trimmed 2026-12-18). Segmented tabs with icons,
+// and the ☰ menu grouped into Data / Reports / Admin. A group heading renders
+// only when at least one of its items is visible to this user. Workshop and
+// SDLC Timeline are no longer linked from this menu (still reachable by URL);
+// the dark/light toggle moved out of the menu to its own icon button between
+// the avatar and the ☰ button.
 
 const ICON = {
   lib: 'M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v5H4zM13 14h7v5h-7z',
@@ -51,10 +53,12 @@ export default function Nav({
   agentCount, skillCount,
   user, role, onSignOut,
   activeTab, setActiveTab,
-  onOpenExport, onOpenRoleGroups, canManageRoleGroups, onOpenAssessment, canSeeAssessment, onOpenUsage, onOpenConnect, onNewAnnouncement, canPostAnnouncement, onOpenUpload, canUploadFiles, canSeeTimeline, canSeeUsage, canSeeWorkshop, canSeeDashboard, isAdmin,
+  onOpenExport, onOpenRoleGroups, canManageRoleGroups, onOpenAssessment, canSeeAssessment, onOpenUsage, onOpenConnect, onNewAnnouncement, canPostAnnouncement, onOpenUpload, canUploadFiles, canSeeUsage, canSeeDashboard, isAdmin,
   onOpenMySubmissions, mySubsNeedAction = 0, myAssessmentTodo = 0,
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, toggleTheme] = useTheme();
+  const dark = theme === 'dark';
   const [reindexing, setReindexing] = useState(false);
   const menuRef = useRef(null);
 
@@ -106,9 +110,7 @@ export default function Nav({
   ].filter((t) => t.show);
 
   const reports = [
-    canSeeTimeline && { k: 'timeline', label: 'SDLC Timeline', on: () => go('/timeline') },
     canSeeUsage && { k: 'usage', label: 'Usage & Feedback', on: () => { onOpenUsage?.(); close(); } },
-    canSeeWorkshop && { k: 'workshop', label: 'Workshop', on: () => go('/workshop') },
   ].filter(Boolean);
   const admin = [
     canPostAnnouncement && { k: 'announce', label: 'New announcement', on: () => { onNewAnnouncement?.(); close(); } },
@@ -192,6 +194,30 @@ export default function Nav({
           </button>
         )}
 
+        <button
+          type="button"
+          role="switch"
+          aria-checked={dark}
+          className="v7-avatar-btn"
+          title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+          onClick={toggleTheme}
+        >
+          {dark ? (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <line x1="12" y1="1.5" x2="12" y2="3.5" /><line x1="12" y1="20.5" x2="12" y2="22.5" />
+              <line x1="3.5" y1="12" x2="1.5" y2="12" /><line x1="22.5" y1="12" x2="20.5" y2="12" />
+              <line x1="5.1" y1="5.1" x2="3.7" y2="3.7" /><line x1="20.3" y1="20.3" x2="18.9" y2="18.9" />
+              <line x1="5.1" y1="18.9" x2="3.7" y2="20.3" /><line x1="20.3" y1="3.7" x2="18.9" y2="5.1" />
+            </svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 12.4A9 9 0 1 1 11.6 3a7 7 0 0 0 9.4 9.4z" />
+            </svg>
+          )}
+        </button>
+
         <div ref={menuRef} style={{ position: 'relative' }}>
           <button
             className="v7-avatar-btn"
@@ -237,9 +263,6 @@ export default function Nav({
               <div className="v7-menu-head">Help</div>
               <Item k="connect" label="Connect AI Tools" on={() => { onOpenConnect?.(); close(); }} />
               <Item k="help" label="User Guide" on={() => { window.open(GUIDE_URL, '_blank', 'noopener,noreferrer'); close(); }} />
-
-              <div className="v7-menu-head">Appearance</div>
-              <ThemeToggle />
 
               <div className="v7-menu-sep" />
               <button type="button" role="menuitem" className="danger" onClick={() => { close(); onSignOut?.(); }}>
