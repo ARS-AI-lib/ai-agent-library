@@ -4,7 +4,8 @@ import { addDoc, doc, setDoc, updateDoc, collection, getDocs, serverTimestamp } 
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { db } from '../lib/firebase';
 import { riskLevel, RISK_DEF, scoreDraftAgainst } from '../lib/similarity';
-import { duplicateBlock, MIN_JUSTIFICATION } from '../lib/dupBlock';
+import { duplicateBlock, isSameTeamCandidate, MIN_JUSTIFICATION } from '../lib/dupBlock';
+import '../styles/DupSameTeam.css';
 import { questionsFor, preGate, buildScreening } from '../lib/screening';
 import { useScreeningConfig } from '../hooks/useScreeningConfig';
 import { assessmentRecord } from '../lib/assessments';
@@ -120,7 +121,7 @@ function splitOptions(values) {
   return uniq(values.flatMap((v) => splitRoles(v))).sort();
 }
 
-export default function PreRegModal({ onClose, approvedAgents, allAgents = [], schema, user, onSubmitted, onAddRelatedRole, onAddTeam, prefill = null }) {
+export default function PreRegModal({ onClose, approvedAgents, allAgents = [], schema, user, onSubmitted, onAddRelatedRole, onAddTeam, onOpenAgent, prefill = null }) {
   const [tab, setTab] = useState('form');
   // Lazy initializer: `prefill` (e.g. from the Workshop "Register for AI
   // Library" bridge — agentName/description/owner from a completed idea) is
@@ -132,6 +133,8 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
   const [connections, setConnections] = useState([]);  // rule-based directional connections
   const [aiResult, setAiResult] = useState(null);
   const [overlapReason, setOverlapReason] = useState('');
+  const [versionChoice, setVersionChoice] = useState(null);   // null | 'version' | 'new' (same-team overlap)
+  useEffect(() => { setVersionChoice(null); }, [aiResult]);
   const screeningConfig = useScreeningConfig();
   const [screeningAnswers, setScreeningAnswers] = useState({});
   const [assessOpen, setAssessOpen] = useState(false);
@@ -641,6 +644,7 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
               overlapAgents: aiStats?.overlapAgents ?? 0,
               breadthFlag,
               ...(needsReason ? { overlapJustification: overlapReason.trim(), overlapWith: dupBlock.candidate?.agentName || '', overlapConfidence: dupBlock.candidate?.confidence ?? null } : {}),
+              ...(needsChoice && versionChoice === 'new' ? { sameTeamOverlap: { agentId: sameTeamAgent?.id || '', name: dupBlock.sameTeamCandidate?.agentName || '', confidence: dupBlock.sameTeamCandidate?.confidence ?? null } } : {}),
               // Why this area/category (esp. when it departs from the team's usual).
               approveAreaReason: aiResult.approve_area_reason || '',
               categoryReason: aiResult.category_reason || '',
@@ -880,10 +884,18 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
   // Block rule lives in src/lib/dupBlock.js (2026-11-26): high overall risk, or any
   // candidate >= 80% similar. Archived candidates only warn.
   const archivedNames = new Map((allAgents || []).map((a) => [String(a.agentName || '').trim().toLowerCase(), a.archived === true]));
-  const dupBlock = duplicateBlock(aiResult, (n) => archivedNames.get(String(n || '').trim().toLowerCase()) === true);
+  const dupBlock = duplicateBlock(aiResult, (n) => archivedNames.get(String(n || '').trim().toLowerCase()) === true, {
+    sameTeam: (c) => isSameTeamCandidate(c, { owner: form.owner, email: user?.email }, allAgents),
+  });
   const blockingCandidate = dupBlock.candidate;
   const blockedByHardLimit = dupBlock.blocked;
-  const needsReason = dupBlock.needsJustification;
+  const needsChoice = dupBlock.needsVersionChoice && !blockedByHardLimit;
+  const versionMode = needsChoice && versionChoice === 'version';
+  const choiceMissing = needsChoice && versionChoice === null;
+  const needsReason = dupBlock.needsJustification || (needsChoice && versionChoice === 'new');
+  const sameTeamAgent = needsChoice
+    ? (allAgents || []).find((a) => String(a.agentName || '').trim().toLowerCase() === String(dupBlock.sameTeamCandidate?.agentName || '').trim().toLowerCase())
+    : null;
   const reasonMissing = needsReason && overlapReason.trim().length < MIN_JUSTIFICATION;
   const maxAiConfidence = aiStats?.max ?? 0;
   const preAssess = preGate(screeningConfig, screeningAnswers);
@@ -1303,7 +1315,39 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
                   </div>
                 )}
 
-                {needsReason && dupBlock.candidate && (
+                {needsChoice && dupBlock.sameTeamCandidate && (
+                  <div className="msg warn dsm-panel" style={{ display: 'block' }}>
+                    <div><strong>{dupBlock.sameTeamCandidate.agentName}</strong> เป็นของทีมคุณและทำงานทับกับรายการนี้ถึง {dupBlock.sameTeamCandidate.confidence}% — เลือกว่ารายการนี้คืออะไร</div>
+                    <label className="dsm-opt">
+                      <input type="radio" name="dsm-choice" checked={versionChoice === 'version'} onChange={() => setVersionChoice('version')} />
+                      <span>This is a new version of {dupBlock.sameTeamCandidate.agentName}</span>
+                    </label>
+                    <label className="dsm-opt">
+                      <input type="radio" name="dsm-choice" checked={versionChoice === 'new'} onChange={() => setVersionChoice('new')} />
+                      <span>This is a new item</span>
+                    </label>
+                    {versionMode && (
+                      <div className="dsm-note">
+                        ไม่ต้องลงทะเบียนใหม่ — เปิดรายการเดิมแล้วอัปเดตไฟล์/endpoint ผ่าน ☰ Manage Endpoint File หรือขอเปลี่ยนชื่อ (Rename) ได้
+                        {!(onOpenAgent && sameTeamAgent) && <> · ปุ่มเปิดไม่พร้อมใช้งานที่นี่ — กลับไปเปิด <strong>{dupBlock.sameTeamCandidate.agentName}</strong> จาก Library แล้วทำรายการที่นั่น (กด Back เพื่อกลับไปแก้ฟอร์ม)</>}
+                      </div>
+                    )}
+                    {versionChoice === 'new' && (
+                      <>
+                        <div className="dsm-note">ต้องอธิบายว่ารายการใหม่ต่างจากของเดิมอย่างไร (approver จะเห็นเหตุผลนี้)</div>
+                        <textarea
+                          value={overlapReason}
+                          onChange={(e) => setOverlapReason(e.target.value)}
+                          placeholder={`ต่างจาก ${dupBlock.sameTeamCandidate.agentName} อย่างไร (อย่างน้อย ${MIN_JUSTIFICATION} ตัวอักษร)`}
+                          rows={3}
+                          style={{ width: '100%', marginTop: 8, fontFamily: 'inherit', fontSize: 12.5 }}
+                        />
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {dupBlock.needsJustification && dupBlock.candidate && (
                   <div className="msg warn" style={{ display: 'block' }}>
                     <div><strong>{dupBlock.candidate.agentName}</strong> ทำงานทับกับรายการนี้ถึง {dupBlock.candidate.confidence}% — Submit ได้ แต่ต้องอธิบายว่ารายการใหม่ต่างจากของเดิมอย่างไร (approver จะเห็นเหตุผลนี้)</div>
                     <textarea
@@ -1475,14 +1519,20 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
 
             <div className="btn-group">
               <button className="btn btn-secondary" onClick={() => setTab('form')}>← Back to Form</button>
+              {versionMode && onOpenAgent && sameTeamAgent ? (
+                <button className="btn btn-success" onClick={() => { handleClose(); onOpenAgent(sameTeamAgent); }}>
+                  Open {sameTeamAgent.agentName}
+                </button>
+              ) : versionMode ? null : (
               <button
                 className="btn btn-success"
                 onClick={handleSubmit}
-                disabled={submitting || analyzing || blockedByHardLimit || reasonMissing}
+                disabled={submitting || analyzing || blockedByHardLimit || reasonMissing || choiceMissing}
                 title={blockedByHardLimit ? (blockingCandidate ? `บล็อก: ใกล้เคียง ${blockingCandidate.agentName} ${blockingCandidate.confidence}%` : 'บล็อก: ความเสี่ยงซ้ำซ้อนสูง') : undefined}
               >
-                {submitting ? 'Saving…' : blockedByHardLimit ? 'ถูกบล็อกเนื่องจากความซ้ำซ้อนสูง' : reasonMissing ? 'กรอกเหตุผลก่อน Submit' : 'Submit for Approval'}
+                {submitting ? 'Saving…' : blockedByHardLimit ? 'ถูกบล็อกเนื่องจากความซ้ำซ้อนสูง' : choiceMissing ? 'เลือกก่อน Submit' : reasonMissing ? 'กรอกเหตุผลก่อน Submit' : 'Submit for Approval'}
               </button>
+              )}
             </div>
           </div>
         )}

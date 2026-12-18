@@ -702,6 +702,7 @@ export default function App() {
           onSubmitted={() => {}}
           onAddRelatedRole={addRelatedRoles}
           onAddTeam={addTeams}
+          onOpenAgent={(a) => { setShowPreReg(false); setSelectedAgent(a); }}
         />
       )}
 
