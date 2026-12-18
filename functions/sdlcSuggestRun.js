@@ -73,4 +73,4 @@ async function runSuggest({ db, ai, request, deps }) {
   return error ? { results, error } : { results };
 }
 
-module.exports = { runSuggest };
+module.exports = { runSuggest, toItem };

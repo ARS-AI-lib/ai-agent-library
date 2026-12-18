@@ -658,7 +658,7 @@ const RATE_LIMITS = {
   notifyEvent: 60,
   // One call per approve click (parent + siblings batched); runaway guard only.
   classifyRoleGroup: 30,
-  suggestSdlc: 30,
+  suggestSdlc: 30, applySdlcMapping: 30, listSdlcReview: 30,
   manageRoleGroups: 60,
   manageScreeningConfig: 60,
   archiveAssessmentYear: 30,
@@ -2308,6 +2308,7 @@ exports.classifyRoleGroup = onCall(
 // /sdlcSuggestions). It never writes to an agent — a person confirms.
 const { WORK_TYPES } = require('./sdlcWorkTypes');
 const { runSuggest } = require('./sdlcSuggestRun');
+const { runApply, runList } = require('./sdlcReviewRun');
 const SDLC_CARDS = require('./sdlcProcessCards.json');
 
 async function loadSdlcCatalog() {
@@ -2330,6 +2331,18 @@ exports.suggestSdlc = onCall(
     });
   },
 );
+
+const sdlcReviewDeps = () => ({ HttpsError, serverTimestamp: () => FieldValue.serverTimestamp(), deleteField: () => FieldValue.delete(), loadCatalog: loadSdlcCatalog });
+exports.applySdlcMapping = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
+  requireCompanyUser(request);
+  await enforceRateLimit(request.auth.uid, 'applySdlcMapping');
+  return runApply({ db, request, deps: sdlcReviewDeps() });
+});
+exports.listSdlcReview = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
+  requireCompanyUser(request);
+  await enforceRateLimit(request.auth.uid, 'listSdlcReview');
+  return runList({ db, request, deps: sdlcReviewDeps() });
+});
 
 // ── Role Group Management (2026-09-24) ─────────────────────────────────
 // Admin + committee edit /config/roleGroups from the ☰ menu. Every write goes
