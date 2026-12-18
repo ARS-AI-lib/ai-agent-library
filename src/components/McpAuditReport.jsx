@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
-import { ACTION_LABEL, STATUS_LABEL, auditCsv, auditStatus, bangkokStamp } from '../lib/mcpAudit';
+import { ACTION_LABEL, STATUS_LABEL, auditCsv, bangkokStamp, resolveAuditStatuses } from '../lib/mcpAudit';
 import { failMsg } from '../lib/copy';
 import '../styles/UsageReport.css';
 
@@ -29,9 +29,12 @@ export default function McpAuditReport() {
   }, [from, to, email, action]);
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
+  // Resolve against ALL loaded rows (a request's approval may be filtered out of the visible list), then filter.
   const rows = useMemo(() => {
     const q = skill.trim().toLowerCase();
-    return (data?.rows || []).filter((r) => (!q || `${r.agentName} ${r.agentId}`.toLowerCase().includes(q)) && (!status || auditStatus(r).kind === status));
+    const all = data?.rows || [];
+    const sts = resolveAuditStatuses(all);
+    return all.map((r, i) => ({ ...r, _st: sts[i] })).filter((r) => (!q || `${r.agentName} ${r.agentId}`.toLowerCase().includes(q)) && (!status || r._st.kind === status));
   }, [data, skill, status]);
 
   const exportCsv = () => {
@@ -78,7 +81,7 @@ export default function McpAuditReport() {
               <table className="usage-table">
                 <thead><tr><th>Time (Bangkok)</th><th>Action</th><th>Email</th><th>Client</th><th>Skill / Search</th><th>Status</th></tr></thead>
                 <tbody>
-                  {rows.map((r, i) => { const st = auditStatus(r); return (
+                  {rows.map((r, i) => { const st = r._st; return (
                     <tr key={`${r.atMs}-${i}`}>
                       <td>{bangkokStamp(r.atMs)}</td>
                       <td>{ACTION_LABEL[r.action] || r.action}</td>

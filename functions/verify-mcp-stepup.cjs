@@ -102,5 +102,20 @@ const pagePath = pth.join(root, 'src', 'components', 'InstallApprovePage.jsx');
 const page = fsx.existsSync(pagePath) ? fsx.readFileSync(pagePath, 'utf8') : '';
 eq(['Allow install', 'Deny', 'needs-recent-signin', 'reauthenticateWithPopup', 'decideInstall', 'installRequestInfo'].map((t) => page.includes(t)), [true, true, true, true, true, true], 'approval page has the buttons, re-auth retry and both callables');
 
+// resolveAuditStatuses: install_request follow-ups
+{
+  const T = Date.parse('2026-12-18T05:00:00Z'); const MIN = 60e3;
+  const rq = (o) => ({ action: 'install_request', outcome: 'pending', email: 'a@arise.tech', requestId: 'ir_1', atMs: T - 2 * MIN, ...o });
+  const res = (rows) => AU.resolveAuditStatuses(rows, T).map((x) => [x.kind, x.label, x.reason]);
+  eq(res([rq({}), { action: 'install_approved', email: 'a@arise.tech', requestId: 'ir_1', atMs: T - MIN }])[0], ['ok', 'อนุมัติแล้ว', ''], 'approved later -> ok');
+  eq(res([rq({ atMs: T - 60 * MIN }), { action: 'install_files', outcome: 'ok', email: 'a@arise.tech', requestId: 'ir_1', atMs: T - 59 * MIN }])[0][0], 'ok', 'files issued -> ok even when old');
+  eq(res([rq({}), { action: 'install_denied', outcome: 'fail', email: 'a@arise.tech', requestId: 'ir_1', atMs: T - MIN }])[0], ['fail', 'ไม่สำเร็จ', 'ผู้ใช้ปฏิเสธ'], 'denied later -> fail');
+  eq(res([rq({ atMs: T - 20 * MIN })])[0], ['fail', 'ไม่สำเร็จ', 'คำขอหมดอายุ (ไม่มีการกดยืนยัน)'], 'old with no follow-up -> expired');
+  eq(res([rq({})])[0], ['pending', 'รอผู้ใช้กดยืนยัน', ''], 'recent with no follow-up -> pending');
+  eq(res([rq({}), { action: 'install_approved', email: 'b@arise.tech', requestId: 'ir_1', atMs: T - MIN }])[0][0], 'pending', 'another user\'s row never matches');
+  eq(res([{ action: 'install_request', email: 'a@arise.tech', requestId: 'ir_2', atMs: T - 30 * MIN, result: 'pkg' }])[0][0], 'fail', 'old-shape request (no outcome) older than 15 min -> expired');
+  eq(res([{ action: 'install_request', requestId: 'ir_2', atMs: T - MIN, result: 'pkg' }])[0][0], 'pending', 'old-shape recent request -> pending');
+  eq(res([{ action: 'install_request', outcome: 'fail', result: 'x', atMs: T - 99 * MIN }])[0][0], 'fail', 'a fail request row is untouched');
+}
 console.log(fails ? `\n${fails} FAILED` : '\n✓ all mcp-stepup cases pass');
 process.exit(fails ? 1 : 0);

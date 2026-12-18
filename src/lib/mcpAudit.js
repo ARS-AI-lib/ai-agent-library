@@ -12,6 +12,30 @@ export const STATUS_LABEL = { ok: 'สำเร็จ', pending: 'รอผู�
 const REASON_TH = { 'already used': 'ลิงก์ถูกใช้ไปแล้ว', expired: 'ลิงก์หมดอายุ', 'unknown link': 'ไม่รู้จักลิงก์นี้', 'not found': 'ไม่พบรายการ' };
 const shortReason = (t) => { const s = String(t || '').trim(); return s.length > 60 ? `${s.slice(0, 59)}…` : s; };
 
+// Same number as REQUEST_TTL_MS in functions/skillsMcp/stepUpRules.js (an install request stays open 15 min).
+export const REQUEST_TTL_MS = 15 * 60e3;
+
+/**
+ * Statuses for a whole report, parallel to `rows` (array of auditStatus results). An install_request row is
+ * only "pending" while the employee can still press Allow: a later install_approved / install_files(ok) with the
+ * same requestId makes it approved, install_denied makes it fail, and with no follow-up it expires after 15 min.
+ */
+export function resolveAuditStatuses(rows, nowMs = Date.now()) {
+  const list = rows || [];
+  const byReq = new Map();
+  list.forEach((r) => { if (r.requestId && r.action !== 'install_request') { if (!byReq.has(r.requestId)) byReq.set(r.requestId, []); byReq.get(r.requestId).push(r); } });
+  const same = (a, b) => (!a.uid || !b.uid || a.uid === b.uid) && (!a.email || !b.email || String(a.email).toLowerCase() === String(b.email).toLowerCase());
+  return list.map((r) => {
+    const base = auditStatus(r);
+    if (r.action !== 'install_request' || base.kind !== 'pending') return base;
+    const later = (byReq.get(r.requestId) || []).filter((x) => same(r, x));
+    if (later.some((x) => x.action === 'install_denied')) return { kind: 'fail', label: STATUS_LABEL.fail, reason: 'ผู้ใช้ปฏิเสธ' };
+    if (later.some((x) => x.action === 'install_approved' || (x.action === 'install_files' && auditStatus(x).kind === 'ok'))) return { kind: 'ok', label: 'อนุมัติแล้ว', reason: '' };
+    if (r.atMs && nowMs - r.atMs > REQUEST_TTL_MS) return { kind: 'fail', label: STATUS_LABEL.fail, reason: 'คำขอหมดอายุ (ไม่มีการกดยืนยัน)' };
+    return base;
+  });
+}
+
 /** -> { kind: 'ok'|'pending'|'fail', label, reason } */
 export function auditStatus(row) {
   const r = row || {};
@@ -42,9 +66,10 @@ export function bangkokStamp(ms) {
 // A cell that starts with = + - @ would be run as a formula by Excel: prefix a quote.
 const safe = (v) => { const s = v == null ? '' : String(v); return /^[=+\-@]/.test(s) ? `'${s}` : s; };
 
-export function auditCsv(rows) {
+export function auditCsv(rows, nowMs = Date.now()) {
+  const sts = resolveAuditStatuses(rows, nowMs);
   const lines = [AUDIT_CSV_HEADERS.map(csvCell).join(',')];
-  (rows || []).forEach((r) => { const st = auditStatus(r); lines.push([
+  (rows || []).forEach((r, i) => { const st = r._st || sts[i]; lines.push([
     bangkokStamp(r.atMs), ACTION_LABEL[r.action] || r.action, r.email, r.clientName, r.agentName, r.agentId, r.query, r.requestId, st.label, st.reason, r.result,
   ].map((v) => csvCell(safe(v))).join(',')); });
   return lines.join('\n');
