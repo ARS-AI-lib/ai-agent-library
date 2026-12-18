@@ -99,4 +99,41 @@ function contentHash(d) {
   return crypto.createHash('sha1').update(s).digest('hex');
 }
 
-module.exports = { VERDICTS, validateSuggestion, buildMappingWrite, canReviewSdlc, needsSdlcReview, contentHash };
+const DRAFT_KEYS = ['name', 'agentName', 'type', 'description', 'relatedRole', 'input', 'output', 'sdlcProcessMapping'];
+const MAX_FIELD = 4000; const MAX_TOTAL = 20000;
+const bad = (message) => ({ ok: false, code: 'invalid-argument', message });
+
+// Validates the suggestSdlc request body (no trust in client types).
+function checkSuggestInput(data) {
+  const d = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+  if (d.force !== undefined && typeof d.force !== 'boolean') return bad('force must be boolean.');
+  const force = d.force === true;
+  if (d.draft !== undefined && d.draft !== null) {
+    const raw = d.draft;
+    if (typeof raw !== 'object' || Array.isArray(raw)) return bad('draft must be an object.');
+    const draft = {}; let total = 0;
+    for (const k of DRAFT_KEYS) {
+      let v = raw[k];
+      if (v === undefined || v === null) continue;
+      if (Array.isArray(v) && v.every((x) => typeof x === 'string')) v = v.join(', ');
+      if (typeof v !== 'string') return bad(`draft.${k} must be a string.`);
+      if (v.length > MAX_FIELD) return bad(`draft.${k} too long.`);
+      total += v.length; draft[k] = v;
+    }
+    if (total > MAX_TOTAL) return bad('draft too large.');
+    return { ok: true, mode: 'registration', draft, force };
+  }
+  if (d.mode !== 'missing' && d.mode !== 'existing') return bad('mode must be missing or existing.');
+  const ids = d.agentIds;
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > 20) return bad('agentIds must be 1-20 ids.');
+  if (!ids.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 200 && !x.includes('/'))) return bad('agentIds must be non-empty strings.');
+  return { ok: true, mode: d.mode, agentIds: [...new Set(ids)], force };
+}
+
+function splitBatches(items, size) {
+  const out = []; const n = Math.max(1, size | 0);
+  for (let i = 0; i < items.length; i += n) out.push(items.slice(i, i + n));
+  return out;
+}
+
+module.exports = { checkSuggestInput, splitBatches, VERDICTS, validateSuggestion, buildMappingWrite, canReviewSdlc, needsSdlcReview, contentHash };

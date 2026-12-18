@@ -151,4 +151,98 @@ t('work types match CATEGORY_GROUPS (drift)', () => {
   }
 });
 
-console.log(fail ? `\n${fail} failed` : '\nall passed'); process.exit(fail ? 1 : 0);
+// ── Fix round 1: input validation + callable logic with fakes ──
+const { runSuggest } = require('./sdlcSuggestRun');
+t('checkSuggestInput rejects bad shapes', () => {
+  const c = R.checkSuggestInput;
+  assert.ok(!c({ draft: [] }).ok); assert.ok(!c({ draft: 'x' }).ok);
+  assert.ok(!c({ draft: { name: { a: 1 } } }).ok);
+  assert.ok(!c({ draft: { description: 'x'.repeat(4001) } }).ok);
+  assert.ok(!c({ draft: { description: 'x'.repeat(3900), input: 'x'.repeat(3900), output: 'x'.repeat(3900), name: 'x'.repeat(3900), type: 'x'.repeat(3900), relatedRole: 'x'.repeat(3900) } }).ok);
+  assert.ok(!c({ agentIds: Array.from({ length: 21 }, (_, i) => 'a' + i), mode: 'missing' }).ok);
+  assert.ok(!c({ agentIds: [], mode: 'missing' }).ok); assert.ok(!c({ agentIds: [''], mode: 'missing' }).ok);
+  assert.ok(!c({ agentIds: [5], mode: 'missing' }).ok);
+  assert.ok(!c({ agentIds: ['a'], mode: 'bogus' }).ok); assert.ok(!c({ agentIds: ['a'] }).ok);
+  assert.ok(!c({ agentIds: ['a'], mode: 'missing', force: 'yes' }).ok);
+  assert.ok(!c(null).ok);
+  const g = c({ draft: { name: 'N', relatedRole: ['QA', 'Dev'], junk: 1 } });
+  assert.ok(g.ok && g.mode === 'registration' && g.draft.relatedRole === 'QA, Dev' && !('junk' in g.draft));
+  const h = c({ agentIds: ['a', 'a', 'b'], mode: 'existing', force: true });
+  assert.ok(h.ok && h.force === true && h.agentIds.length === 2);
+});
+t('splitBatches', () => {
+  assert.deepStrictEqual(R.splitBatches([1, 2, 3, 4, 5], 2).map((x) => x.length), [2, 2, 1]);
+  assert.deepStrictEqual(R.splitBatches([], 8), []);
+});
+function fakes({ agents = {}, users = {}, cache = {}, aiImpl, failSet = false }) {
+  const sets = {};
+  const doc = (col, id) => ({
+    get: async () => { const m = { agents, users, sdlcSuggestions: cache }[col]; return { exists: id in m, id, data: () => m[id] }; },
+    set: async (v) => { if (failSet) throw new Error('store down'); sets[id] = v; },
+  });
+  const db = { collection: (c) => ({ doc: (id) => doc(c, id) }) };
+  let calls = 0; const prompts = [];
+  const ai = { models: { generateContent: async (a) => { calls += 1; prompts.push(a); return aiImpl(calls, a); } } };
+  return { db, ai, sets, get calls() { return calls; } };
+}
+class HE extends Error { constructor(code, m) { super(m); this.code = code; } }
+const deps = { HttpsError: HE, serverTimestamp: () => 'TS', loadCatalog: async () => catalog, cards: [], model: 'm', log: () => {} };
+const reqOf = (data, uid = 'u1') => ({ auth: { uid, token: { email: 'a@arise.tech' } }, data });
+const okAi = (keys) => (n, a) => ({ text: JSON.stringify(keys(n).map((k) => ({ key: k, verdict: 'sdlc', processes: [{ id: '2.2', confidence: 80, reason: 'r' }], reason: 'r' }))) });
+const ag = (n) => ({ approvalStatus: 'approved', agentName: n, description: 'd' });
+const run = async (f, data, uid) => runSuggest({ db: f.db, ai: f.ai, request: reqOf(data, uid), deps });
+(async () => {
+  const tt = async (m, fn) => { try { await fn(); ok(true, m); } catch (e) { ok(false, `${m} — ${e.message}`); } };
+  await tt('registration: per-key result, nothing stored', async () => {
+    const f = fakes({ aiImpl: okAi(() => ['draft']) });
+    const r = await run(f, { draft: { name: 'X' } });
+    assert.strictEqual(r.results.draft.verdict, 'sdlc'); assert.ok(r.results.draft.hash); assert.deepStrictEqual(f.sets, {});
+  });
+  await tt('role gate: user refused, no AI call', async () => {
+    const f = fakes({ users: { u1: { role: 'user' } }, aiImpl: okAi(() => []) });
+    await assert.rejects(run(f, { agentIds: ['a1'], mode: 'missing' }), (e) => e.code === 'permission-denied');
+    assert.strictEqual(f.calls, 0);
+  });
+  await tt('invalid input -> invalid-argument', async () => {
+    const f = fakes({ aiImpl: okAi(() => []) });
+    await assert.rejects(run(f, { draft: [] }), (e) => e.code === 'invalid-argument');
+  });
+  await tt('review: stores, batches of 8, cache hit by hash skips AI, force bypasses', async () => {
+    const ids = Array.from({ length: 10 }, (_, i) => 'a' + i);
+    const agents = Object.fromEntries(ids.map((i) => [i, ag(i)]));
+    const f = fakes({ users: { u1: { role: 'admin' } }, agents, aiImpl: (n, a) => ({ text: JSON.stringify([...a.contents[0].parts[0].text.matchAll(/^key: (\S+)/gm)].map((m) => ({ key: m[1], verdict: 'unsure', processes: [], reason: '' }))) }) });
+    const r = await run(f, { agentIds: ids, mode: 'existing' });
+    assert.strictEqual(Object.keys(r.results).length, 10); assert.strictEqual(f.calls, 2); assert.strictEqual(Object.keys(f.sets).length, 10);
+    const cache = Object.fromEntries(Object.entries(f.sets).map(([k, v]) => [k, v]));
+    const f2 = fakes({ users: { u1: { role: 'admin' } }, agents, cache, aiImpl: okAi(() => []) });
+    const r2 = await run(f2, { agentIds: ids, mode: 'existing' });
+    assert.strictEqual(f2.calls, 0); assert.strictEqual(Object.keys(r2.results).length, 10);
+    const f3 = fakes({ users: { u1: { role: 'admin' } }, agents, cache, aiImpl: (n, a) => ({ text: '[]' }) });
+    await run(f3, { agentIds: ids, mode: 'existing', force: true });
+    assert.strictEqual(f3.calls, 2);
+  });
+  await tt('review: item outside permission / already mapped skipped', async () => {
+    const agents = { a1: { ...ag('a1'), approveArea: ['QA'] }, a2: { ...ag('a2'), sdlcProcessMapping: '2.2 X' } };
+    const f = fakes({ users: { u1: { role: 'approver', approveAreas: ['Security'] } }, agents, aiImpl: okAi(() => []) });
+    const r = await run(f, { agentIds: ['a1', 'a2'], mode: 'missing' });
+    assert.deepStrictEqual(r.results, {}); assert.strictEqual(f.calls, 0);
+  });
+  await tt('partial: batch 2 AI failure keeps batch 1 + error ai-failed', async () => {
+    const ids = Array.from({ length: 9 }, (_, i) => 'a' + i);
+    const agents = Object.fromEntries(ids.map((i) => [i, ag(i)]));
+    const f = fakes({ users: { u1: { role: 'admin' } }, agents, aiImpl: (n, a) => { if (n === 2) throw new Error('boom'); return { text: JSON.stringify([...a.contents[0].parts[0].text.matchAll(/^key: (\S+)/gm)].map((m) => ({ key: m[1], verdict: 'unsure', processes: [], reason: '' }))) }; } });
+    const r = await run(f, { agentIds: ids, mode: 'existing' });
+    assert.strictEqual(r.error, 'ai-failed'); assert.strictEqual(Object.keys(r.results).length, 8);
+  });
+  await tt('bad JSON -> ai-failed, no throw', async () => {
+    const f = fakes({ aiImpl: () => ({ text: 'not json' }) });
+    const r = await run(f, { draft: { name: 'X' } });
+    assert.strictEqual(r.error, 'ai-failed'); assert.deepStrictEqual(r.results, {});
+  });
+  await tt('storage failure does not mislabel or drop results', async () => {
+    const f = fakes({ users: { u1: { role: 'admin' } }, agents: { a1: ag('a1') }, failSet: true, aiImpl: okAi(() => ['a1']) });
+    const r = await run(f, { agentIds: ['a1'], mode: 'existing' });
+    assert.ok(!r.error && r.results.a1);
+  });
+  console.log(fail ? `\n${fail} failed` : '\nall passed'); process.exit(fail ? 1 : 0);
+})();
