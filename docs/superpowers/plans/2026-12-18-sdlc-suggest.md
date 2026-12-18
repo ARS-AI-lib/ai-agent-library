@@ -16,7 +16,7 @@
 - The AI may answer only with ids/use-case names/work types it was given; server drops anything else (§31). Use-case must belong to a chosen process.
 - Model: `GEN_MODEL`, `thinkingConfig: THINK_OFF`-style config from `modelConfig.js` (LOW for this task: `{ thinkingLevel: 'LOW' }`); never send `thinkingBudget`. Timeout 60 s; failure never blocks registration.
 - Every callable calls `requireCompanyUser(request)` first and `enforceRateLimit(uid, name)`.
-- Mapping write format: `sdlcProcessMapping` = comma-joined `"<id> <name>, <id> <name>"` string; `useCase` = array of names; `sdlcStage` = array (union of chosen processes' stages). Never touch `approveArea`.
+- Mapping write format (amended 2026-12-18 after checking live data): `sdlcProcessMapping` = **array of strings**; entry = `"<id> <name>"` for numbered processes (e.g. `"2.2 High-Level User Story Development"`) and just `"<name>"` for the 18 processes whose Firestore id is their name (e.g. `"Incident Management"`); `useCase` = array of names; `sdlcStage` = array (union of chosen processes' stages). Never touch `approveArea`.
 - Accept **replaces** the mapping (no merge); Not-in-SDLC clears `sdlcStage`, `sdlcProcessMapping`, `useCase` and sets `sdlcNotApplicable: {workType, reason, by, at}`; setting a process later clears `sdlcNotApplicable`.
 - Review permission (one predicate, server + client mirror): admin/committee any item; approver/staff when stored `approveArea` overlaps theirs; creator by `creatorEmails` (case-insensitive) or `createdBy` uid.
 - Work types = Category groups *Business & Product* + *Support Functions* (`CATEGORY_GROUPS` in `src/lib/approveAreas.js`, values read from `/config/schema.category`) + `Other`.
