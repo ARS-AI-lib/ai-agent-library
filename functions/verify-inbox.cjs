@@ -193,6 +193,35 @@ eq(I.inboxQueueCount([{ ...inB('y'), createdBy: 'ap' }, inB('z')], [], [], [], v
   eq(I.inboxQueueCount([], [], [], ags, vAp, rvs), 1, 'inboxQueueCount includes reviews');
   eq(I.inboxQueueCount([], [], [], ags, vAp), 0, 'inboxQueueCount old callers unchanged');
 }
+{
+  // inboxQueueItems must equal inboxQueueCount for every viewer/fixture
+  const ag = [
+    { id: 'g1', agentName: 'G1', approveArea: [A], approvalStatus: 'approved', creator: 'Ann, Bob', createdAt: new Date('2026-01-01') },
+    { id: 'g2', agentName: 'G2', approveArea: [B], approvalStatus: 'approved', creator: 'Cy' },
+  ];
+  const pend = [{ ...inA('n1'), agentName: 'N1', creator: 'Dee', createdAt: new Date('2026-03-01') }, { ...inB('n2'), agentName: 'N2', createdAt: new Date('2026-02-01') },
+    { id: 'sk', agentName: 'SK', approvalStatus: 'pending', approveArea: [A], linkSuggestion: { status: 'pending', agentId: 'g1' }, createdAt: new Date('2026-01-05') }];
+  const dep = [{ ...ag[0], id: 'd1', agentName: 'D1', deploymentStatus: 'requested', deployRequestedAt: new Date('2026-04-01') }];
+  const ren = [{ id: 'rn1', agentId: 'g1', currentName: 'G1', requestedName: 'G1b', createdByEmail: 'x@y', createdAt: new Date('2026-02-15') }];
+  const rev = [{ id: 'rv1', agentId: 'g1', status: 'pending', approveArea: [A], requestedBy: 'q@y', requestedByUid: 'zz', createdAt: new Date('2026-05-01') }];
+  const vAd2 = pq.queueViewer({ isAdmin: true, isCommittee: false, role: 'admin', approveAreas: [], uid: 'a2', email: 'a2@x' });
+  for (const [name, vv] of [['admin', vAd2], ['approver', vAp], ['base', v0]]) {
+    for (const [fx, args] of [['all kinds', [pend, dep, ren, ag, vv, rev]], ['empty', [[], [], [], [], vv, []]]]) {
+      const items = I.inboxQueueItems(...args);
+      eq(items.length, I.inboxQueueCount(...args), `queueItems length === count (${name}, ${fx})`);
+    }
+  }
+  const all = I.inboxQueueItems(pend, dep, ren, ag, vAd2, rev);
+  eq([...new Set(all.map((x) => x.kind))].sort(), ['assessment', 'deploy', 'link', 'new', 'rename'], 'queueItems covers every kind');
+  eq(all[0].kind, 'assessment', 'queueItems newest first');
+  eq(I.inboxQueueItems([], [], [], [], vAd2, []), [], 'queueItems empty');
+  const dupSk = { id: 'sk', agentName: 'SK', approvalStatus: 'pending', approveArea: [A], linkSuggestion: { status: 'pending', agentId: 'g1' } };
+  const dupArgs = [[dupSk], [], [], [dupSk, ...ag], vAd2, []];
+  const dupItems = I.inboxQueueItems(...dupArgs);
+  eq([new Set(dupItems.map((x) => x.key)).size === dupItems.length, dupItems.length === I.inboxQueueCount(...dupArgs)], [true, true], 'queueItems keys unique even when a skill is in both lists; length still equals count');
+  const areaEmptyArgs = [[inB('only-b')], [], [], [], vAp, []];
+  eq([pq.queueAreaEmptyForApprover([inB('only-b')], vAp), I.inboxQueueItems(...areaEmptyArgs).length, I.inboxQueueCount(...areaEmptyArgs)], [true, 0, 0], 'approver with areas but nothing pending in them: items and count agree (0)');
+}
 eq([I.showToApprove(vFull, 0), I.showToApprove(v0, 0), I.showToApprove(v0, 2)], [true, false, true], 'showToApprove');
 eq([I.inboxBadgeCount({ unreadCount: 2, queueCount: 3 }), I.inboxBadgeCount({ unreadCount: 0, queueCount: 0 })], [5, 0], 'inboxBadgeCount');
 

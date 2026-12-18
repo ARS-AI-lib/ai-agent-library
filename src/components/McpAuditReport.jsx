@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
-import { ACTION_LABEL, auditCsv, bangkokStamp } from '../lib/mcpAudit';
+import { ACTION_LABEL, STATUS_LABEL, auditCsv, bangkokStamp, filterAuditRows } from '../lib/mcpAudit';
 import { failMsg } from '../lib/copy';
 import '../styles/UsageReport.css';
 
@@ -8,6 +8,7 @@ import '../styles/UsageReport.css';
  * MCP Audit tab of "Usage & Feedback" (2026-12-17) — Admin + Committee only (mcpAuditReport re-checks the role).
  * Who searched, viewed and installed Library skills through an AI tool, and which client name the tool reported.
  */
+const PILL = { ok: { bg: '#e6f4ea', fg: '#1e6b34' }, pending: { bg: '#fff4d6', fg: '#8a5a00' }, fail: { bg: '#fde8e6', fg: '#b3261e' } };
 const bangkokDay = (offsetDays = 0) => new Date(Date.now() + 7 * 3600e3 - offsetDays * 864e5).toISOString().slice(0, 10);
 
 export default function McpAuditReport() {
@@ -16,21 +17,20 @@ export default function McpAuditReport() {
   const [email, setEmail] = useState('');
   const [action, setAction] = useState('');
   const [skill, setSkill] = useState('');
+  const [status, setStatus] = useState('');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
     setData(null); setError('');
-    httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'mcpAuditReport')({ from, to, email, action })
+    httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'mcpAuditReport')({ from, to, email })
       .then((r) => setData(r.data))
       .catch((e) => setError(failMsg('โหลดข้อมูล MCP audit', e)));
-  }, [from, to, email, action]);
+  }, [from, to, email]);
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
-  const rows = useMemo(() => {
-    const q = skill.trim().toLowerCase();
-    return (data?.rows || []).filter((r) => !q || `${r.agentName} ${r.agentId}`.toLowerCase().includes(q));
-  }, [data, skill]);
+  // Action/Skill/Status are filtered here, AFTER statuses are resolved over every loaded row.
+  const rows = useMemo(() => filterAuditRows(data?.rows, { action, status, skill }), [data, action, status, skill]);
 
   const exportCsv = () => {
     const blob = new Blob(['﻿', auditCsv(rows)], { type: 'text/csv;charset=utf-8' });
@@ -58,6 +58,12 @@ export default function McpAuditReport() {
           </select>
         </label>
         <label>Skill<input type="text" value={skill} placeholder="name or id" onChange={(e) => setSkill(e.target.value)} /></label>
+        <label>Status
+          <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">All</option>
+            {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
         <button type="button" className="btn btn-primary btn-sm" onClick={load}>Apply</button>
       </div>
       {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}
@@ -68,18 +74,21 @@ export default function McpAuditReport() {
           {rows.length === 0 ? <div className="empty-state">ไม่มีกิจกรรม MCP ตามเงื่อนไขนี้</div> : (
             <div className="usage-scroll">
               <table className="usage-table">
-                <thead><tr><th>Time (Bangkok)</th><th>Action</th><th>Email</th><th>Client</th><th>Skill / Search</th><th>Result</th></tr></thead>
+                <thead><tr><th>Time (Bangkok)</th><th>Action</th><th>Email</th><th>Client</th><th>Skill / Search</th><th>Status</th></tr></thead>
                 <tbody>
-                  {rows.map((r, i) => (
+                  {rows.map((r, i) => { const st = r._st; return (
                     <tr key={`${r.atMs}-${i}`}>
                       <td>{bangkokStamp(r.atMs)}</td>
                       <td>{ACTION_LABEL[r.action] || r.action}</td>
                       <td>{r.email}</td>
                       <td>{r.clientName}</td>
                       <td>{r.agentName || r.query || r.agentId || '—'}</td>
-                      <td>{r.result || '—'}</td>
+                      <td>
+                        <span style={{ display: 'inline-block', padding: '1px 8px', borderRadius: 999, fontSize: 12, background: PILL[st.kind].bg, color: PILL[st.kind].fg }}>{st.label}</span>
+                        {st.reason && <div style={{ fontSize: 12, color: 'var(--mu2, #6b7280)' }}>{st.reason}</div>}
+                      </td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
               </table>
             </div>

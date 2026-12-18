@@ -3048,6 +3048,7 @@ exports.decideInstall = onCall({ cors: true, timeoutSeconds: 30 }, async (reques
   if (!done) throw new HttpsError('already-exists', 'This request was already decided.', { code: 'not-pending' });
   await mcpDataSource.audit(mcpStepUp.auditRow({
     action: v.status === 'approved' ? 'install_approved' : 'install_denied', uid, email, clientName: r.clientName, agentId: r.agentId, requestId,
+    outcome: v.status === 'approved' ? 'ok' : 'fail', result: v.status === 'approved' ? '' : 'ผู้ใช้ปฏิเสธ',
   }));
   if (v.status === 'approved') {   // adoption counts on approval, not on the request
     const agent = await mcpDataSource.getAgent(r.agentId);
@@ -3075,7 +3076,7 @@ exports.mcpAuditReport = onCall({ cors: true, timeoutSeconds: 60, memory: '512Mi
   if (ids.length) (await db.getAll(...ids.map((id) => db.collection('agents').doc(id)))).forEach((d) => names.set(d.id, d.exists ? (d.data().agentName || '') : ''));
   return {
     truncated,
-    rows: rows.map((r) => ({ atMs: r.atMs, action: r.action, email: r.email || '', clientName: r.clientName || '', agentId: r.agentId || '', agentName: names.get(r.agentId) || '', query: r.query || '', requestId: r.requestId || '', result: r.result || '' })),
+    rows: rows.map((r) => ({ atMs: r.atMs, action: r.action, email: r.email || '', clientName: r.clientName || '', agentId: r.agentId || '', agentName: names.get(r.agentId) || '', query: r.query || '', requestId: r.requestId || '', result: r.result || '', outcome: r.outcome || '' })),
   };
 });
 

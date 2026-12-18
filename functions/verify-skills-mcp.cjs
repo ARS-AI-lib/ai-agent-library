@@ -243,7 +243,7 @@ server.listen(0, async () => {
   eq((await get(path)).code, 410, 'the same link cannot be used twice');
   eq((await get('/mcp/download/dl_' + 'z'.repeat(30))).code, 410, 'unknown link → 410');
   eq(audits.filter((x) => x.action === 'download_refused').map((x) => [x.uid || null, x.agentId || null, x.result]), [['u1', 'a1', 'already used'], [null, null, 'unknown link']], 'a reused and an unknown link are audited as refused (uid/skill kept when the ticket exists)');
-  eq(audits.filter((x) => x.action === 'install_files').map((x) => [x.uid, x.agentId, x.requestId === req1.requestId]), [['u1', 'a1', true]], 'every file hand-over (ticket issued) is audited');
+  eq(audits.filter((x) => x.action === 'install_files' && x.outcome === 'ok').map((x) => [x.uid, x.agentId, x.requestId === req1.requestId]), [['u1', 'a1', true]], 'every file hand-over (ticket issued) is audited');
   // A link is re-checked when used: revoking the token that asked for it (or removing the account) kills it.
   const out2 = parse(await callTool(47, 'get_install_files', { requestId: req1.requestId, tool: 'claude-code' }));
   tokenDoc.revokedAt = ts(now);
@@ -278,6 +278,38 @@ server.listen(0, async () => {
   events.length = 0;
   await call(port, rpc(25, 'tools/call', { name: 'install_skill', arguments: { id: 'a1', tool: 'claude-code' } }), A);
   eq([events, installed.length], [[], 0], 'install_skill is counted by neither recordEvents nor recordInstall (adoption is counted on approval)');
+  // ── audit outcomes (2026-12-18)
+  const last = () => audits[audits.length - 1];
+  audits.length = 0;
+  await callTool(70, 'search_skills', { query: 'zzz unmatched' });
+  eq([last().action, last().outcome, last().result], ['search', 'fail', 'ไม่พบผลลัพธ์'], 'search with 0 results is a fail row');
+  await callTool(71, 'search_skills', { query: 'meeting notes' });
+  eq([last().outcome], ['ok'], 'search with results is ok');
+  await callTool(72, 'get_skill', { id: 'nope' });
+  eq([last().action, last().outcome, last().result], ['get', 'fail', 'not found'], 'get_skill not found is a fail row');
+  await callTool(73, 'get_skill', { id: 'a1' });
+  eq([last().outcome], ['ok'], 'get_skill found is ok');
+  await callTool(74, 'install_skill', { id: 'p1', tool: 'claude-code' });
+  eq([last().action, last().outcome, !!last().result, last().agentId], ['install_request', 'fail', true, 'p1'], 'install_skill on a non-installable skill logs a fail row with a reason');
+  await callTool(75, 'install_skill', { id: 'u1', tool: 'claude-code' });
+  eq([last().action, last().outcome], ['install_request', 'pending'], 'a new install request is pending');
+  const reqO = [...requests.entries()].find(([, v]) => v.agentId === 'u1')[0];
+  await callTool(76, 'get_install_files', { requestId: 'ir_nope', tool: 'claude-code' });
+  eq([last().action, last().outcome, !!last().result], ['install_files', 'fail', true], 'get_install_files unknown request logs fail');
+  await callTool(77, 'get_install_files', { requestId: reqO, tool: 'claude-code' });
+  eq([last().outcome, last().requestId, last().agentId], ['fail', reqO, 'u1'], 'not approved yet logs fail with request + skill ids');
+  requests.get(reqO).status = 'denied';
+  await callTool(78, 'get_install_files', { requestId: reqO, tool: 'claude-code' });
+  eq([last().outcome, last().result], ['fail', 'ผู้ใช้ปฏิเสธ'], 'denied logs fail');
+  requests.get(reqO).status = 'approved'; requests.get(reqO).expiresAt = Date.now() - 1;
+  await callTool(79, 'get_install_files', { requestId: reqO, tool: 'claude-code' });
+  eq([last().outcome, last().result], ['fail', 'คำขอหมดอายุ'], 'expired logs fail');
+  requests.get(reqO).expiresAt = Date.now() + 9e5;
+  await callTool(80, 'get_install_files', { requestId: reqO, tool: 'claude-code' });
+  eq([last().action, last().outcome], ['install_files', 'ok'], 'issued files log ok');
+  requests.get(reqO).agentId = 'p1';
+  await callTool(81, 'get_install_files', { requestId: reqO, tool: 'claude-code' });
+  eq([last().outcome, /ติดตั้งไม่ได้/.test(last().result)], ['fail', true], 'skill no longer installable at hand-over logs fail');
   // ── audit (2026-12-17)
   audits.length = 0;
   await callTool(60, 'search_skills', { query: 'meeting notes' });

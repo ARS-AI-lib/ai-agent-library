@@ -71,10 +71,27 @@ function loadEsm(file) {
 }
 let AU = null;
 try { AU = loadEsm('mcpAudit.js')((v) => { const t = v == null ? '' : String(v); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }); } catch (e) { console.log('  (mcpAudit.js not loadable yet:', e.message, ')'); }
-eq(AU ? AU.AUDIT_CSV_HEADERS : null, ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Result'], 'audit CSV header');
+eq(AU ? AU.AUDIT_CSV_HEADERS : null, ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Status', 'Reason', 'Result'], 'audit CSV header');
 const arow = { atMs: Date.parse('2026-12-17T03:00:00Z'), action: 'search', email: 'a@arise.tech', clientName: 'Claude Code', agentName: 'S', agentId: 'x', query: '=cmd()', requestId: '', result: '1 found' };
-eq(AU ? AU.auditCsv([arow]).split('\n') : null, ['Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Result', '2026-12-17 10:00,Search,a@arise.tech,Claude Code,S,x,\'=cmd(),,1 found'], 'audit CSV row: Bangkok time, label, formula cell quote-prefixed');
-eq(AU ? AU.auditCsv([]) : null, 'Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Result', 'empty audit CSV is the header only');
+eq(AU ? AU.auditCsv([arow]).split('\n') : null, ['Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Status,Reason,Result', '2026-12-17 10:00,Search,a@arise.tech,Claude Code,S,x,\'=cmd(),,สำเร็จ,,1 found'], 'audit CSV row: Bangkok time, label, formula cell quote-prefixed, Status + Reason');
+eq(AU ? AU.auditCsv([]) : null, 'Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Status,Reason,Result', 'empty audit CSV is the header only');
+eq(AU ? AU.auditCsv([{ ...arow, query: 'q', action: 'install_files', outcome: 'fail', result: 'ผู้ใช้ยังไม่กดยืนยัน' }]).split('\n')[1] : null, '2026-12-17 10:00,Files issued,a@arise.tech,Claude Code,S,x,q,,ไม่สำเร็จ,ผู้ใช้ยังไม่กดยืนยัน,ผู้ใช้ยังไม่กดยืนยัน', 'CSV carries Status + Reason for a fail row');
+
+// outcome field + auditStatus
+eq(R.AUDIT_OUTCOMES, ['ok', 'pending', 'fail'], 'three audit outcomes');
+eq(['ok', 'pending', 'fail'].map((o) => R.auditRow({ action: 'get', outcome: o }).outcome), ['ok', 'pending', 'fail'], 'auditRow keeps a valid outcome');
+eq(['outcome' in R.auditRow({ action: 'get', outcome: 'maybe' }), 'outcome' in R.auditRow({ action: 'get' })], [false, false], 'auditRow drops a bad or missing outcome');
+const st = (o) => AU && AU.auditStatus(o);
+eq(st({ action: 'get', outcome: 'ok', result: 'found' }), { kind: 'ok', label: 'สำเร็จ', reason: '' }, 'new ok row');
+eq(st({ action: 'install_request', outcome: 'pending', result: 'x' }), { kind: 'pending', label: 'รอผู้ใช้กดยืนยัน', reason: '' }, 'new pending row');
+eq(st({ action: 'install_files', outcome: 'fail', result: 'คำขอหมดอายุ' }), { kind: 'fail', label: 'ไม่สำเร็จ', reason: 'คำขอหมดอายุ' }, 'new fail row shows its reason');
+eq(st({ action: 'install_files', outcome: 'fail', result: 'x'.repeat(100) }).reason.length, 60, 'reason capped at 60 chars');
+eq([st({ action: 'search', result: '10 found' }).kind, st({ action: 'get', result: 'found' }).kind, st({ action: 'check_updates', result: '2 checked' }).kind, st({ action: 'install_approved', result: '' }).kind, st({ action: 'install_files', result: 'v1' }).kind, st({ action: 'download', result: 'pkg' }).kind], ['ok', 'ok', 'ok', 'ok', 'ok', 'ok'], 'OLD ok rows');
+eq(st({ action: 'search', result: '0 found' }), { kind: 'fail', label: 'ไม่สำเร็จ', reason: 'ไม่พบผลลัพธ์' }, 'OLD search 0 found');
+eq(st({ action: 'get', result: 'not found' }).reason, 'ไม่พบรายการ', 'OLD get not found');
+eq(st({ action: 'install_request', result: 'pkg' }).kind, 'pending', 'OLD install_request is pending');
+eq(st({ action: 'install_denied', result: '' }), { kind: 'fail', label: 'ไม่สำเร็จ', reason: 'ผู้ใช้ปฏิเสธ' }, 'OLD install_denied');
+eq(['already used', 'expired', 'unknown link', 'token revoked'].map((x) => st({ action: 'download_refused', result: x }).reason), ['ลิงก์ถูกใช้ไปแล้ว', 'ลิงก์หมดอายุ', 'ไม่รู้จักลิงก์นี้', 'token ถูกยกเลิกแล้ว'], 'OLD download_refused reasons');
 
 // approval page wiring (Task 4)
 const fsx = require('fs'); const pth = require('path');
@@ -85,5 +102,34 @@ const pagePath = pth.join(root, 'src', 'components', 'InstallApprovePage.jsx');
 const page = fsx.existsSync(pagePath) ? fsx.readFileSync(pagePath, 'utf8') : '';
 eq(['Allow install', 'Deny', 'needs-recent-signin', 'reauthenticateWithPopup', 'decideInstall', 'installRequestInfo'].map((t) => page.includes(t)), [true, true, true, true, true, true], 'approval page has the buttons, re-auth retry and both callables');
 
+// resolveAuditStatuses: install_request follow-ups
+{
+  const T = Date.parse('2026-12-18T05:00:00Z'); const MIN = 60e3;
+  const rq = (o) => ({ action: 'install_request', outcome: 'pending', email: 'a@arise.tech', requestId: 'ir_1', atMs: T - 2 * MIN, ...o });
+  const res = (rows) => AU.resolveAuditStatuses(rows, T).map((x) => [x.kind, x.label, x.reason]);
+  eq(res([rq({}), { action: 'install_approved', email: 'a@arise.tech', requestId: 'ir_1', atMs: T - MIN }])[0], ['ok', 'อนุมัติแล้ว', ''], 'approved later -> ok');
+  eq(res([rq({ atMs: T - 60 * MIN }), { action: 'install_files', outcome: 'ok', email: 'a@arise.tech', requestId: 'ir_1', atMs: T - 59 * MIN }])[0][0], 'ok', 'files issued -> ok even when old');
+  eq(res([rq({}), { action: 'install_denied', outcome: 'fail', email: 'a@arise.tech', requestId: 'ir_1', atMs: T - MIN }])[0], ['fail', 'ไม่สำเร็จ', 'ผู้ใช้ปฏิเสธ'], 'denied later -> fail');
+  eq(res([rq({ atMs: T - 20 * MIN })])[0], ['fail', 'ไม่สำเร็จ', 'คำขอหมดอายุ (ไม่มีการกดยืนยัน)'], 'old with no follow-up -> expired');
+  eq(res([rq({})])[0], ['pending', 'รอผู้ใช้กดยืนยัน', ''], 'recent with no follow-up -> pending');
+  eq(res([rq({}), { action: 'install_approved', email: 'b@arise.tech', requestId: 'ir_1', atMs: T - MIN }])[0][0], 'pending', 'another user\'s row never matches');
+  eq(res([{ action: 'install_request', email: 'a@arise.tech', requestId: 'ir_2', atMs: T - 30 * MIN, result: 'pkg' }])[0][0], 'fail', 'old-shape request (no outcome) older than 15 min -> expired');
+  eq(res([{ action: 'install_request', requestId: 'ir_2', atMs: T - MIN, result: 'pkg' }])[0][0], 'pending', 'old-shape recent request -> pending');
+  eq(res([{ action: 'install_request', outcome: 'fail', result: 'x', atMs: T - 99 * MIN }])[0][0], 'fail', 'a fail request row is untouched');
+}
+{
+  const T = Date.parse('2026-12-18T05:00:00Z'); const MIN = 60e3;
+  const rows = [
+    { action: 'install_request', outcome: 'pending', email: 'a@arise.tech', requestId: 'ir_1', agentId: 's1', atMs: T - 40 * MIN },
+    { action: 'install_approved', outcome: 'ok', email: 'a@arise.tech', requestId: 'ir_1', agentId: 's1', atMs: T - 39 * MIN },
+    { action: 'search', outcome: 'ok', email: 'a@arise.tech', atMs: T - 10 * MIN },
+  ];
+  const f = AU.filterAuditRows(rows, { action: 'install_request' }, T);
+  eq(f.map((r) => [r.action, r._st.kind]), [['install_request', 'ok']], 'Action filter after resolve: approved request stays ok');
+  eq(AU.filterAuditRows(rows, { status: 'ok' }, T).length, 3, 'status filter ok keeps all three');
+  eq(AU.filterAuditRows(rows, { skill: 's1' }, T).length, 2, 'skill filter');
+  eq(['unknown token', 'token revoked', 'token expired', 'account has no access', 'account is not a company account', 'weird'].map((x) => AU.auditStatus({ action: 'download_refused', outcome: 'fail', result: x }).reason),
+    ['ไม่รู้จัก token นี้', 'token ถูกยกเลิกแล้ว', 'token หมดอายุ', 'บัญชีไม่มีสิทธิ์เข้าใช้', 'ไม่ใช่บัญชีองค์กร', 'weird'], 'token-check reasons mapped to Thai, unknown passes through');
+}
 console.log(fails ? `\n${fails} FAILED` : '\n✓ all mcp-stepup cases pass');
 process.exit(fails ? 1 : 0);
