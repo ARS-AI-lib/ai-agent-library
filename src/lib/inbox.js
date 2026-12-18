@@ -154,6 +154,33 @@ export function inboxQueueCount(pending, deployRequests, renameReqs, agents, v, 
     + visibleAssessmentReviews(reviews, agents, v).length;
 }
 
+// The rows behind inboxQueueCount (same visible lists, same hasAreaMatch gate),
+// newest first. items.length === inboxQueueCount(...) always — a test pins it.
+export function inboxQueueItems(pending, deployRequests, renameReqs, agents, v, reviews = []) {
+  const hasAreaMatch = v.fullAccess || (v.areas.size > 0 && !queueAreaEmptyForApprover(pending, v));
+  const firstName = (a) => String(a?.creator || '').split(',')[0].trim() || a?.owner || '';
+  const items = [];
+  if (hasAreaMatch) {
+    for (const a of visiblePending(pending, v)) {
+      items.push({ key: `new:${a.id}`, kind: 'new', title: a.agentName || '(untitled)', by: firstName(a), at: a.createdAt || null });
+    }
+  }
+  for (const a of visibleDeployRequests(deployRequests, agents, v)) {
+    items.push({ key: `deploy:${a.id}`, kind: 'deploy', title: a.agentName || '(untitled)', by: firstName(a), at: a.deployRequestedAt || a.updatedAt || null });
+  }
+  for (const { r, agent } of visibleRenameRequests(renameReqs, agents, v)) {
+    items.push({ key: `rename:${r.id}`, kind: 'rename', title: `${r.currentName || agent.agentName} → ${r.requestedName || ''}`, by: r.createdByEmail || '', at: r.createdAt || null });
+  }
+  for (const { skill, target } of visibleLinkRequests([...(agents || []), ...(pending || [])], v)) {
+    items.push({ key: `link:${skill.id}`, kind: 'link', title: `${skill.agentName} → ${target.agentName}`, by: firstName(skill), at: skill.linkSuggestion?.at || skill.updatedAt || skill.createdAt || null });
+  }
+  for (const { r, agent } of visibleAssessmentReviews(reviews, agents, v)) {
+    items.push({ key: `assessment:${r.id}`, kind: 'assessment', title: agent.agentName || '(untitled)', by: r.requestedBy || '', at: r.createdAt || r.requestedAt || null });
+  }
+  const ms = (x) => toJsDate(x)?.getTime() || 0;
+  return items.sort((x, y) => ms(y.at) - ms(x.at));
+}
+
 export function showToApprove(v, queueCount) {
   return !!v.fullAccess || queueCount > 0;
 }
