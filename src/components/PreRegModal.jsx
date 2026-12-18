@@ -29,6 +29,8 @@ import AgentDetailModal from './AgentDetailModal';
 import { goToSkillRowError, showFieldErrors } from '../lib/formFocus';
 import SkillRow, { emptySkillRow, validateSkillRows } from './SkillRow';
 import Hint from './Hint';
+import SdlcSuggestPanel from './SdlcSuggestPanel';
+import { draftFromForm, suggestKey, applySuggestionToForm, suggestionPayload } from '../lib/sdlcSuggest';
 
 // Submit is hard-blocked based on verdict FIRST, confidence as a secondary
 // filter within that verdict — not a single flat confidence ceiling. Decided
@@ -153,6 +155,36 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
   // touches Firestore, so nothing is stored for an un-submitted draft, and it's
   // cleared on submit (and naturally discarded when the modal unmounts).
   const analysisCacheRef = useRef(new Map());
+
+  // AI SDLC process suggestion (Assessment step). Never blocks; cached per form content.
+  const [sgs, setSgs] = useState({ status: 'idle' });
+  const sgsCacheRef = useRef(new Map());
+  const sgsKeyRef = useRef('');
+  const sgsCatalog = useMemo(() => ({ processes: new Map(processes.map((p) => [p.id, { id: p.id, name: p.name, stage: p.stage }])) }), [processes]);
+
+  function startSuggest() {
+    const key = suggestKey(form);
+    sgsKeyRef.current = key;
+    const cached = sgsCacheRef.current.get(key);
+    if (cached) { setSgs(cached); return; }
+    setSgs({ status: 'loading' });
+    const call = httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'suggestSdlc')({ draft: draftFromForm(form) });
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000));
+    Promise.race([call, timeout]).then((res) => {
+      const r = res?.data?.results?.draft;
+      if (!r) throw new Error('empty');
+      const next = { status: 'ready', suggestion: r };
+      sgsCacheRef.current.set(key, next);
+      if (sgsKeyRef.current === key) setSgs(next);
+    }).catch(() => { if (sgsKeyRef.current === key) setSgs({ status: 'error' }); });
+  }
+  function sgsChoose(choice) {
+    setSgs((st) => {
+      const next = { ...st, choice };
+      sgsCacheRef.current.set(sgsKeyRef.current, next);
+      return next;
+    });
+  }
 
   // Warm the directory cache the moment the form opens — a safety net for when
   // login happened long enough ago that the post-login warm didn't stick.
@@ -349,6 +381,7 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
     setValidationMsg('');
     setAssessOpen(true);
     setTab('assess');
+    startSuggest();
   }
 
   async function runCheck() {
@@ -647,6 +680,13 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
             }
           : null,
         screening: { ...buildScreening(screeningConfig, screeningAnswers), preAt: serverTimestamp() },
+        // SDLC suggestion shown in the Assessment step (parent doc only). A suggestion that was
+        // ignored is stored with accepted:false.
+        ...(sgs.status === 'ready' && sgs.suggestion ? (() => {
+          const pl = suggestionPayload(sgs.suggestion, sgs.choice === 'use');
+          if (pl.sdlcNotApplicable) pl.sdlcNotApplicable = { ...pl.sdlcNotApplicable, by: user?.email || '', at: serverTimestamp() };
+          return pl;
+        })() : {}),
         developmentPhase: 'To Do',
         devProgress: 0,
         phaseSince: serverTimestamp(),
@@ -1221,6 +1261,15 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
                 <div className="msub">ตอบแบบประเมินก่อนตรวจความซ้ำซ้อน</div>
               </div>
             </div>
+            <SdlcSuggestPanel
+              state={sgs.status === 'ready' ? {
+                ...sgs,
+                currentHasProcess: form.sdlcProcessMapping.size > 0,
+                suggestion: { ...sgs.suggestion, processes: (sgs.suggestion?.processes || []).map((p) => ({ ...p, name: sgsCatalog.processes.get(p.id)?.name, stage: sgsCatalog.processes.get(p.id)?.stage })) },
+              } : sgs}
+              onUse={() => { setForm((f) => applySuggestionToForm(f, sgs.suggestion, sgsCatalog)); sgsChoose('use'); }}
+              onKeep={() => sgsChoose('keep')}
+            />
             <ScreeningQuestions
               config={screeningConfig}
               questionIds={questionsFor(screeningConfig, 'pre').map((q) => q.id)}
