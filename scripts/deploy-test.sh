@@ -13,7 +13,7 @@ prepare_functions() {
   rm -rf functions-test && mkdir functions-test
   rsync -a --exclude node_modules --exclude '*.cjs' --exclude '*.json' --exclude CLAUDE.md functions/ functions-test/
   cp functions/package.json functions/package-lock.json functions-test/
-  cp functions/process-descriptions.json functions/eval-duplicate-cases.json functions-test/ 2>/dev/null || true
+  cp functions/process-descriptions.json functions/eval-duplicate-cases.json functions/sdlcProcessCards.json functions-test/ 2>/dev/null || true
   cat > functions-test/.env <<ENV
 DB_ID=ai-agent-lib-test
 TEST_MODE=1
