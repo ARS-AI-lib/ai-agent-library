@@ -1327,7 +1327,10 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
                       <span>This is a new item</span>
                     </label>
                     {versionMode && (
-                      <div className="dsm-note">ไม่ต้องลงทะเบียนใหม่ — เปิดรายการเดิมแล้วอัปเดตไฟล์/endpoint ผ่าน ☰ Manage Endpoint File หรือขอเปลี่ยนชื่อ (Rename) ได้</div>
+                      <div className="dsm-note">
+                        ไม่ต้องลงทะเบียนใหม่ — เปิดรายการเดิมแล้วอัปเดตไฟล์/endpoint ผ่าน ☰ Manage Endpoint File หรือขอเปลี่ยนชื่อ (Rename) ได้
+                        {!(onOpenAgent && sameTeamAgent) && <> · ปุ่มเปิดไม่พร้อมใช้งานที่นี่ — กลับไปเปิด <strong>{dupBlock.sameTeamCandidate.agentName}</strong> จาก Library แล้วทำรายการที่นั่น (กด Back เพื่อกลับไปแก้ฟอร์ม)</>}
+                      </div>
                     )}
                     {versionChoice === 'new' && (
                       <>

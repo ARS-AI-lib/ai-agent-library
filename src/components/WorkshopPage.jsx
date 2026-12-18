@@ -1310,6 +1310,7 @@ export default function WorkshopPage() {
           onSubmitted={() => setShowPreReg(false)}
           onAddRelatedRole={addRelatedRoles}
           onAddTeam={addTeams}
+          onOpenAgent={(a) => { setShowPreReg(false); setSelectedAgent(a); }}
           prefill={preRegPrefill}
         />
       )}
