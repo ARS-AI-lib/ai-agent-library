@@ -63,39 +63,45 @@ async function runList({ db, request, deps }) {
   const area = str(d.area); const owner = str(d.owner).toLowerCase();
   const caller = await callerOf(db, request);
   const all = (await db.collection('agents').get()).docs;
-  const rows = [];
+  const cands = [];
   for (const doc of all) {
     const a = doc.data();
     if (a.approvalStatus !== 'approved' || a.archived === true) continue;
     if (!rules.canReviewSdlc(caller, a)) continue;
     if (area && !(Array.isArray(a.approveArea) ? a.approveArea : []).includes(area)) continue;
     if (owner && String(a.owner || '').toLowerCase() !== owner) continue;
-    let sug = null; let at = null; let fetched = false;
-    const getSug = async () => {
-      if (fetched) return sug; fetched = true;
-      const s = await db.collection('sdlcSuggestions').doc(doc.id).get();
-      const c = s.exists ? s.data() : null;
-      if (c && c.suggestion && c.hash === rules.contentHash(toItem(doc.id, a))) { sug = c.suggestion; at = iso(c.at); }
-      return sug;
-    };
-    const groups = [];
-    if (rules.needsSdlcReview(a) === 'no_process') groups.push('no_process');
+    const noProc = rules.needsSdlcReview(a) === 'no_process';
+    const mapped = hasMapping(a) && !a.sdlcNotApplicable && a.internalTool !== true;
+    cands.push({ id: doc.id, a, noProc, mapped, needSug: noProc || mapped });
+  }
+  // Batch-read cached suggestions (only for rows that can show one).
+  const refs = cands.filter((c) => c.needSug).map((c) => ({ c, ref: db.collection('sdlcSuggestions').doc(c.id) }));
+  for (let k = 0; k < refs.length; k += 300) {
+    const chunk = refs.slice(k, k + 300);
+    const snaps = typeof db.getAll === 'function'
+      ? await db.getAll(...chunk.map((x) => x.ref))
+      : await Promise.all(chunk.map((x) => x.ref.get()));
+    snaps.forEach((s, n) => {
+      const c = chunk[n].c; const v = s.exists ? s.data() : null;
+      if (v && v.suggestion && v.hash === rules.contentHash(toItem(c.id, c.a))) { c.sug = v.suggestion; c.at = iso(v.at); }
+    });
+  }
+  const rows = []; let truncated = false;
+  for (const c of cands) {
+    const a = c.a; const groups = [];
+    if (c.noProc) groups.push('no_process');
     if (a.sdlcNotApplicable) groups.push('not_sdlc');
     if (a.sdlcReviewedAt) groups.push('reviewed');
-    if (hasMapping(a) && !a.sdlcNotApplicable && a.internalTool !== true) {
-      const s = await getSug();
-      if (s && s.currentFits === false) groups.push('maybe_wrong');
-    }
+    if (c.mapped && c.sug && c.sug.currentFits === false) groups.push('maybe_wrong');
     const pick = d.status ? (groups.includes(d.status) ? d.status : null) : (groups[0] || null);
     if (!pick) continue;
-    await getSug();
+    if (rows.length >= MAX_ROWS) { truncated = true; break; }
     rows.push({
-      id: doc.id, name: a.agentName ?? a.name ?? '', owner: a.owner || '', approveArea: Array.isArray(a.approveArea) ? a.approveArea : [],
-      status: pick, current: currentOf(a), suggestion: sug, analyzedAt: at,
+      id: c.id, name: a.agentName ?? a.name ?? '', owner: a.owner || '', approveArea: Array.isArray(a.approveArea) ? a.approveArea : [],
+      status: pick, current: currentOf(a), suggestion: c.sug || null, analyzedAt: c.at || null,
     });
-    if (rows.length >= MAX_ROWS) break;
   }
-  return { rows };
+  return { rows, truncated };
 }
 
 module.exports = { runApply, runList };
