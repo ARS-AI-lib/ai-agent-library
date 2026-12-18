@@ -117,4 +117,38 @@ t('contentHash stable / sensitive', () => {
   assert.notStrictEqual(R.contentHash({ ...d, description: 'Do y' }), h);
 });
 
+// ── Task 3: prompt shape + work-type drift ──
+const fs = require('fs'); const path = require('path');
+const { buildSdlcPrompt } = require('./sdlcSuggestPrompt');
+const { WORK_TYPES, WORK_TYPE_GROUPS } = require('./sdlcWorkTypes');
+const cards = require('./sdlcProcessCards.json');
+const idsJson = require('./sdlcProcessIds.json');
+const fullCat = { processes: new Map(idsJson.map((p) => [p.id, p])), useCasesByProcess: new Map(), workTypes: WORK_TYPES };
+t('prompt: 58 ids once in enum, order, never invent', () => {
+  const { system, user, schema } = buildSdlcPrompt({ items: [{ key: 'k', name: 'N' }], cards, catalog: fullCat });
+  const en = schema.items.properties.processes.items.properties.id.enum;
+  assert.strictEqual(en.length, 58); assert.strictEqual(new Set(en).size, 58);
+  assert.deepStrictEqual(schema.items.properties.workType.enum, WORK_TYPES);
+  const pos = ['software-delivery work', 'which process', 'not software-delivery', 'unsure', 'currentFits'].map((x) => system.indexOf(x));
+  assert.ok(pos.every((x, i) => x >= 0 && (i === 0 || x > pos[i - 1])), pos.join());
+  assert.ok(/never invent/.test(system));
+  assert.ok(user.includes('key: k'));
+});
+t('prompt: card with unknown id omitted', () => {
+  const cat = { ...fullCat, processes: new Map([['1.1', { id: '1.1', name: 'Feasibility Study', stage: 'Initiation' }]]) };
+  const { system } = buildSdlcPrompt({ items: [], cards: [...cards, { id: '99.9', name: 'Ghost', card: 'ghost card' }], catalog: cat });
+  assert.ok(system.includes('[1.1]') && !system.includes('ghost card') && !system.includes('[1.2]'));
+});
+t('work types match CATEGORY_GROUPS (drift)', () => {
+  const SRC = path.join(__dirname, '..', 'src', 'lib');
+  const code = fs.readFileSync(path.join(SRC, 'approveAreas.js'), 'utf8').replace(/^\s*import\s[^;]*;\s*$/gm, '').replace(/^export\s+/gm, '');
+  const decls = [...code.matchAll(/^(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  const names = ['agentProcessIds', 'splitRoles', 'agentCategories', 'isInternalOrExternal'];
+  const mod = new Function(...names, `${code}\n;return { ${[...new Set(decls)].join(', ')} };`)(...names.map(() => () => []));
+  for (const g of WORK_TYPE_GROUPS) {
+    const real = mod.CATEGORY_GROUPS.find((x) => x.group === g.group);
+    assert.ok(real, g.group); assert.deepStrictEqual(g.items, real.items);
+  }
+});
+
 console.log(fail ? `\n${fail} failed` : '\nall passed'); process.exit(fail ? 1 : 0);

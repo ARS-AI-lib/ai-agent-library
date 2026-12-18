@@ -658,6 +658,7 @@ const RATE_LIMITS = {
   notifyEvent: 60,
   // One call per approve click (parent + siblings batched); runaway guard only.
   classifyRoleGroup: 30,
+  suggestSdlc: 30,
   manageRoleGroups: 60,
   manageScreeningConfig: 60,
   archiveAssessmentYear: 30,
@@ -2298,6 +2299,101 @@ exports.classifyRoleGroup = onCall(
     const targets = all.filter((a) => (!wanted || wanted.has(a.id)) && needsRoleGroup(a, keys));
     const n = await classifyAndStore(targets, all, groups);
     return { classified: n, requested: targets.length };
+  },
+);
+
+// ── SDLC process suggestion (2026-12-18) ──────────────────────────────
+// Read-only AI step: suggests process(es) / "Not in SDLC" for a draft
+// (registration, never stored) or existing items (review, cached in
+// /sdlcSuggestions). It never writes to an agent — a person confirms.
+const { buildSdlcPrompt } = require('./sdlcSuggestPrompt');
+const { WORK_TYPES } = require('./sdlcWorkTypes');
+const sdlcRules = require('./sdlcSuggestRules');
+const SDLC_CARDS = require('./sdlcProcessCards.json');
+const SDLC_REVIEW_ROLES = ['admin', 'committee', 'approver', 'staff'];
+
+async function loadSdlcCatalog() {
+  const [ps, us] = await Promise.all([db.collection('sdlcProcesses').get(), db.collection('sdlcUseCases').get()]);
+  const processes = new Map();
+  ps.docs.forEach((d) => { const x = d.data(); const id = String(x.id || d.id); processes.set(id, { id, name: x.name || '', stage: x.stage || '' }); });
+  const useCasesByProcess = new Map();
+  us.docs.forEach((d) => { const x = d.data(); if (!x.processId || !x.name) return; const l = useCasesByProcess.get(String(x.processId)) || []; if (!l.includes(x.name)) l.push(x.name); useCasesByProcess.set(String(x.processId), l); });
+  return { processes, useCasesByProcess, workTypes: WORK_TYPES };
+}
+
+const sdlcItem = (key, a) => ({
+  key, name: a.agentName ?? a.name, type: a.type, description: a.description,
+  relatedRole: a.relatedRole, input: a.input, output: a.output, sdlcProcessMapping: a.sdlcProcessMapping,
+});
+
+exports.suggestSdlc = onCall(
+  { cors: true, timeoutSeconds: 120 },
+  async (request) => {
+    requireCompanyUser(request);
+    await enforceRateLimit(request.auth.uid, 'suggestSdlc');
+    const { draft, agentIds, mode, force } = request.data || {};
+    const catalog = await loadSdlcCatalog();
+    let items = [];
+    let hashes = {};
+    let review = false;
+    if (draft && typeof draft === 'object') {
+      items = [sdlcItem('draft', draft)];
+      hashes.draft = sdlcRules.contentHash(items[0]);
+    } else {
+      review = true;
+      const u = (await db.collection('users').doc(request.auth.uid).get()).data() || {};
+      if (!SDLC_REVIEW_ROLES.includes(u.role)) throw new HttpsError('permission-denied', 'Not allowed for your role.');
+      if (!Array.isArray(agentIds) || !agentIds.length || agentIds.length > 20) throw new HttpsError('invalid-argument', 'agentIds must be 1-20 ids.');
+      if (mode !== 'missing' && mode !== 'existing') throw new HttpsError('invalid-argument', 'mode must be missing or existing.');
+      const caller = { uid: request.auth.uid, email: request.auth.token?.email, role: u.role, approveAreas: u.approveAreas || [] };
+      const snaps = await Promise.all([...new Set(agentIds.map(String))].map((id) => db.collection('agents').doc(id).get()));
+      for (const s of snaps) {
+        if (!s.exists) continue;
+        const a = s.data();
+        if (!sdlcRules.canReviewSdlc(caller, a)) continue;
+        if (mode === 'missing' && sdlcRules.needsSdlcReview(a) !== 'no_process') continue;
+        const it = sdlcItem(s.id, a);
+        items.push(it);
+        hashes[s.id] = sdlcRules.contentHash(it);
+      }
+    }
+    const results = {};
+    const todo = [];
+    if (review && !force && items.length) {
+      const cached = await Promise.all(items.map((it) => db.collection('sdlcSuggestions').doc(it.key).get()));
+      items.forEach((it, i) => {
+        const c = cached[i].exists ? cached[i].data() : null;
+        if (c && c.hash === hashes[it.key] && c.suggestion) results[it.key] = { ...c.suggestion, hash: c.hash };
+        else todo.push(it);
+      });
+    } else todo.push(...items);
+    if (!todo.length) return { results };
+    try {
+      for (let i = 0; i < todo.length; i += 8) {
+        const batch = todo.slice(i, i + 8);
+        const { system, user, schema } = buildSdlcPrompt({ items: batch, cards: SDLC_CARDS, catalog });
+        const r = await ai.models.generateContent({
+          model: GEN_MODEL,
+          contents: [{ role: 'user', parts: [{ text: user }] }],
+          config: {
+            systemInstruction: system, temperature: 0, responseMimeType: 'application/json',
+            responseSchema: schema, thinkingConfig: { thinkingLevel: 'LOW' },
+            httpOptions: { timeout: 60000 },
+          },
+        });
+        const raw = JSON.parse(r.text || '[]');
+        const byKey = new Map((Array.isArray(raw) ? raw : []).map((x) => [String(x && x.key), x]));
+        for (const it of batch) {
+          const s = sdlcRules.validateSuggestion(byKey.get(it.key), catalog);
+          results[it.key] = { ...s, hash: hashes[it.key] };
+          if (review) await db.collection('sdlcSuggestions').doc(it.key).set({ hash: hashes[it.key], suggestion: s, at: FieldValue.serverTimestamp() });
+        }
+      }
+    } catch (e) {
+      console.error('suggestSdlc failed', e);
+      return { results: {}, error: 'ai-failed' };
+    }
+    return { results };
   },
 );
 
