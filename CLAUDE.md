@@ -105,19 +105,20 @@ Tier:
 
 ---
 
-## 5. สถานะปัจจุบัน (Current State — อัปเดต 2026-12-06)
+## 5. สถานะปัจจุบัน (Current State — อัปเดต 2026-12-18)
 
-> ตัวเลขวัดจริง 2026-11-26 (Firestore + `functions:list` + live bundle) — รายละเอียดเต็มอยู่ใน `docs/SYSTEM-OVERVIEW.md` §9
+> ตัวเลขวัดจริง 2026-11-26 (Firestore + `functions:list` + live bundle) — รายละเอียดเต็มอยู่ใน `docs/SYSTEM-OVERVIEW.md` §9 (ยังไม่นับรอบ 18 ธ.ค.)
 
 **ทุกอย่างขึ้น production แล้วและใช้งานจริง · โหมดเฝ้าดู + บำรุงรักษา ไม่มีงานสร้างใหญ่ค้าง**
 - ข้อมูล: **agents 379 doc · live (approved + ไม่ archive) 361** · archived 10 · rejected 8 · pending 0 ·
   users 552 · `sdlcProcesses` 58 · `sdlcUseCases` 82 · category 26 · team 70
-- ฟีเจอร์ล่าสุดบน production: **Rating survey popup (§49, 2026-12-05)** + คำอธิบายคำถาม Assessment (§50) — bundle `index-Bp2pAdZq.js`
-  ที่ **`https://wolfy-ai-library.web.app` เท่านั้น** (`wolfy-481609.web.app` เลิกใช้ 2026-12-06 → redirect 301 ดูท้าย §49) · rules publish ผ่าน Console แล้ว
+- ฟีเจอร์ล่าสุดบน production (2026-12-18): **SDLC process suggestion (§57)** · **Duplicate check same-team versioning (§56)** ·
+  **MCP Audit status + Inbox approval list (§58)** — commit `e174dfc` ที่ **`https://wolfy-ai-library.web.app` เท่านั้น**
+  (`wolfy-481609.web.app` เลิกใช้ 2026-12-06 → redirect 301 ดูท้าย §49) · rules publish ผ่าน Console แล้ว (`sdlcNotApplicable` ในบรรทัด SDLC edit)
 - Functions: `functions/index.js` export **21 ตัว** · production มี **~76 ตัว** (แชร์กับ Portfolio/VoteCup/Governance + zombie
   `send-approval-email`) → **scoped deploy เสมอ + รัน `functions:list` ก่อน** (ข้อ 11)
 - Roles 6 ระดับ (`user`/`workshop`/`staff`/`approver`/`committee`/`admin`) · Approve Area **20 ค่า** · โมเดล `gemini-3.5-flash`
-- เส้นทาง SPA: `/` · `/timeline` · `/usage` · `/workshop` · `/f/{agentId}` · `/guide` · `/assessments` · `/assess` · `/assessment-backfill`
+- เส้นทาง SPA: `/` · `/timeline` · `/usage` · `/workshop` · `/f/{agentId}` · `/guide` · `/assessments` · `/assess` · `/assessment-backfill` · `/sdlc-review`
 
 ### ไทม์ไลน์ฟีเจอร์ (ดูรายละเอียดตามหมายเลข §)
 | ช่วง | ที่ขึ้นแล้ว |
@@ -129,6 +130,7 @@ Tier:
 | พ.ย. | category group sidebar (§34) · Usage page (§35) · Inbox + announcements (§36) · Screening assessment / Workflow skills / Assessment menu + backfill (§37–§41) |
 | ธ.ค. | Ever re-assessed filter (§42) · My Submissions creator filter (§43) · re-assessment notify + review fix (§44) · Usage & Feedback (§45) · User Guide `/guide` (§46) · Manage Endpoint File: ไฟล์หรือ URL (§47) · CSV cell cap 32,767 |
 | ธ.ค. | User Guide ในแอป `/guide` (§46) · คำอธิบายคำถาม Assessment ⓘ (§50) · Rating survey popup + ผลใน Feedback (§49) · เลิกใช้ URL `wolfy-481609.web.app` (redirect 301) |
+| ธ.ค. (18) | SDLC process suggestion + review page (§57) · Duplicate check same-team versioning (§56) · MCP Audit status + Inbox approval list (§58) |
 
 ### ค้างอยู่ / ต้องเฝ้าดู
 - **ต้อง publish `firestore.rules` ทุกครั้งที่แก้** ผ่าน Console (named DB `ai-agent-lib`) คู่กับ deploy hosting เสมอ
@@ -2103,9 +2105,9 @@ Why: uploaded files kept whatever the uploader named them (Thai, `[ ] ( ) &`, co
 
 ---
 
-## 57. Duplicate check: same-team versioning + approver overlap view (2026-12-18)
+## 56. Duplicate check: same-team versioning + approver overlap view (2026-12-18 — ✅ LIVE in production)
 
-Spec `docs/superpowers/specs/2026-12-18-duplicate-same-team-design.md` · plan `docs/superpowers/plans/2026-12-18-duplicate-same-team.md`. (§56 is used by the SDLC feature on another branch.)
+Spec `docs/superpowers/specs/2026-12-18-duplicate-same-team-design.md` · plan `docs/superpowers/plans/2026-12-18-duplicate-same-team.md`. Shipped the same day as §57 (SDLC suggestion) — merged to `main` (`fc5ae65` → prod `85d218c`/`e174dfc`) and deployed hosting-only, user-tested on production.
 
 - **Why:** in Dec 2026 BA Power up, api-doc-generator and qa-ba-review passed the duplicate check at 75-85% against items of the **same team**. Those are usually new versions of an existing item, but the old rule only asked for a written reason at >= 80 and gave no way to say "this is a version".
 - **Decision table** (single source `src/lib/dupBlock.js`, `duplicateBlock(..., {sameTeam})`):
@@ -2121,10 +2123,10 @@ Spec `docs/superpowers/specs/2026-12-18-duplicate-same-team-design.md` · plan `
 - **Approver view** (`PendingApprovalModal`): up to 3 overlaps >= 70 (`topOverlaps`) on the row, a "Same team" pill, and **Use existing instead**, which pre-fills the reject reason with the existing item's `?agent=` link (`mergeUseExisting`) and never overwrites text already typed. The link lives in the reason text; no new field. A row with no `analysisRuns` doc shows nothing.
 - **Files:** `src/lib/dupBlock.js` · `src/components/PreRegModal.jsx` (choice UI; `onOpenAgent` wired from `App.jsx` / `WorkshopPage`) · `src/components/PendingApprovalModal.jsx` · `src/styles/DupSameTeam.css` (prefix `.dsm-`) · `functions/verify-dup-same-team.cjs`.
 - **Verify:** `node functions/verify-dup-same-team.cjs`, then `npm run build`.
-- **Release:** hosting only. No `firestore.rules` and no functions change. Deploy to the test site first (`scripts/deploy-test.sh web`), ask before production.
-- **Not done:** the click path was not exercised in a browser; an existing item the AI did not list as a candidate is not offered; duplicate item names can resolve to the wrong agent; the two thresholds (70 / 80) are not tuned with the eval.
+- **Release:** hosting only, no `firestore.rules` and no functions change — **deployed to production 2026-12-18**.
+- **Not done / deferred:** an existing item the AI did not list as a candidate is not offered; duplicate item names can resolve to the wrong agent; the two thresholds (70 / 80) are not tuned with the eval.
 
-## 56. SDLC process suggestion + review page (2026-12-18)
+## 57. SDLC process suggestion + review page (2026-12-18 — ✅ LIVE in production)
 
 Spec `docs/superpowers/specs/2026-12-18-sdlc-suggest-design.md` · plan `docs/superpowers/plans/2026-12-18-sdlc-suggest.md`.
 Why: half the library had no SDLC process mapping (§29) and submitters guess wrong. An AI step now suggests the process (+ use case) **before the duplicate check** (Assessment step of `PreRegModal`), and a review page lets a person confirm suggestions for existing items.
@@ -2152,6 +2154,23 @@ Why: half the library had no SDLC process mapping (§29) and submitters guess wr
 
 **Verify (run before deploy):** `node functions/verify-sdlc-cards.cjs` · `verify-sdlc-suggest.cjs` · `verify-sdlc-review.cjs` · `verify-sdlc-suggest-client.cjs` · `verify-sdlc-review-client.cjs` · `verify-skills-mcp.cjs` · rules (needs Java): `firebase emulators:exec --config firebase.rules-test.json --only auth,firestore --project wolfy-481609 "node functions/verify-sdlc-rules.cjs"` · `npm run build`.
 
-**Release order:** user publishes `firestore.rules` via Console (named DB `ai-agent-lib`) → `functions:list` → scoped `firebase deploy --only functions:suggestSdlc,applySdlcMapping,listSdlcReview --project wolfy-481609` → check Cloud Run invoker of the 3 callables (§9) → hosting. Test first with `scripts/deploy-test.sh`. Production needs the user's confirmation.
+**Release — done 2026-12-18:** user reviewed the process cards and tested on the test site; rules published via Console (named DB `ai-agent-lib`); scoped `firebase deploy --only functions:suggestSdlc,applySdlcMapping,listSdlcReview` (Cloud Run invoker checked, §9); hosting deployed to both sites (`main` branch `e174dfc`).
 
-**Not done / deferred:** no Inbox link for creators to the review page · Dashboard has no Not-SDLC figure · the panel and review page were not clicked end to end in a browser · the process cards are pending the user's review (gate before this goes live).
+**Not done / deferred:** no Inbox link for creators to the review page · Dashboard has no Not-SDLC figure · the two thresholds (70/80 on the duplicate side, §56) are not tuned with this eval.
+
+---
+
+## 58. MCP Audit status column + Inbox approval list (2026-12-18 — ✅ LIVE in production)
+
+Spec `docs/superpowers/specs/2026-12-18-audit-status-inbox-queue-design.md`. Prompted by two things found live: `usageReport` had not been redeployed since 2026-10-09, so MCP-install rows never showed on `/usage` even though the code to produce them already existed (§51); and MCP Audit only showed a raw `result` string with no success/fail signal.
+
+- **Inbox approval list:** the Inbox used to show just a card ("N item(s) waiting… [Open approval queue]") with no list. Pure `inboxQueueItems(pending, deployRequests, renameReqs, agents, v, reviews)` in `src/lib/inbox.js` builds `[{key, kind, title, by, at}]` from the exact same visible lists and the same `hasAreaMatch` gate as `inboxQueueCount` — `inboxQueueItems(...).length === inboxQueueCount(...)` always holds (tested). `InboxModal`: the `To approve` tab lists the rows (title, a **Needs approval** pill, a kind pill New/Deploy/Rename/Link/Assessment, submitter, date); clicking a row opens the queue. The `All` tab shows the 5 newest plus "ดูทั้งหมด (N)". The standalone "Open approval queue" card is gone — the pill on each row carries that meaning now.
+- **MCP Audit status:** every `/mcpAudit` write now carries `outcome ∈ {ok, pending, fail}` (`AUDIT_FIELDS`/`auditRow` in `functions/skillsMcp/stepUpRules.js`). New failure rows were added for `install_skill` / `get_install_files` (every gate state) / `get_skill` not found / `search` with 0 results / `serveDownload`'s two 410s — an audit-write failure never changes a tool's actual response (best-effort, same as before). `download_refused` reasons from `tokenRules.checkToken` are mapped to short Thai; an unknown reason passes through raw.
+  - ⚠️ **"รอผู้ใช้กดยืนยัน" (pending) means the EMPLOYEE has not yet opened the approve link and pressed "Allow install" in their browser — it is not an approver queue.** `install_request` starts `pending`; client-side `resolveAuditStatuses`/`filterAuditRows` (`src/lib/mcpAudit.js`) resolves it against later rows with the same `requestId`: `install_approved`/ok `install_files` → ok; `install_denied` → fail; no follow-up and older than `REQUEST_TTL_MS` (15 min, mirrors `stepUpRules.js`) → fail "คำขอหมดอายุ"; otherwise stays pending.
+  - 🔴 **Resolve before filtering, not after.** `mcpAuditReport` still accepts a server-side `action` filter, but `McpAuditReport.jsx` no longer sends it — `filterAuditRows` resolves every loaded row's status first, *then* applies the Action/Status/Skill filters client-side. Filtering before resolving (the first cut of this feature) made an approved request look expired whenever its `install_approved` row didn't match the Action filter too.
+  - Old rows (written before `outcome` existed) are derived from their `result` text (`"N found"`→ok, `"0 found"`/`"not found"`→fail, etc.) — same `auditStatus` function handles both.
+- **`usageReport` redeploy:** no code change — the MCP-install rows (§51) were already there, just not live. Lesson: a function with no `functions/CLAUDE.md` entry for its own last-deploy date is easy to miss when scoping later deploys; ⚠️ always check `functions:list`/Cloud Run `updateTime`, not just `functions/index.js`, when a feature "exists in code" but isn't showing in production.
+- **Files:** `src/lib/inbox.js`, `src/components/InboxModal.jsx` · `functions/skillsMcp/stepUpRules.js`, `handler.js`, `functions/index.js` (`decideInstall`, `serveDownload`, `mcpAuditReport`) · `src/lib/mcpAudit.js`, `src/components/McpAuditReport.jsx`.
+- **Verify:** `node functions/verify-inbox.cjs` · `verify-mcp-stepup.cjs` · `verify-skills-mcp.cjs` · `verify-mcp-oauth.cjs` · `npm run build`.
+- **Release — done 2026-12-18:** no `firestore.rules` change (`/mcpAudit` stays server-only/default-deny). Scoped `firebase deploy --only functions:usageReport,functions:skillsMcp,functions:mcpAuditReport,functions:decideInstall` (Cloud Run invoker checked, §9) + hosting, both sites. Prod hosting backed up first to channel `prod-backup-audit`.
+- **Not done / deferred:** Link/Assessment row dates in the Inbox fall back through a chain of best-guess fields (no dedicated date field exists for those two request kinds) · noisy repeat `fail` rows while an AI tool polls `get_install_files` before the employee has approved (matches the design, just verbose for an admin reading the log).
