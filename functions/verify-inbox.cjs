@@ -215,6 +215,12 @@ eq(I.inboxQueueCount([{ ...inB('y'), createdBy: 'ap' }, inB('z')], [], [], [], v
   eq([...new Set(all.map((x) => x.kind))].sort(), ['assessment', 'deploy', 'link', 'new', 'rename'], 'queueItems covers every kind');
   eq(all[0].kind, 'assessment', 'queueItems newest first');
   eq(I.inboxQueueItems([], [], [], [], vAd2, []), [], 'queueItems empty');
+  const dupSk = { id: 'sk', agentName: 'SK', approvalStatus: 'pending', approveArea: [A], linkSuggestion: { status: 'pending', agentId: 'g1' } };
+  const dupArgs = [[dupSk], [], [], [dupSk, ...ag], vAd2, []];
+  const dupItems = I.inboxQueueItems(...dupArgs);
+  eq([new Set(dupItems.map((x) => x.key)).size === dupItems.length, dupItems.length === I.inboxQueueCount(...dupArgs)], [true, true], 'queueItems keys unique even when a skill is in both lists; length still equals count');
+  const areaEmptyArgs = [[inB('only-b')], [], [], [], vAp, []];
+  eq([pq.queueAreaEmptyForApprover([inB('only-b')], vAp), I.inboxQueueItems(...areaEmptyArgs).length, I.inboxQueueCount(...areaEmptyArgs)], [true, 0, 0], 'approver with areas but nothing pending in them: items and count agree (0)');
 }
 eq([I.showToApprove(vFull, 0), I.showToApprove(v0, 0), I.showToApprove(v0, 2)], [true, false, true], 'showToApprove');
 eq([I.inboxBadgeCount({ unreadCount: 2, queueCount: 3 }), I.inboxBadgeCount({ unreadCount: 0, queueCount: 0 })], [5, 0], 'inboxBadgeCount');

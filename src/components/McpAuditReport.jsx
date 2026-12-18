@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
-import { ACTION_LABEL, STATUS_LABEL, auditCsv, bangkokStamp, resolveAuditStatuses } from '../lib/mcpAudit';
+import { ACTION_LABEL, STATUS_LABEL, auditCsv, bangkokStamp, filterAuditRows } from '../lib/mcpAudit';
 import { failMsg } from '../lib/copy';
 import '../styles/UsageReport.css';
 
@@ -23,19 +23,14 @@ export default function McpAuditReport() {
 
   const load = useCallback(() => {
     setData(null); setError('');
-    httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'mcpAuditReport')({ from, to, email, action })
+    httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'mcpAuditReport')({ from, to, email })
       .then((r) => setData(r.data))
       .catch((e) => setError(failMsg('โหลดข้อมูล MCP audit', e)));
-  }, [from, to, email, action]);
+  }, [from, to, email]);
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
-  // Resolve against ALL loaded rows (a request's approval may be filtered out of the visible list), then filter.
-  const rows = useMemo(() => {
-    const q = skill.trim().toLowerCase();
-    const all = data?.rows || [];
-    const sts = resolveAuditStatuses(all);
-    return all.map((r, i) => ({ ...r, _st: sts[i] })).filter((r) => (!q || `${r.agentName} ${r.agentId}`.toLowerCase().includes(q)) && (!status || r._st.kind === status));
-  }, [data, skill, status]);
+  // Action/Skill/Status are filtered here, AFTER statuses are resolved over every loaded row.
+  const rows = useMemo(() => filterAuditRows(data?.rows, { action, status, skill }), [data, action, status, skill]);
 
   const exportCsv = () => {
     const blob = new Blob(['﻿', auditCsv(rows)], { type: 'text/csv;charset=utf-8' });

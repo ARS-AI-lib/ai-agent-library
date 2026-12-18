@@ -178,6 +178,8 @@ export function inboxQueueItems(pending, deployRequests, renameReqs, agents, v, 
     items.push({ key: `assessment:${r.id}`, kind: 'assessment', title: agent.agentName || '(untitled)', by: r.requestedBy || '', at: r.createdAt || r.requestedAt || null });
   }
   const ms = (x) => toJsDate(x)?.getTime() || 0;
+  const seen = new Map();   // the same skill can sit in both `agents` and `pending` -> keep React keys unique
+  for (const it of items) { const n = seen.get(it.key) || 0; seen.set(it.key, n + 1); if (n) it.key = `${it.key}#${n}`; }
   return items.sort((x, y) => ms(y.at) - ms(x.at));
 }
 

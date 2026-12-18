@@ -91,7 +91,7 @@ eq(st({ action: 'search', result: '0 found' }), { kind: 'fail', label: 'ไม�
 eq(st({ action: 'get', result: 'not found' }).reason, 'ไม่พบรายการ', 'OLD get not found');
 eq(st({ action: 'install_request', result: 'pkg' }).kind, 'pending', 'OLD install_request is pending');
 eq(st({ action: 'install_denied', result: '' }), { kind: 'fail', label: 'ไม่สำเร็จ', reason: 'ผู้ใช้ปฏิเสธ' }, 'OLD install_denied');
-eq(['already used', 'expired', 'unknown link', 'token revoked'].map((x) => st({ action: 'download_refused', result: x }).reason), ['ลิงก์ถูกใช้ไปแล้ว', 'ลิงก์หมดอายุ', 'ไม่รู้จักลิงก์นี้', 'token revoked'], 'OLD download_refused reasons');
+eq(['already used', 'expired', 'unknown link', 'token revoked'].map((x) => st({ action: 'download_refused', result: x }).reason), ['ลิงก์ถูกใช้ไปแล้ว', 'ลิงก์หมดอายุ', 'ไม่รู้จักลิงก์นี้', 'token ถูกยกเลิกแล้ว'], 'OLD download_refused reasons');
 
 // approval page wiring (Task 4)
 const fsx = require('fs'); const pth = require('path');
@@ -116,6 +116,20 @@ eq(['Allow install', 'Deny', 'needs-recent-signin', 'reauthenticateWithPopup', '
   eq(res([{ action: 'install_request', email: 'a@arise.tech', requestId: 'ir_2', atMs: T - 30 * MIN, result: 'pkg' }])[0][0], 'fail', 'old-shape request (no outcome) older than 15 min -> expired');
   eq(res([{ action: 'install_request', requestId: 'ir_2', atMs: T - MIN, result: 'pkg' }])[0][0], 'pending', 'old-shape recent request -> pending');
   eq(res([{ action: 'install_request', outcome: 'fail', result: 'x', atMs: T - 99 * MIN }])[0][0], 'fail', 'a fail request row is untouched');
+}
+{
+  const T = Date.parse('2026-12-18T05:00:00Z'); const MIN = 60e3;
+  const rows = [
+    { action: 'install_request', outcome: 'pending', email: 'a@arise.tech', requestId: 'ir_1', agentId: 's1', atMs: T - 40 * MIN },
+    { action: 'install_approved', outcome: 'ok', email: 'a@arise.tech', requestId: 'ir_1', agentId: 's1', atMs: T - 39 * MIN },
+    { action: 'search', outcome: 'ok', email: 'a@arise.tech', atMs: T - 10 * MIN },
+  ];
+  const f = AU.filterAuditRows(rows, { action: 'install_request' }, T);
+  eq(f.map((r) => [r.action, r._st.kind]), [['install_request', 'ok']], 'Action filter after resolve: approved request stays ok');
+  eq(AU.filterAuditRows(rows, { status: 'ok' }, T).length, 3, 'status filter ok keeps all three');
+  eq(AU.filterAuditRows(rows, { skill: 's1' }, T).length, 2, 'skill filter');
+  eq(['unknown token', 'token revoked', 'token expired', 'account has no access', 'account is not a company account', 'weird'].map((x) => AU.auditStatus({ action: 'download_refused', outcome: 'fail', result: x }).reason),
+    ['ไม่รู้จัก token นี้', 'token ถูกยกเลิกแล้ว', 'token หมดอายุ', 'บัญชีไม่มีสิทธิ์เข้าใช้', 'ไม่ใช่บัญชีองค์กร', 'weird'], 'token-check reasons mapped to Thai, unknown passes through');
 }
 console.log(fails ? `\n${fails} FAILED` : '\n✓ all mcp-stepup cases pass');
 process.exit(fails ? 1 : 0);

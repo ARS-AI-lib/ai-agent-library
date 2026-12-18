@@ -9,7 +9,10 @@ export const AUDIT_CSV_HEADERS = ['Time (Bangkok)', 'Action', 'Email', 'Client',
 
 // Status column (2026-12-18). New rows carry `outcome`; OLD rows (before it existed) are derived from action + result.
 export const STATUS_LABEL = { ok: 'สำเร็จ', pending: 'รอผู้ใช้กดยืนยัน', fail: 'ไม่สำเร็จ' };
-const REASON_TH = { 'already used': 'ลิงก์ถูกใช้ไปแล้ว', expired: 'ลิงก์หมดอายุ', 'unknown link': 'ไม่รู้จักลิงก์นี้', 'not found': 'ไม่พบรายการ' };
+const REASON_TH = { 'already used': 'ลิงก์ถูกใช้ไปแล้ว', expired: 'ลิงก์หมดอายุ', 'unknown link': 'ไม่รู้จักลิงก์นี้', 'not found': 'ไม่พบรายการ',
+  // checkToken reasons (functions/skillsMcp/tokenRules.js)
+  'unknown token': 'ไม่รู้จัก token นี้', 'token revoked': 'token ถูกยกเลิกแล้ว', 'token expired': 'token หมดอายุ',
+  'account has no access': 'บัญชีไม่มีสิทธิ์เข้าใช้', 'account is not a company account': 'ไม่ใช่บัญชีองค์กร' };
 const shortReason = (t) => { const s = String(t || '').trim(); return s.length > 60 ? `${s.slice(0, 59)}…` : s; };
 
 // Same number as REQUEST_TTL_MS in functions/skillsMcp/stepUpRules.js (an install request stays open 15 min).
@@ -73,4 +76,17 @@ export function auditCsv(rows, nowMs = Date.now()) {
     bangkokStamp(r.atMs), ACTION_LABEL[r.action] || r.action, r.email, r.clientName, r.agentName, r.agentId, r.query, r.requestId, st.label, st.reason, r.result,
   ].map((v) => csvCell(safe(v))).join(',')); });
   return lines.join('\n');
+}
+
+/**
+ * Status + Skill + Action filters for the report. Statuses are resolved over ALL loaded rows FIRST, so an
+ * install_request still sees its later install_approved row even when Action = install_request.
+ * Returns rows with `_st` attached.
+ */
+export function filterAuditRows(rows, { action = '', status = '', skill = '' } = {}, nowMs = Date.now()) {
+  const all = rows || [];
+  const sts = resolveAuditStatuses(all, nowMs);
+  const q = String(skill).trim().toLowerCase();
+  return all.map((r, i) => ({ ...r, _st: sts[i] }))
+    .filter((r) => (!action || r.action === action) && (!q || `${r.agentName} ${r.agentId}`.toLowerCase().includes(q)) && (!status || r._st.kind === status));
 }
