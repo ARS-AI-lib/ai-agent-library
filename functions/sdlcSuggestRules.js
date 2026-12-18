@@ -43,6 +43,17 @@ function validateSuggestion(raw, catalog) {
   };
 }
 
+// One stored entry: numbered ids -> "<id> <name>", name-keyed processes -> just the name.
+function mappingEntry(p) { return /^\d/.test(p.id) ? `${p.id} ${p.name}` : p.name; }
+
+function processIdFromEntry(entry, catalog) {
+  const e = str(entry);
+  const m = /^(\d+\.\d+[A-Za-z]?)/.exec(e);
+  if (m) return m[1];
+  for (const p of catalog.processes.values()) if (lc(p.name) === lc(e)) return p.id;
+  return null;
+}
+
 // Returns plain Firestore field values. A `null` value means "delete this field":
 // the caller maps null -> FieldValue.delete(). Never touches approveArea.
 function buildMappingWrite(choice, catalog, { by, at } = {}) {
@@ -54,6 +65,7 @@ function buildMappingWrite(choice, catalog, { by, at } = {}) {
     };
   }
   const ids = (choice && choice.processes) || [];
+  if (!ids.length) throw new Error('buildMappingWrite: no processes and no notApplicable');
   const procs = ids.map((id) => {
     const p = catalog.processes.get(id);
     if (!p) throw new Error(`unknown process ${id}`);
@@ -62,7 +74,7 @@ function buildMappingWrite(choice, catalog, { by, at } = {}) {
   const stages = [];
   for (const p of procs) if (p.stage && !stages.includes(p.stage)) stages.push(p.stage);
   return {
-    sdlcProcessMapping: procs.map((p) => `${p.id} ${p.name}`).join(', '),
+    sdlcProcessMapping: procs.map(mappingEntry),
     useCase: choice.useCase ? [choice.useCase] : [],
     sdlcStage: stages,
     sdlcNotApplicable: null, // setting a process clears the marker
@@ -136,4 +148,4 @@ function splitBatches(items, size) {
   return out;
 }
 
-module.exports = { checkSuggestInput, splitBatches, VERDICTS, validateSuggestion, buildMappingWrite, canReviewSdlc, needsSdlcReview, contentHash };
+module.exports = { checkSuggestInput, splitBatches, VERDICTS, validateSuggestion, buildMappingWrite, mappingEntry, processIdFromEntry, canReviewSdlc, needsSdlcReview, contentHash };

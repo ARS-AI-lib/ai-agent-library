@@ -59,10 +59,12 @@ t('currentFits boolean|null', () => {
   assert.strictEqual(R.validateSuggestion({ verdict: 'unsure', currentFits: 'yes' }, catalog).currentFits, null);
 });
 
+catalog.processes.set('Incident Management', { id: 'Incident Management', name: 'Incident Management', stage: 'Operate' });
+catalog.processes.set('CI_CD Pipeline Development', { id: 'CI_CD Pipeline Development', name: 'CI/CD Pipeline Development', stage: 'Build' });
 const meta = { by: 'u@arise.tech', at: 'NOW' };
 t('mapping string + stage union', () => {
   const w = R.buildMappingWrite({ processes: ['2.2', '2.3'], useCase: 'Write epics' }, catalog, meta);
-  assert.strictEqual(w.sdlcProcessMapping, '2.2 High-Level User Story Development, 2.3 Detailed Story Refinement');
+  assert.deepStrictEqual(w.sdlcProcessMapping, ['2.2 High-Level User Story Development', '2.3 Detailed Story Refinement']);
   assert.deepStrictEqual(w.sdlcStage, ['Plan', 'Design']);
   assert.deepStrictEqual(w.useCase, ['Write epics']);
   assert.strictEqual(w.sdlcNotApplicable, null);
@@ -78,6 +80,27 @@ t('not-applicable clears three fields', () => {
   assert.strictEqual(w.sdlcProcessMapping, null);
   assert.strictEqual(w.useCase, null);
   assert.deepStrictEqual(w.sdlcNotApplicable, { workType: 'Other', reason: 'r', by: meta.by, at: meta.at });
+});
+t('name-keyed entries', () => {
+  const w = R.buildMappingWrite({ processes: ['CI_CD Pipeline Development', '2.2'] }, catalog, meta);
+  assert.deepStrictEqual(w.sdlcProcessMapping, ['CI/CD Pipeline Development', '2.2 High-Level User Story Development']);
+  assert.strictEqual(R.mappingEntry(catalog.processes.get('Incident Management')), 'Incident Management');
+});
+t('processIdFromEntry', () => {
+  assert.strictEqual(R.processIdFromEntry('4.1 High-level Design', catalog), '4.1');
+  assert.strictEqual(R.processIdFromEntry('ci/cd pipeline development', catalog), 'CI_CD Pipeline Development');
+  assert.strictEqual(R.processIdFromEntry('Nope', catalog), null);
+});
+t('empty choice throws', () => assert.throws(() => R.buildMappingWrite({ processes: [] }, catalog, meta), /no processes/));
+t('stale input stage ignored', () => {
+  const w = R.buildMappingWrite({ processes: ['2.2'], sdlcStage: ['Old'] }, catalog, meta);
+  assert.deepStrictEqual(w.sdlcStage, ['Plan']);
+});
+t('unsure keeps processes/useCase', () => {
+  const r = R.validateSuggestion({ verdict: 'unsure', processes: [{ id: '2.2', confidence: 40 }], useCase: 'Write epics' }, catalog);
+  assert.strictEqual(r.verdict, 'unsure');
+  assert.strictEqual(r.processes.length, 1);
+  assert.strictEqual(r.useCase, 'Write epics');
 });
 t('unknown process id in choice throws', () => assert.throws(() => R.buildMappingWrite({ processes: ['9.9'] }, catalog, meta)));
 
