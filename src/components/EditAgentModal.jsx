@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '../lib/toast';
-import { doc, addDoc, updateDoc, collection, getDocs, serverTimestamp } from 'firebase/firestore';
+import { doc, addDoc, updateDoc, collection, getDocs, serverTimestamp, deleteField } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { isInternalOrExternal, isSkill, getType } from '../lib/tier';
 import { splitRoles, uniq, pairedSubSkills, childSkillIdList, extractProcessId, processLabel, canUpdateProgress, canEditDetails, canEditSDLC, canEditApproveArea, canEditCategory, canEditOwner, canEditReadyToUseFields, agentUseCaseNames, isValidTeamName, isWorkflow } from '../lib/agentUtils';
@@ -393,6 +393,8 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
           sdlcStage: [...form.sdlcStage],
           sdlcProcessMapping: [...form.sdlcProcessMapping],
           useCase: [...form.useCase],
+          // A process was set: the "Not in SDLC" confirmation no longer applies.
+          ...(form.sdlcProcessMapping.size > 0 ? { sdlcNotApplicable: deleteField() } : {}),
           updatedAt: serverTimestamp(),
         });
       }

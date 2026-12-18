@@ -24,7 +24,7 @@ const TOOL_DECLARATIONS = [
         scope: { type: Type.STRING, description: '"Internal" | "External"' },
         sdlcStage: { type: Type.ARRAY, items: { type: Type.STRING } },
         sdlcProcessMapping: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'process id เช่น "2.2"' },
-        sdlcMapped: { type: Type.STRING, description: '"mapped" | "unmapped" — unmapped = เฉพาะ Agent/Skill ที่ยังไม่ได้ผูกกับ SDLC process ใดเลย · ใช้ตอบ "ตัวไหนยังไม่ได้ผูก process" และใช้คู่กับ query_sdlc({withAgentCounts:true,onlyGaps:true}) เพื่อหาว่าของที่มีอยู่แล้วเอาไปปิด gap ไหนได้บ้าง' },
+        sdlcMapped: { type: Type.STRING, description: '"mapped" | "unmapped" — unmapped = เฉพาะ Agent/Skill ที่ยังไม่ได้ผูกกับ SDLC process ใดเลย (ตัวที่มี sdlcNotApplicable = ยืนยันแล้วว่าอยู่นอก SDLC โดยตั้งใจ ไม่นับ) · ใช้ตอบ "ตัวไหนยังไม่ได้ผูก process" และใช้คู่กับ query_sdlc({withAgentCounts:true,onlyGaps:true}) เพื่อหาว่าของที่มีอยู่แล้วเอาไปปิด gap ไหนได้บ้าง' },
         category: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'ชื่อหมวดหมู่ (Category) เช่น "Investment", "Design & UI", "Software Development" — หมวดตามโดเมนงาน 1 ตัวอยู่ได้หลายหมวด ใช้ตอบ "หมวด X มีอะไรบ้าง"' },
         useCase: { type: Type.ARRAY, items: { type: Type.STRING }, description: 'ชื่อ use case (เลือกได้หลายอัน — agent อาจผูกกับ use case มากกว่า 1 อัน)' },
         keyword: { type: Type.STRING },

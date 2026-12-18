@@ -236,7 +236,7 @@ service cloud.firestore {
         // committee and creator-by-email. Written as its own single-field-group
         // update by EditAgentModal so this branch matches exactly. Frozen once a
         // deployment request is filed, same as the detail edits.
-        || (affectedKeys().hasOnly(['sdlcStage', 'sdlcProcessMapping', 'useCase', 'updatedAt'])
+        || (affectedKeys().hasOnly(['sdlcStage', 'sdlcProcessMapping', 'useCase', 'sdlcNotApplicable', 'updatedAt'])
             && (userRole() in ['staff', 'approver', 'admin'] || resource.data.createdBy == request.auth.uid)
             && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved']))
         // approveArea (2026-08-10, narrowed 2026-08-11): split into its OWN

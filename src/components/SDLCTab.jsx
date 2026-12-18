@@ -3,7 +3,7 @@ import { collection, getDocs } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { agentStatus, ST_DEF, progressBucket } from '../lib/status';
 import { getType, getTier, TIER_DEF } from '../lib/tier';
-import { uniq, splitRoles, relationshipLabel, fmtDate, extractProcessId, agentProcessIds, agentUseCaseNames } from '../lib/agentUtils';
+import { uniq, splitRoles, relationshipLabel, fmtDate, extractProcessId, agentProcessIds, agentUseCaseNames, isSdlcNotApplicable } from '../lib/agentUtils';
 import MultiSelect from './MultiSelect';
 import Dropdown from './Dropdown';
 import LibraryTitle from './LibraryTitle';
@@ -200,8 +200,12 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
   // views attach agents by different keys (process id vs useCase name).
   const nonSdlcBoard = useMemo(() => {
     const procIdSet = new Set(processes.map((p) => p.id));
-    return visAgents.filter((a) => !agentProcessIds(a).some((id) => procIdSet.has(id)));
+    return visAgents.filter((a) => !agentProcessIds(a).some((id) => procIdSet.has(id)) && !isSdlcNotApplicable(a));
   }, [visAgents, processes]);
+  // Confirmed outside the SDLC on purpose: not "missing", counted on their own.
+  const notSdlcCount = useMemo(
+    () => visAgents.filter((a) => isSdlcNotApplicable(a) && !agentProcessIds(a).length).length,
+    [visAgents]);
 
   // UC view splits its leftover agents into two distinct groups (2026-07-xx —
   // "Non-SDLC" was misleadingly catching agents that DO have a real Stage/
@@ -285,7 +289,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
       >
         <div className="aproc-num">Non-SDLC</div>
         <div className="aproc-name">Agent / Skill not mapped to an SDLC process — not shown in the table above</div>
-        <div className="aproc-count">{STATUS_ICON[dominant]} {ags.length} total{breakdown ? ` · ${breakdown}` : ''}</div>
+        <div className="aproc-count">{STATUS_ICON[dominant]} {ags.length} total{breakdown ? ` · ${breakdown}` : ''}{notSdlcCount > 0 ? ` · Not SDLC: ${notSdlcCount}` : ''}</div>
       </div>
     );
   }
@@ -365,7 +369,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
           </div>
         ))}
       </div>
-      {nonSdlcBoard.length > 0 && <NonSdlcBoardCard />}
+      {(nonSdlcBoard.length > 0 || notSdlcCount > 0) && <NonSdlcBoardCard />}
       </>
     );
   }

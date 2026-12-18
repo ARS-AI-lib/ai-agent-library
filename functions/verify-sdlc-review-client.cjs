@@ -63,4 +63,23 @@ t('batchDone', () => {
   assert.strictEqual(m.batchDone(5, {}), 5);          // empty results with error
   assert.strictEqual(m.batchDone(5, undefined), 5);
 });
+
+// Task 8: not-in-SDLC helper + skills.js query_library filter
+{
+  const au = loadEsm('agentUtils.js');
+  const na = { sdlcNotApplicable: { workType: 'X', reason: 'r' } };
+  assert.strictEqual(typeof au.isSdlcNotApplicable, 'function');
+  assert.strictEqual(au.isSdlcNotApplicable(na), true);
+  assert.strictEqual(au.isSdlcNotApplicable({}), false);
+  assert.strictEqual(au.isSdlcNotApplicable({ sdlcNotApplicable: null }), false);
+  assert.strictEqual(au.isSdlcNotApplicable(null), false);
+  const sk = fs.readFileSync(path.join(SRC, 'skills.js'), 'utf8');
+  assert.ok(/sdlcMapped === 'unmapped' && \(agentProcessIds\(a\)\.length > 0 \|\| isSdlcNotApplicable\(a\)\)/.test(sk), 'unmapped excludes not-SDLC');
+  assert.ok(/sdlcMapped === 'mapped' && agentProcessIds\(a\)\.length === 0/.test(sk));
+  assert.ok(/live\.filter\(\(a\) => agentProcessIds\(a\)\.length === 0 && !isSdlcNotApplicable\(a\)\)/.test(sk), 'gap-match unmapped excludes not-SDLC');
+  assert.ok(/sdlcNotApplicable/.test(fs.readFileSync(path.join(__dirname, 'chatPrompt.js'), 'utf8')));
+  assert.ok(/'sdlcNotApplicable'/.test(fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8')));
+  assert.ok(/sdlcNotApplicable: deleteField\(\)/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'EditAgentModal.jsx'), 'utf8')));
+  n++;
+}
 console.log(`${n} passed`);

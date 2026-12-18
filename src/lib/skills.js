@@ -21,7 +21,7 @@ import { findConnectionSuggestions } from './connections';
 import { getType, getTier, isInternalOrExternal } from './tier';
 import { agentStatus, ST_DEF } from './status';
 import { agentApproveAreas, PROCESS_AREA } from './approveAreas';
-import { splitRoles, agentProcessIds, agentUseCaseNames, agentCategories } from './agentUtils';
+import { splitRoles, agentProcessIds, agentUseCaseNames, agentCategories, isSdlcNotApplicable } from './agentUtils';
 
 function norm(s) {
   return (Array.isArray(s) ? s.join(' ') : (s || '')).toString().toLowerCase().trim();
@@ -410,7 +410,7 @@ export const SKILLS = {
         scope: '"Internal" | "External" (optional)',
         sdlcStage: 'array of SDLC stage names (optional, requires ctx.processes)',
         sdlcProcessMapping: 'array of process ids e.g. "2.2" (optional)',
-        sdlcMapped: '"mapped" | "unmapped" (optional) — unmapped = เอาเฉพาะตัวที่ยังไม่ได้ผูกกับ SDLC process ใดเลย, mapped = เฉพาะตัวที่ผูกแล้ว ใช้ตอบ "Agent/Skill ตัวไหนยังไม่ได้ผูก process" และใช้คู่กับ query_sdlc(onlyGaps) เพื่อหาว่าของที่มีอยู่แล้วเอาไปปิด gap ไหนได้',
+        sdlcMapped: '"mapped" | "unmapped" (optional) — unmapped = เอาเฉพาะตัวที่ยังไม่ได้ผูกกับ SDLC process ใดเลย, mapped = เฉพาะตัวที่ผูกแล้ว ตัวที่มี sdlcNotApplicable = ยืนยันแล้วว่าอยู่นอก SDLC โดยตั้งใจ จึงไม่นับเป็น unmapped · ใช้ตอบ "Agent/Skill ตัวไหนยังไม่ได้ผูก process" และใช้คู่กับ query_sdlc(onlyGaps) เพื่อหาว่าของที่มีอยู่แล้วเอาไปปิด gap ไหนได้',
         category: 'array of category names (optional) — หมวดโดเมนงาน เช่น "Investment", "Design & UI" — matches if the agent has ANY of these',
         useCase: 'array of use case name strings (optional) — matches if the agent has ANY of these',
         keyword: 'string — free-text search across name/owner/description/ability/role (optional)',
@@ -486,7 +486,7 @@ export const SKILLS = {
         // of the things we ALREADY own are floating unattached and might cover
         // one of those gaps. Measured at the time: 116 of 243 live entries
         // carry no process mapping, against 29 of 58 processes with no agent.
-        if (sdlcMapped === 'unmapped' && agentProcessIds(a).length > 0) return false;
+        if (sdlcMapped === 'unmapped' && (agentProcessIds(a).length > 0 || isSdlcNotApplicable(a))) return false;
         if (sdlcMapped === 'mapped' && agentProcessIds(a).length === 0) return false;
         if (stageProcessIds) {
           const ids = agentProcessIds(a);
@@ -645,7 +645,7 @@ export const SKILLS = {
       const gaps = processes.filter((p) => !countByProcess[p.id]);
 
       // Only entries that are actually free to be attached somewhere.
-      const unmapped = live.filter((a) => agentProcessIds(a).length === 0);
+      const unmapped = live.filter((a) => agentProcessIds(a).length === 0 && !isSdlcNotApplicable(a));
 
       const matched = [];
       const noCandidate = [];
