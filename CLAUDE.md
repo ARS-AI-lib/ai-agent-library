@@ -2100,3 +2100,26 @@ Why: uploaded files kept whatever the uploader named them (Thai, `[ ] ( ) &`, co
 - **Rename approval carries the file name (2026-12-18):** `decideRenameRequest` now also renames `endpointFile.name`, the history row of the current file (matched by `storagePath`) and a workflow's member copies in the same batch (`planRenameForNewName`); a workflow MEMBER's own rename leaves the file alone (its name belongs to the workflow). The request doc records `fileRenamedTo`. Pre-existing: `verify-rename-cascade.cjs` fails on live data (it froze "no workflows / childSkillIds yet", same drift as `verify-child-links`) — fails identically without this change.
 - Upload modal clears a picked file when the selected item changes. Scoped deploy now: `functions:attachEndpointFile,decideRenameRequest` + hosting.
 
+
+---
+
+## 57. Duplicate check: same-team versioning + approver overlap view (2026-12-18)
+
+Spec `docs/superpowers/specs/2026-12-18-duplicate-same-team-design.md` · plan `docs/superpowers/plans/2026-12-18-duplicate-same-team.md`. (§56 is used by the SDLC feature on another branch.)
+
+- **Why:** in Dec 2026 BA Power up, api-doc-generator and qa-ba-review passed the duplicate check at 75-85% against items of the **same team**. Those are usually new versions of an existing item, but the old rule only asked for a written reason at >= 80 and gave no way to say "this is a version".
+- **Decision table** (single source `src/lib/dupBlock.js`, `duplicateBlock(..., {sameTeam})`):
+
+  | Case | Result |
+  |---|---|
+  | `clear_duplicate >= 70` or `overall_risk` high | **Hard block** (unchanged) |
+  | same-team `likely_overlap >= 70` (`SAME_TEAM_OVERLAP`) | Submitter must choose: **new version** (opens the existing item, no new registration) or **new item** (written reason >= 20 chars, stored at `analysisResult.sameTeamOverlap`) |
+  | different-team `likely_overlap >= 80` | Written reason as before (`analysisResult.overlapJustification`) |
+  | below the thresholds | No prompt |
+
+- **"Same team"** (`isSameTeamCandidate`): the existing item's `owner` equals the draft owner (trimmed, case-insensitive) **or** the submitter's email is in the existing item's `creatorEmails`; the existing item must be approved and not archived. A candidate not found in `allAgents`, or not visible to the submitter, is treated as different team (no crash).
+- **Approver view** (`PendingApprovalModal`): up to 3 overlaps >= 70 (`topOverlaps`) on the row, a "Same team" pill, and **Use existing instead**, which pre-fills the reject reason with the existing item's `?agent=` link (`mergeUseExisting`) and never overwrites text already typed. The link lives in the reason text; no new field. A row with no `analysisRuns` doc shows nothing.
+- **Files:** `src/lib/dupBlock.js` · `src/components/PreRegModal.jsx` (choice UI; `onOpenAgent` wired from `App.jsx` / `WorkshopPage`) · `src/components/PendingApprovalModal.jsx` · `src/styles/DupSameTeam.css` (prefix `.dsm-`) · `functions/verify-dup-same-team.cjs`.
+- **Verify:** `node functions/verify-dup-same-team.cjs`, then `npm run build`.
+- **Release:** hosting only. No `firestore.rules` and no functions change. Deploy to the test site first (`scripts/deploy-test.sh web`), ask before production.
+- **Not done:** the click path was not exercised in a browser; an existing item the AI did not list as a candidate is not offered; duplicate item names can resolve to the wrong agent; the two thresholds (70 / 80) are not tuned with the eval.
