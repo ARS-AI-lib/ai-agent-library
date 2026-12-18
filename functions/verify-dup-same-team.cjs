@@ -5,7 +5,7 @@ function loadEsm(file) {
   const decls = [...code.matchAll(/^(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
   return new Function(`${code}\n;return { ${[...new Set(decls)].join(', ')} };`)();
 }
-const { duplicateBlock, isSameTeamCandidate } = loadEsm('dupBlock.js');
+const mod = loadEsm('dupBlock.js'); const { duplicateBlock, isSameTeamCandidate } = mod;
 let pass = 0, fail = 0;
 const t = (n, c) => { if (c) pass++; else { fail++; console.log('FAIL', n); } };
 const A = (o) => ({ approvalStatus: 'approved', archived: false, creatorEmails: [], ...o });
@@ -47,4 +47,19 @@ d = duplicateBlock(two([{ agentName: 'X', confidence: 71, verdict: 'likely_overl
 t('higher same-team wins', d.sameTeamCandidate.agentName === 'X2');
 d = duplicateBlock(r('X', 75), (n) => n === 'X', { sameTeam: () => true });
 t('archived via callback, sameTeam true -> no choice', !d.needsVersionChoice);
+const { topOverlaps } = mod;
+{
+  const reg = { A: { id: 'a' }, B: { id: 'b' }, C: { id: 'c' }, D: { id: 'd' }, E: { id: 'e' }, S: { id: 's' }, Z: { id: 'z' } };
+  const ctx = { selfName: 'S', isArchived: (n) => n === 'Z', findAgent: (n) => reg[n] || null };
+  const cs = [
+    { agentName: 'A', confidence: 90, verdict: 'clear_duplicate' }, { agentName: 'B', confidence: 75, verdict: 'likely_overlap' },
+    { agentName: 'C', confidence: 69, verdict: 'likely_overlap' }, { agentName: 'D', confidence: 80, verdict: 'similar' },
+    { agentName: 'S', confidence: 99, verdict: 'clear_duplicate' }, { agentName: 'Z', confidence: 95, verdict: 'clear_duplicate' },
+    { agentName: 'Gone', confidence: 95, verdict: 'clear_duplicate' }, { agentName: 'E', confidence: 72, verdict: 'likely_overlap' }];
+  const o = topOverlaps(cs, ctx);
+  t('top: filters+sorts', o.map((x) => x.name).join() === 'A,B,E');
+  t('top: carries agent', o[0].agent.id === 'a' && o[0].confidence === 90);
+  t('top: max', topOverlaps(cs, ctx, 2).length === 2);
+  t('top: bad input', topOverlaps(undefined, ctx).length === 0 && topOverlaps(null, {}).length === 0);
+}
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

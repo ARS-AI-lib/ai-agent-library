@@ -17,6 +17,9 @@ import useEscapeKey from '../hooks/useEscapeKey';
 import { failMsg } from '../lib/copy';
 import Hint from './Hint';
 import { goToField } from '../lib/formFocus';
+import { topOverlaps } from '../lib/dupBlock';
+import { shareUrl } from '../lib/deepLink';
+import '../styles/DupSameTeam.css';
 
 // One .tier-badge-styled chip per area (2026-08-10) — replaces a single
 // comma-joined text span. Area is the field a reviewer actually decides
@@ -239,6 +242,28 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
   );
 
   const visible = useMemo(() => orderPendingForReview(visiblePending(pending, viewer)), [pending, viewer]);
+
+  // Approver overlap view: candidates per pending draft from analysisRuns, loaded once per id (missing doc/error = none).
+  const [runCands, setRunCands] = useState(() => new Map());
+  useEffect(() => {
+    const ids = visible.map((a) => a.id).filter((id) => !runCands.has(id));
+    if (!ids.length) return undefined;
+    let live = true;
+    Promise.all(ids.map((id) => getDoc(doc(db, 'analysisRuns', id))
+      .then((s) => [id, s.exists() ? (s.data()?.result?.candidates || []) : []]).catch(() => [id, []])))
+      .then((rows) => { if (live) setRunCands((m) => { const n = new Map(m); rows.forEach(([id, c]) => n.set(id, c)); return n; }); });
+    return () => { live = false; };
+  }, [visible, runCands]);
+  const overlapsOf = (agent) => topOverlaps(runCands.get(agent.id), {
+    selfName: agent.agentName, isArchived: (n) => !!agentByName(n)?.archived, findAgent: agentByName });
+  const existingNote = (o) => `ขอให้ใช้/ปรับปรุงรายการเดิมแทน: ${o.name} — ${shareUrl(o.agent.id)}`;
+  const UseExisting = ({ agent, overlaps }) => (
+    <select className="dsm-use" value="" aria-label="Use existing instead"
+      onChange={(e) => { const o = overlaps.find((x) => x.name === e.target.value); if (o) setRejectModal({ agent, reason: existingNote(o) }); }}>
+      <option value="">Use existing instead…</option>
+      {overlaps.map((o) => <option key={o.name} value={o.name}>{o.name} {o.confidence}%</option>)}
+    </select>
+  );
 
   // D2 (2026-08-10): an approver whose areas simply have nothing pending
   // right now used to collapse into the EXACT same view as a base "user" tier
@@ -596,6 +621,20 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                   </div>
                 )}
                 <ScreeningSummary agent={agent} config={screeningConfig} />
+                {(() => {
+                  const ov = overlapsOf(agent);
+                  const same = !!agent.analysisResult?.sameTeamOverlap;
+                  if (!ov.length && !same) return null;
+                  return (
+                    <div className="dsm-row">
+                      {same && <span className="dsm-pill">Same team</span>}
+                      {ov.map((o) => (
+                        <button key={o.name} type="button" className="dsm-link" onClick={() => setDetailAgent(o.agent)}>{o.name} {o.confidence}%</button>
+                      ))}
+                      {ov.length > 0 && canApprove(agent) && rejectModal?.agent.id !== agent.id && <UseExisting agent={agent} overlaps={ov} />}
+                    </div>
+                  );
+                })()}
                 {agent.analysisResult?.summary && (
                   <div style={{ fontSize: 11, color: 'var(--tx2)', marginTop: 3, maxWidth: 480, fontStyle: 'italic' }}>
                     "{agent.analysisResult.summary}"
@@ -614,6 +653,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                       onChange={(e) => setRejectModal((m) => ({ ...m, reason: e.target.value }))}
                       placeholder="ระบุเหตุผลเพื่อให้ Creator ปรับแก้และส่งใหม่ได้ เช่น ซ้ำกับ Agent เดิม / ขอบเขตยังไม่ชัดเจน"
                     />
+                    {(() => { const ov = overlapsOf(agent); return ov.length > 0 && <div className="dsm-row"><UseExisting agent={agent} overlaps={ov} /></div>; })()}
                     <div className="queue-actions">
                       <span className="v7-rej-note"><Hint text="ผู้ส่งจะได้รับเหตุผลนี้ผ่านการแจ้งเตือน" /></span>
                       <button className="btn-sm rej" disabled={busyId === agent.id} onClick={() => setRejectModal(null)}>Cancel</button>

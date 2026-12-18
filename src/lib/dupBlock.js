@@ -52,3 +52,15 @@ export function duplicateBlock(aiResult, isArchived = () => false, opts = {}) {
   if (overlap) return { ...out, needsJustification: true, reason: 'overlap', candidate: overlap };
   return out;
 }
+
+// Existing items an approver should compare a pending draft against: overlapping (clear_duplicate / likely_overlap)
+// candidates at >= min, resolved to a live agent, never the draft itself or an archived item. Highest first.
+export function topOverlaps(candidates, { selfName, isArchived = () => false, findAgent = () => null } = {}, max = 3, min = 70) {
+  const seen = new Set();
+  return (Array.isArray(candidates) ? candidates : [])
+    .filter((c) => c && (c.verdict === 'clear_duplicate' || c.verdict === 'likely_overlap') && (c.confidence || 0) >= min)
+    .sort((a, b) => (b.confidence || 0) - (a.confidence || 0))
+    .map((c) => ({ name: c.agentName, confidence: c.confidence, agent: findAgent(c.agentName) }))
+    .filter((o) => o.agent && o.name !== selfName && !isArchived(o.name) && !seen.has(o.name) && seen.add(o.name))
+    .slice(0, max);
+}
