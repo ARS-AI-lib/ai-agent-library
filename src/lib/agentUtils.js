@@ -213,6 +213,13 @@ export function extractProcessId(s) {
   return m ? m[1] : t;
 }
 
+// True when a person confirmed this item is intentionally outside the SDLC
+// (set by applySdlcMapping / the registration panel). Count sites exclude
+// these from "unmapped / no process" but keep them in totals.
+export function isSdlcNotApplicable(agent) {
+  return !!agent && typeof agent.sdlcNotApplicable === 'object' && agent.sdlcNotApplicable !== null;
+}
+
 export function agentProcessIds(agent) {
   if (!agent?.sdlcProcessMapping) return [];
   return String(agent.sdlcProcessMapping).split(',').map(extractProcessId).filter(Boolean);

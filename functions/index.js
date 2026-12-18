@@ -658,6 +658,7 @@ const RATE_LIMITS = {
   notifyEvent: 60,
   // One call per approve click (parent + siblings batched); runaway guard only.
   classifyRoleGroup: 30,
+  suggestSdlc: 30, applySdlcMapping: 30, listSdlcReview: 30,
   manageRoleGroups: 60,
   manageScreeningConfig: 60,
   archiveAssessmentYear: 30,
@@ -2300,6 +2301,48 @@ exports.classifyRoleGroup = onCall(
     return { classified: n, requested: targets.length };
   },
 );
+
+// ── SDLC process suggestion (2026-12-18) ──────────────────────────────
+// Read-only AI step: suggests process(es) / "Not in SDLC" for a draft
+// (registration, never stored) or existing items (review, cached in
+// /sdlcSuggestions). It never writes to an agent — a person confirms.
+const { WORK_TYPES } = require('./sdlcWorkTypes');
+const { runSuggest } = require('./sdlcSuggestRun');
+const { runApply, runList } = require('./sdlcReviewRun');
+const SDLC_CARDS = require('./sdlcProcessCards.json');
+
+async function loadSdlcCatalog() {
+  const [ps, us] = await Promise.all([db.collection('sdlcProcesses').get(), db.collection('sdlcUseCases').get()]);
+  const processes = new Map();
+  ps.docs.forEach((d) => { const x = d.data(); const id = String(x.id || d.id); processes.set(id, { id, name: x.name || '', stage: x.stage || '' }); });
+  const useCasesByProcess = new Map();
+  us.docs.forEach((d) => { const x = d.data(); if (!x.processId || !x.name) return; const l = useCasesByProcess.get(String(x.processId)) || []; if (!l.includes(x.name)) l.push(x.name); useCasesByProcess.set(String(x.processId), l); });
+  return { processes, useCasesByProcess, workTypes: WORK_TYPES };
+}
+
+exports.suggestSdlc = onCall(
+  { cors: true, timeoutSeconds: 120 },
+  async (request) => {
+    requireCompanyUser(request);
+    await enforceRateLimit(request.auth.uid, 'suggestSdlc');
+    return runSuggest({
+      db, ai, request,
+      deps: { HttpsError, serverTimestamp: () => FieldValue.serverTimestamp(), loadCatalog: loadSdlcCatalog, cards: SDLC_CARDS, model: GEN_MODEL },
+    });
+  },
+);
+
+const sdlcReviewDeps = () => ({ HttpsError, serverTimestamp: () => FieldValue.serverTimestamp(), deleteField: () => FieldValue.delete(), loadCatalog: loadSdlcCatalog });
+exports.applySdlcMapping = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
+  requireCompanyUser(request);
+  await enforceRateLimit(request.auth.uid, 'applySdlcMapping');
+  return runApply({ db, request, deps: sdlcReviewDeps() });
+});
+exports.listSdlcReview = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
+  requireCompanyUser(request);
+  await enforceRateLimit(request.auth.uid, 'listSdlcReview');
+  return runList({ db, request, deps: sdlcReviewDeps() });
+});
 
 // ── Role Group Management (2026-09-24) ─────────────────────────────────
 // Admin + committee edit /config/roleGroups from the ☰ menu. Every write goes

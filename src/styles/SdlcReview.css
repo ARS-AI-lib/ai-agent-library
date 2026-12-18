@@ -1,0 +1,20 @@
+/* /sdlc-review (prefix .sgr-) — layout classes come from UsageReport.css */
+.sgr-sub { margin: 4px 0 0; font-size: 12px; color: var(--mu); }
+.sgr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sgr-note { font-size: 12px; color: var(--tx2); background: var(--sf2); border: 1px solid var(--bd-soft); border-radius: var(--r-sm); padding: 8px 12px; margin-bottom: 10px; }
+.sgr-ok { color: var(--msg-success-fg); background: var(--msg-success-bg); border-color: var(--msg-success-bd); }
+.sgr-banner { margin-bottom: 10px; }
+.sgr-list { display: flex; flex-direction: column; gap: 10px; }
+.sgr-row { display: flex; gap: 16px; justify-content: space-between; align-items: flex-start; padding: 12px 14px; background: var(--sf); border: 1px solid var(--bd-soft); border-radius: var(--r-md); }
+.sgr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.sgr-side { flex-shrink: 0; }
+.sgr-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.sgr-pill { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+.sgr-maybe_wrong { background: var(--msg-warn-bg); color: var(--msg-warn-fg); }
+.sgr-chip { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: var(--sf2); border: 1px solid var(--bd-soft); color: var(--tx); }
+.sgr-reason { margin-top: 2px; }
+.sgr-confirm, .sgr-edit { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--bd-soft); border-radius: var(--r-sm); background: var(--sf2); display: flex; flex-direction: column; gap: 8px; }
+.sgr-edit label { display: flex; flex-direction: column; gap: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mu); }
+.sgr-edit select, .sgr-edit input:not([type=checkbox]) { height: 32px; padding: 0 8px; font-family: inherit; font-size: 12px; color: var(--tx2); background: var(--sf); border: 1px solid var(--bd-soft); border-radius: var(--r-sm); }
+.sgr-edit .sgr-chk { flex-direction: row; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--tx); }
+@media (max-width: 640px) { .sgr-row { flex-direction: column; } }

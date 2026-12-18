@@ -2123,3 +2123,35 @@ Spec `docs/superpowers/specs/2026-12-18-duplicate-same-team-design.md` · plan `
 - **Verify:** `node functions/verify-dup-same-team.cjs`, then `npm run build`.
 - **Release:** hosting only. No `firestore.rules` and no functions change. Deploy to the test site first (`scripts/deploy-test.sh web`), ask before production.
 - **Not done:** the click path was not exercised in a browser; an existing item the AI did not list as a candidate is not offered; duplicate item names can resolve to the wrong agent; the two thresholds (70 / 80) are not tuned with the eval.
+
+## 56. SDLC process suggestion + review page (2026-12-18)
+
+Spec `docs/superpowers/specs/2026-12-18-sdlc-suggest-design.md` · plan `docs/superpowers/plans/2026-12-18-sdlc-suggest.md`.
+Why: half the library had no SDLC process mapping (§29) and submitters guess wrong. An AI step now suggests the process (+ use case) **before the duplicate check** (Assessment step of `PreRegModal`), and a review page lets a person confirm suggestions for existing items.
+
+- **3 verdicts** (`validateSuggestion`): `sdlc` (process ids + optional use case), `not_sdlc` (work type = Category groups *Business & Product* + *Support Functions* + `Other`, with reason), `unsure`. The AI may answer only with ids/use-case names/work types it was given; anything else is dropped and the verdict falls back to `unsure` (§31). Gemini failure/timeout never blocks registration (no panel; review row shows "Analysis failed, retry").
+- ⛔ **AI never writes to an agent.** Every change is a person's click through callable `applySdlcMapping` (Admin SDK).
+- **Mapping format:** `sdlcProcessMapping` = **array of strings**; entry from `mappingEntry()` = `"<id> <name>"` for numbered processes (`"2.2 High-Level User Story Development"`) and just `"<name>"` for the 18 processes whose Firestore id is their name (`"Incident Management"`). `useCase` = array of names; `sdlcStage` = array recomputed from the chosen processes (union, never appended). Never touches `approveArea`.
+- **Accept = replace** (no merge). Not-in-SDLC clears `sdlcStage`/`sdlcProcessMapping`/`useCase` and sets `sdlcNotApplicable: {workType, reason, by, at}`; setting a process later clears it. `agent.sdlcSuggestion` stores the suggestion that was shown. `isSdlcNotApplicable(agent)` (`agentUtils.js`) is the reader: SDLCTab, `skills.js`, EditAgentModal use it; an item already Not-SDLC is not listed as "No process" again. Rules: `sdlcNotApplicable` allowed in the SDLC edit branch of `firestore.rules`.
+- **Who may confirm — `canReviewSdlc`** (server `sdlcSuggestRules.js` ⇔ client mirror): admin/committee any item; approver/staff when stored `approveArea` overlaps theirs; creator by `creatorEmails` (case-insensitive) or `createdBy` uid. Server refuses even if the UI shows it. Edit both together.
+- **Cache:** `/sdlcSuggestions/{agentId}` is **server-only** (no rules match = default deny), keyed by content hash (`contentHash`) of the inputs, so editing the form never reuses a stale suggestion.
+- **Knowledge** = a card per process, `functions/sdlcProcessCards.json` (+ `sdlcProcessIds.json`); ids/names/stage still come from Firestore `sdlcProcesses` (58) / `sdlcUseCases` (82) at runtime, a card id not in Firestore is ignored. Model `GEN_MODEL`, `thinkingLevel: 'LOW'`, timeout 60 s. Callables call `requireCompanyUser` + `enforceRateLimit`.
+- **Review page** `/sdlc-review` (`SdlcReviewPage.jsx`, `src/lib/sdlcReview.js`; callable `listSdlcReview`): partial-analysis banner counts only returned results.
+
+| File | Role |
+|---|---|
+| `functions/sdlcSuggestRules.js` | ⭐ pure rules: validate AI output, `canReviewSdlc`, `buildMappingWrite`, `mappingEntry`, `contentHash` |
+| `functions/sdlcSuggestPrompt.js`, `sdlcWorkTypes.js` | prompt + work types |
+| `functions/sdlcSuggestRun.js`, `sdlcReviewRun.js` | run logic for `suggestSdlc` / `listSdlcReview` (callables in `functions/index.js`, plus `applySdlcMapping`) |
+| `functions/sdlcProcessCards.json`, `sdlcProcessIds.json` | process cards |
+| `functions/eval-sdlc-suggest.cjs`, `eval-sdlc-nonsdlc-cases.json` | leave-one-out eval (needs ADC) |
+| `src/lib/sdlcSuggest.js`, `src/components/SdlcSuggestPanel.jsx` | registration panel (`PreRegModal`) |
+| `src/lib/sdlcReview.js`, `src/components/SdlcReviewPage.jsx` | review page |
+
+**Eval (60 leave-one-out items):** top-1 **65%**, top-2 **68%**; non-SDLC 11/12; software 6/6; Initiation weakest (36%). Many disagreements are weak *stored* mappings, not AI errors (see `.superpowers/sdd/2026-12-18-sdlc-suggest/task-4-report.md`).
+
+**Verify (run before deploy):** `node functions/verify-sdlc-cards.cjs` · `verify-sdlc-suggest.cjs` · `verify-sdlc-review.cjs` · `verify-sdlc-suggest-client.cjs` · `verify-sdlc-review-client.cjs` · `verify-skills-mcp.cjs` · rules (needs Java): `firebase emulators:exec --config firebase.rules-test.json --only auth,firestore --project wolfy-481609 "node functions/verify-sdlc-rules.cjs"` · `npm run build`.
+
+**Release order:** user publishes `firestore.rules` via Console (named DB `ai-agent-lib`) → `functions:list` → scoped `firebase deploy --only functions:suggestSdlc,applySdlcMapping,listSdlcReview --project wolfy-481609` → check Cloud Run invoker of the 3 callables (§9) → hosting. Test first with `scripts/deploy-test.sh`. Production needs the user's confirmation.
+
+**Not done / deferred:** no Inbox link for creators to the review page · Dashboard has no Not-SDLC figure · the panel and review page were not clicked end to end in a browser · the process cards are pending the user's review (gate before this goes live).

@@ -1,0 +1,292 @@
+[
+ {
+  "id": "1.1",
+  "name": "Feasibility Study",
+  "stage": "Initiation"
+ },
+ {
+  "id": "1.2",
+  "name": "Deep Research & Benchmark",
+  "stage": "Initiation"
+ },
+ {
+  "id": "1.3",
+  "name": "Proposal and TOR",
+  "stage": "Initiation"
+ },
+ {
+  "id": "1.4",
+  "name": "Legal & Compliance",
+  "stage": "Initiation"
+ },
+ {
+  "id": "1.5",
+  "name": "Requirement Exploration",
+  "stage": "Initiation"
+ },
+ {
+  "id": "1.6",
+  "name": "Project Initiation & Resource Planning",
+  "stage": "Initiation"
+ },
+ {
+  "id": "2.1",
+  "name": "Requirement Gathering",
+  "stage": "Discovery"
+ },
+ {
+  "id": "2.2",
+  "name": "High-level User Story Development",
+  "stage": "Discovery"
+ },
+ {
+  "id": "3.1",
+  "name": "User Experience Research",
+  "stage": "Design"
+ },
+ {
+  "id": "3.2",
+  "name": "User Journey Design",
+  "stage": "Design"
+ },
+ {
+  "id": "3.3",
+  "name": "User Interface Design (Low-fi)",
+  "stage": "Design"
+ },
+ {
+  "id": "4.1",
+  "name": "High-level Design",
+  "stage": "Design"
+ },
+ {
+  "id": "4.2",
+  "name": "Effort Estimation",
+  "stage": "Design"
+ },
+ {
+  "id": "5.1",
+  "name": "Data Insight & Analysis",
+  "stage": "Design"
+ },
+ {
+  "id": "6.1",
+  "name": "Ideation & Planning",
+  "stage": "Build"
+ },
+ {
+  "id": "6.2",
+  "name": "Project Governance",
+  "stage": "Build"
+ },
+ {
+  "id": "7.1",
+  "name": "Detailed User Story Development",
+  "stage": "Build"
+ },
+ {
+  "id": "7.2",
+  "name": "Development Support",
+  "stage": "Build"
+ },
+ {
+  "id": "7.3",
+  "name": "Test Support",
+  "stage": "Build"
+ },
+ {
+  "id": "7.4",
+  "name": "Deployment Support",
+  "stage": "Build"
+ },
+ {
+  "id": "8.1",
+  "name": "User Interface Design (Hi-fi)",
+  "stage": "Build"
+ },
+ {
+  "id": "8.2",
+  "name": "Copywriting",
+  "stage": "Build"
+ },
+ {
+  "id": "9.1",
+  "name": "Detailed Design",
+  "stage": "Build"
+ },
+ {
+  "id": "10.1",
+  "name": "Development",
+  "stage": "Build"
+ },
+ {
+  "id": "10.2",
+  "name": "Unit Test",
+  "stage": "Build"
+ },
+ {
+  "id": "10.3",
+  "name": "Code Review",
+  "stage": "Build"
+ },
+ {
+  "id": "10.4",
+  "name": "Test Support",
+  "stage": "Build"
+ },
+ {
+  "id": "11.1",
+  "name": "Test Approach",
+  "stage": "Test"
+ },
+ {
+  "id": "11.2",
+  "name": "Test Case Development",
+  "stage": "Test"
+ },
+ {
+  "id": "11.3",
+  "name": "Defect Management",
+  "stage": "Test"
+ },
+ {
+  "id": "12.1",
+  "name": "SIT Test Data Preparation",
+  "stage": "Test"
+ },
+ {
+  "id": "12.2",
+  "name": "SIT Test Execution",
+  "stage": "Test"
+ },
+ {
+  "id": "13.1",
+  "name": "UAT Test Data Preparation",
+  "stage": "Test"
+ },
+ {
+  "id": "13.2",
+  "name": "UAT Test Execution",
+  "stage": "Test"
+ },
+ {
+  "id": "14.1",
+  "name": "Runbook Development",
+  "stage": "Deployment"
+ },
+ {
+  "id": "14.2A",
+  "name": "IVT Test Case Development",
+  "stage": "Deployment"
+ },
+ {
+  "id": "14.2B",
+  "name": "PVT Test Case Development",
+  "stage": "Deployment"
+ },
+ {
+  "id": "14.3A",
+  "name": "IVT Test Case Execution",
+  "stage": "Deployment"
+ },
+ {
+  "id": "14.3B",
+  "name": "PVT Test Case Execution",
+  "stage": "Deployment"
+ },
+ {
+  "id": "14.4",
+  "name": "CAB Document & Presentation",
+  "stage": "Deployment"
+ },
+ {
+  "id": "Capacity Monitoring",
+  "name": "Capacity Monitoring",
+  "stage": "Post Development"
+ },
+ {
+  "id": "Capacity Planning",
+  "name": "Capacity Planning",
+  "stage": "Post Development"
+ },
+ {
+  "id": "CI_CD Pipeline Development",
+  "name": "CI/CD Pipeline Development",
+  "stage": "Build"
+ },
+ {
+  "id": "Data Development",
+  "name": "Data Development",
+  "stage": "Build"
+ },
+ {
+  "id": "Data Requirement Gathering",
+  "name": "Data Requirement Gathering",
+  "stage": "Design"
+ },
+ {
+  "id": "Data Test Support",
+  "name": "Data Test Support",
+  "stage": "Build"
+ },
+ {
+  "id": "E2E Monitoring",
+  "name": "E2E Monitoring",
+  "stage": "Post Development"
+ },
+ {
+  "id": "Environment Provisioning",
+  "name": "Environment Provisioning",
+  "stage": "Build"
+ },
+ {
+  "id": "FinOps",
+  "name": "FinOps",
+  "stage": "Post Development"
+ },
+ {
+  "id": "Incident Management",
+  "name": "Incident Management",
+  "stage": "Post Development"
+ },
+ {
+  "id": "NFR Gathering",
+  "name": "NFR Gathering",
+  "stage": "Build"
+ },
+ {
+  "id": "Penetration Test Execution",
+  "name": "Penetration Test Execution",
+  "stage": "Build"
+ },
+ {
+  "id": "Penetration Test Report",
+  "name": "Penetration Test Report",
+  "stage": "Build"
+ },
+ {
+  "id": "Penetration Test Scenario Development",
+  "name": "Penetration Test Scenario Development",
+  "stage": "Build"
+ },
+ {
+  "id": "Performance Test Execution",
+  "name": "Performance Test Execution",
+  "stage": "Build"
+ },
+ {
+  "id": "Performance Test Scripting",
+  "name": "Performance Test Scripting",
+  "stage": "Build"
+ },
+ {
+  "id": "Problem Management",
+  "name": "Problem Management",
+  "stage": "Post Development"
+ },
+ {
+  "id": "Self Repairing",
+  "name": "Self Repairing",
+  "stage": "Post Development"
+ }
+]
