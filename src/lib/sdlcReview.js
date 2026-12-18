@@ -1,4 +1,4 @@
-import { csvCell, downloadCsv } from './csv';
+import { csvCell } from './csv';
 import { CATEGORY_GROUPS } from './approveAreas';
 
 // Pure helpers for /sdlc-review. Server contract: functions/sdlcReviewRun.js.
@@ -44,11 +44,24 @@ export function reviewCsv(rows) {
 }
 
 export function downloadReviewCsv(rows, filename = 'sdlc-mapping-review.csv') {
-  const keys = CSV_HEADERS.map((_, i) => `c${i}`);
-  const objs = rows.map((r) => {
-    const s = r.suggestion || {};
-    const vals = [r.name, r.owner, (r.approveArea || []).join('; '), r.current, s.verdict || '', (s.processes || []).map((p) => p.id).join('; '), s.workType || '', s.reason || ''];
-    return Object.fromEntries(vals.map((v, i) => [keys[i], v]));
-  });
-  downloadCsv(objs, filename, keys, CSV_HEADERS);
+  const blob = new Blob(['\uFEFF', reviewCsv(rows)], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Split ids into batches (suggestSdlc takes at most 20 per call). */
+export function chunk(ids, size = 20) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+}
+export const progressText = (done, total) => `กำลังวิเคราะห์ ${done} / ${total} ชุด…`;
+export const partialText = (done, total) => `วิเคราะห์ได้ ${done} จาก ${total} รายการ — เกิดข้อผิดพลาด`;
+
+/** Stale-response guard: only the latest token may apply its result. */
+export function makeLatest() {
+  let n = 0;
+  return { next: () => ++n, isLatest: (t) => t === n };
 }

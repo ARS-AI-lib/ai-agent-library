@@ -49,4 +49,12 @@ t('reviewCsv', () => {
 t('WORK_TYPES drift vs functions/sdlcWorkTypes.js', () => {
   assert.deepStrictEqual(m.WORK_TYPES, require('./sdlcWorkTypes').WORK_TYPES);
 });
+t('chunk / progress / latest guard', () => {
+  assert.deepStrictEqual(m.chunk(Array.from({ length: 45 }, (_, i) => i)).map((c) => c.length), [20, 20, 5]);
+  assert.deepStrictEqual(m.chunk([]), []);
+  assert.ok(m.progressText(2, 3).includes('2 / 3'));
+  assert.ok(m.partialText(40, 100).includes('40 จาก 100'));
+  const l = m.makeLatest(); const a = l.next(); const b = l.next();
+  assert.strictEqual(l.isLatest(a), false); assert.strictEqual(l.isLatest(b), true);
+});
 console.log(`${n} passed`);

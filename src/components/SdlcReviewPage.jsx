@@ -5,7 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 import { db } from '../lib/firebase';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { failMsg } from '../lib/copy';
-import { WORK_TYPES, STATUS_ORDER, statusLabel, rowToChoice, downloadReviewCsv } from '../lib/sdlcReview';
+import { WORK_TYPES, STATUS_ORDER, statusLabel, rowToChoice, downloadReviewCsv, canSeeSdlcReview, chunk, progressText, partialText, makeLatest } from '../lib/sdlcReview';
 import '../styles/UsageReport.css';
 import '../styles/SdlcReview.css';
 
@@ -21,8 +21,9 @@ const emptyEdit = (row) => {
 };
 
 export default function SdlcReviewPage() {
-  const { user, loading, roleReady, signIn, domainError } = useAuth();
+  const { user, role, loading, roleReady, signIn, domainError } = useAuth();
   const aliveRef = useRef(true);
+  const latest = useRef(makeLatest());
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
   const [status, setStatus] = useState('no_process');
   const [data, setData] = useState(null);       // { rows, truncated }
@@ -42,8 +43,9 @@ export default function SdlcReviewPage() {
   const [ucs, setUcs] = useState([]);
 
   const load = async (st = status) => {
-    try { const d = await call('listSdlcReview', { status: st }); if (aliveRef.current) { setData(d); setError(''); } }
-    catch (e) { if (aliveRef.current) setError(failMsg('โหลดรายการ', e)); }
+    const tok = latest.current.next();
+    try { const d = await call('listSdlcReview', { status: st }); if (aliveRef.current && latest.current.isLatest(tok)) { setData(d); setError(''); } }
+    catch (e) { if (aliveRef.current && latest.current.isLatest(tok)) setError(failMsg('โหลดรายการ', e)); }
   };
   useEffect(() => { if (user && roleReady) { setData(null); load(status); } }, [user, roleReady, status]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -99,17 +101,22 @@ export default function SdlcReviewPage() {
         ids = snap.docs.filter((x) => { const a = x.data(); return a.approvalStatus === 'approved' && a.archived !== true && a.internalTool !== true && !a.sdlcNotApplicable && (Array.isArray(a.sdlcProcessMapping) ? a.sdlcProcessMapping.length : !!a.sdlcProcessMapping); }).map((x) => x.id);
       }
       if (!ids.length) { setInfo('ไม่มีรายการที่ต้องวิเคราะห์'); return; }
-      let failed = false;
-      for (let i = 0; i < ids.length; i += BATCH) {
-        setProgress(`กำลังวิเคราะห์ ${Math.min(i + BATCH, ids.length)} / ${ids.length}…`);
-        const r = await call('suggestSdlc', { agentIds: ids.slice(i, i + BATCH), mode });
-        if (r.error) { failed = true; setAiBanner('AI วิเคราะห์ไม่สำเร็จบางส่วน — ผลที่ได้แล้วถูกเก็บไว้ ลองกดอีกครั้งเพื่อทำส่วนที่เหลือ'); break; }
+      const batches = chunk(ids, BATCH); let done = 0;
+      for (let b = 0; b < batches.length; b++) {
+        setProgress(progressText(b + 1, batches.length));
+        let r;
+        try { r = await call('suggestSdlc', { agentIds: batches[b], mode }); }
+        catch (e) { setAiBanner(partialText(done, ids.length)); setError(failMsg('วิเคราะห์', e)); break; }
+        if (r.error) { setAiBanner(partialText(done + batches[b].length, ids.length)); break; }
+        done += batches[b].length;
       }
-      if (!failed) setInfo(`วิเคราะห์เสร็จ ${ids.length} รายการ`);
-      await load(mode === 'existing' ? 'maybe_wrong' : 'no_process');
-      if (mode === 'existing') setStatus('maybe_wrong');
+      if (done === ids.length) setInfo(`วิเคราะห์เสร็จ ${ids.length} รายการ`);
     } catch (e) { setError(failMsg('วิเคราะห์', e)); }
-    finally { setProgress(''); setBusy(false); }
+    finally {
+      const st = mode === 'existing' ? 'maybe_wrong' : 'no_process';
+      setProgress(''); setBusy(false);
+      if (status === st) await load(st); else setStatus(st);   // one load path: the status effect loads when it changes
+    }
   }
 
   if (loading) return <div className="tl-center"><div className="spin" /><span>กำลังโหลด…</span></div>;
@@ -140,15 +147,15 @@ export default function SdlcReviewPage() {
             <p className="sgr-sub">AI แนะนำ Process ให้ แต่ไม่เขียนข้อมูลเอง — ต้องมีคนกดยืนยันทุกรายการ (เห็นเฉพาะรายการที่คุณมีสิทธิ์)</p>
           </div>
           <div className="sgr-actions">
-            <button className="btn btn-primary" onClick={() => analyze('missing')} disabled={busy}>Analyze</button>
-            <button className="btn btn-secondary" onClick={() => analyze('existing')} disabled={busy}>Check existing mappings</button>
+            {canSeeSdlcReview(role) && <button className="btn btn-primary" onClick={() => analyze('missing')} disabled={busy}>Analyze</button>}
+            {canSeeSdlcReview(role) && <button className="btn btn-secondary" onClick={() => analyze('existing')} disabled={busy}>Check existing mappings</button>}
             <button className="btn btn-secondary" onClick={() => downloadReviewCsv(shown)} disabled={!shown.length}>↓ Download CSV</button>
           </div>
         </div>
 
         <div className="usage-filters">
           <label>Status
-            <select value={status} onChange={(e) => { setStatus(e.target.value); setSkipped(new Set()); setEditing(null); setAccepting(''); }}>
+            <select value={status} disabled={busy} onChange={(e) => { setStatus(e.target.value); setSkipped(new Set()); setEditing(null); setAccepting(''); }}>
               {STATUS_ORDER.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
             </select>
           </label>
@@ -167,11 +174,12 @@ export default function SdlcReviewPage() {
           </label>
         </div>
 
+        {!canSeeSdlcReview(role) && <div className="sgr-note">รายการที่แสดงคือ Agent/Skill ของคุณเอง — ใช้ Accept / Edit / Skip ได้ตามปกติ (ปุ่ม Analyze ใช้ได้เฉพาะผู้ดูแล)</div>}
         {progress && <div className="sgr-note">{progress}</div>}
         {aiBanner && <div className="msg error sgr-banner"><span className="dot" style={{ background: '#ea4335' }} />{aiBanner}</div>}
         {error && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />{error}</div>}
         {info && <div className="sgr-note sgr-ok">{info}</div>}
-        {data?.truncated && <div className="sgr-note">แสดงสูงสุด 500 รายการแรก — จัดการแล้วโหลดใหม่เพื่อดูส่วนที่เหลือ</div>}
+        {data?.truncated && <div className="sgr-note">แสดงเพียงบางส่วนของรายการ — จัดการแล้วโหลดใหม่เพื่อดูส่วนที่เหลือ</div>}
         {!data && !error && <div className="tl-center"><div className="spin" /><span>กำลังโหลดรายการ…</span></div>}
 
         {data && (
