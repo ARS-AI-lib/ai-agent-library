@@ -6,7 +6,9 @@ const STEPUP_MAX_AGE_MS = 12 * 3600e3;   // the approver must have signed in wit
 const REQUEST_TTL_MS = 15 * 60e3;        // how long an install request stays open for approval
 const AUDIT_QUERY_MAX = 200;
 const AUDIT_ACTIONS = ['search', 'get', 'check_updates', 'install_request', 'install_approved', 'install_denied', 'install_files', 'download', 'download_refused'];
-const AUDIT_FIELDS = ['action', 'uid', 'email', 'clientName', 'agentId', 'query', 'requestId', 'result'];
+const AUDIT_FIELDS = ['action', 'uid', 'email', 'clientName', 'agentId', 'query', 'requestId', 'result', 'outcome'];
+// Status of an audit row (2026-12-18): ok = done, pending = waiting for the EMPLOYEE to press Allow install, fail = refused/not found (`result` = short reason).
+const AUDIT_OUTCOMES = ['ok', 'pending', 'fail'];
 const DAY_MS = 864e5;
 const BANGKOK_OFFSET_MS = 7 * 3600e3;
 const MAX_RANGE_DAYS = 92;
@@ -46,6 +48,7 @@ function auditRow(input) {
     let v = input[k];
     if (v === undefined || v === null || v === '') continue;
     v = String(v);
+    if (k === 'outcome' && !AUDIT_OUTCOMES.includes(v)) continue;
     if (k === 'email') v = v.toLowerCase();
     if (k === 'query') v = v.slice(0, AUDIT_QUERY_MAX);
     out[k] = v;
@@ -83,4 +86,4 @@ const HTTPS_CODE = {
   'not-pending': 'already-exists', 'needs-recent-signin': 'failed-precondition', 'bad-decision': 'invalid-argument',
 };
 
-module.exports = { HTTPS_CODE, STEPUP_MAX_AGE_MS, REQUEST_TTL_MS, AUDIT_QUERY_MAX, AUDIT_ACTIONS, MAX_ROWS, MAX_RANGE_DAYS, newRequestId, checkDecision, installGate, auditRow, filterAuditRows, bangkokRange };
+module.exports = { HTTPS_CODE, STEPUP_MAX_AGE_MS, REQUEST_TTL_MS, AUDIT_QUERY_MAX, AUDIT_ACTIONS, AUDIT_OUTCOMES, MAX_ROWS, MAX_RANGE_DAYS, newRequestId, checkDecision, installGate, auditRow, filterAuditRows, bangkokRange };

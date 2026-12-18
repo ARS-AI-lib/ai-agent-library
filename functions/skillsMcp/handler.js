@@ -49,7 +49,9 @@ function buildServer(ds, user, origin) {
     const rows = (await ds.searchSkills(query, limit || 10, filters)).map(withLink);
     await count(rows.slice(0, 10).map((r) => r.id), 'search');
     const used = Object.keys(filters).filter((k) => filters[k] !== undefined);
-    await audit('search', { query, result: `${rows.length} found${used.length ? ` (filters: ${used.join(',')})` : ''}` });
+    await audit('search', rows.length
+      ? { query, outcome: 'ok', result: `${rows.length} found${used.length ? ` (filters: ${used.join(',')})` : ''}` }
+      : { query, outcome: 'fail', result: 'ไม่พบผลลัพธ์' });
     return text(rows.length ? { note: LINK_NOTE, results: rows } : 'Nothing in the Library matches (only Pilot / Ready to Use items are searched). Try other words or fewer filters.');
   });
 
@@ -58,7 +60,7 @@ function buildServer(ds, user, origin) {
     inputSchema: { category: z.string().max(100).optional() },
   }, async ({ category }) => {
     const o = await ds.libraryOverview(category);
-    await audit('search', { query: '(library_overview)', result: `${o.total} items` });
+    await audit('search', { query: '(library_overview)', outcome: 'ok', result: `${o.total} items` });
     return text(o);
   });
 
@@ -68,7 +70,7 @@ function buildServer(ds, user, origin) {
   }, async ({ id }) => {
     const row = await ds.getSkill(id);
     if (row) await count([id], 'detail');
-    await audit('get', { agentId: id, result: row ? 'found' : 'not found' });
+    await audit('get', row ? { agentId: id, outcome: 'ok', result: 'found' } : { agentId: id, outcome: 'fail', result: 'not found' });
     return row ? text(withLink(row)) : fail('Skill not found.');
   });
 
@@ -84,7 +86,7 @@ function buildServer(ds, user, origin) {
       rows.push({ agentId: it.agentId, libraryName: agent?.agentName || null, installedVersion: it.version, ...updateStatus(agent, it.version) });
     }
     await count(seen, 'detail');
-    await audit('check_updates', { result: `${installed.length} checked` });
+    await audit('check_updates', { outcome: 'ok', result: `${installed.length} checked` });
     const n = rows.filter((r) => r.status === 'update-available').length;
     return text({
       summary: n ? `${n} of ${rows.length} installed skill(s) have a newer version.` : 'Everything checked is up to date.',
@@ -101,14 +103,14 @@ function buildServer(ds, user, origin) {
   }, async ({ id, tool }) => {
     const agent = await ds.getAgent(id);
     const ok = isInstallable(agent);
-    if (!ok.ok) return fail(`This skill cannot be installed: ${ok.reason}.`);
+    if (!ok.ok) { await audit('install_request', { agentId: id, outcome: 'fail', result: `ติดตั้งไม่ได้: ${ok.reason}` }); return fail(`This skill cannot be installed: ${ok.reason}.`); }
     let pkg;
     try { pkg = inspectSkillPackage(await ds.readFile(agent.endpointFile.storagePath), ok.ext); }
-    catch (e) { return fail(`The skill package could not be read: ${e.message}.`); }
-    if (!pkg.ok) return fail(`This skill cannot be installed: ${pkg.reason}.`);
+    catch (e) { await audit('install_request', { agentId: id, outcome: 'fail', result: 'อ่านแพ็กเกจไม่ได้' }); return fail(`The skill package could not be read: ${e.message}.`); }
+    if (!pkg.ok) { await audit('install_request', { agentId: id, outcome: 'fail', result: `ติดตั้งไม่ได้: ${pkg.reason}` }); return fail(`This skill cannot be installed: ${pkg.reason}.`); }
     const version = agent.endpointFileVersion || 1;
     const r = await ds.createOrReuseInstallRequest({ agentId: id, user, clientName: user.clientName, tool, newId: newRequestId });
-    if (!r.reused) await audit('install_request', { agentId: id, requestId: r.requestId, result: pkg.name });
+    if (!r.reused) await audit('install_request', { agentId: id, requestId: r.requestId, outcome: 'pending', result: pkg.name });
     const approveUrl = `${origin}/install/approve?r=${r.requestId}`;
     return text({
       requestId: r.requestId, approveUrl, expiresInMinutes: Math.max(1, Math.round((r.expiresAt - Date.now()) / 60000)),
@@ -124,23 +126,24 @@ function buildServer(ds, user, origin) {
     const request = await ds.getInstallRequest(requestId);
     const mine = request && request.uid === user.uid ? request : null;
     const gate = installGate(mine, Date.now());
-    if (gate.state === 'missing') return fail('Install request not found. Call install_skill first.');
+    const refuse = async (reason) => audit('install_files', { agentId: mine?.agentId, requestId, outcome: 'fail', result: reason });
+    if (gate.state === 'missing') { await refuse('ไม่พบคำขอติดตั้ง'); return fail('Install request not found. Call install_skill first.'); }
     const approveUrl = `${origin}/install/approve?r=${requestId}`;
-    if (gate.state === 'pending') return fail(`The user has not approved this install yet. Ask them to open ${approveUrl} and press "Allow install", then call get_install_files again.`);
-    if (gate.state === 'denied') return fail('The user denied this install. Do not install it.');
-    if (gate.state === 'expired') return fail('This install request expired. Call install_skill again.');
+    if (gate.state === 'pending') { await refuse('ผู้ใช้ยังไม่กดยืนยัน'); return fail(`The user has not approved this install yet. Ask them to open ${approveUrl} and press "Allow install", then call get_install_files again.`); }
+    if (gate.state === 'denied') { await refuse('ผู้ใช้ปฏิเสธ'); return fail('The user denied this install. Do not install it.'); }
+    if (gate.state === 'expired') { await refuse('คำขอหมดอายุ'); return fail('This install request expired. Call install_skill again.'); }
     const agent = await ds.getAgent(mine.agentId);
     const ok = isInstallable(agent);
-    if (!ok.ok) return fail(`This skill cannot be installed: ${ok.reason}.`);
+    if (!ok.ok) { await refuse(`ติดตั้งไม่ได้: ${ok.reason}`); return fail(`This skill cannot be installed: ${ok.reason}.`); }
     let pkg;
     try { pkg = inspectSkillPackage(await ds.readFile(agent.endpointFile.storagePath), ok.ext); }
-    catch (e) { return fail(`The skill package could not be read: ${e.message}.`); }
-    if (!pkg.ok) return fail(`This skill cannot be installed: ${pkg.reason}.`);
+    catch (e) { await refuse('อ่านแพ็กเกจไม่ได้'); return fail(`The skill package could not be read: ${e.message}.`); }
+    if (!pkg.ok) { await refuse(`ติดตั้งไม่ได้: ${pkg.reason}`); return fail(`This skill cannot be installed: ${pkg.reason}.`); }
     const version = agent.endpointFileVersion || 1;
     const files = [...pkg.files, markerFile(mine.agentId, version)];
     const ticket = await ds.createDownloadTicket(mine.agentId, user.uid, DOWNLOAD_TTL_MS, user.tokenHash, user.grantId);
     const url = `${origin}/mcp/download/${ticket}`;
-    await audit('install_files', { agentId: mine.agentId, requestId, result: `v${version}` });
+    await audit('install_files', { agentId: mine.agentId, requestId, outcome: 'ok', result: `v${version}` });
     const inline = inlineOk(files);
     return text({
       libraryName: agent.agentName, skillName: pkg.name, folderName: pkg.name, version, tool,
@@ -161,12 +164,12 @@ async function serveDownload({ ds, db, oauth }, ticket, res, json) {
   const t = await ds.consumeDownloadTicket(ticket);
   if (t.error) {
     // A reused / expired / unknown link is worth a row too (uid + skill are kept when the ticket exists).
-    if (ds.audit) { try { await ds.audit(auditRow({ action: 'download_refused', uid: t.uid, agentId: t.agentId, result: t.error })); } catch (e) { console.error('mcp audit failed:', e?.message); } }
+    if (ds.audit) { try { await ds.audit(auditRow({ action: 'download_refused', uid: t.uid, agentId: t.agentId, outcome: 'fail', result: t.error })); } catch (e) { console.error('mcp audit failed:', e?.message); } }
     return json(410, { error: t.error });
   }
   const auditDl = async (action, result) => {
     if (!ds.audit) return;
-    try { await ds.audit(auditRow({ action, uid: t.uid, agentId: t.agentId, result })); } catch (e) { console.error('mcp audit failed:', e?.message); }
+    try { await ds.audit(auditRow({ action, uid: t.uid, agentId: t.agentId, outcome: action === 'download' ? 'ok' : 'fail', result })); } catch (e) { console.error('mcp audit failed:', e?.message); }
   };
   // Same gate as an MCP call, re-checked now: the token that asked for this link must still be valid and its owner
   // must still hold a role on a company (@arise.tech / @infinitaskt.com) account. A curl download carries no
@@ -185,9 +188,9 @@ async function serveDownload({ ds, db, oauth }, ticket, res, json) {
   if (!verdict.ok) { await auditDl('download_refused', verdict.reason); return json(403, { error: `Download not allowed: ${verdict.reason}.` }); }
   const agent = await ds.getAgent(t.agentId);
   const ok = isInstallable(agent);
-  if (!ok.ok) return json(410, { error: `This skill cannot be installed: ${ok.reason}.` });
+  if (!ok.ok) { await auditDl('download_refused', `ติดตั้งไม่ได้: ${ok.reason}`); return json(410, { error: `This skill cannot be installed: ${ok.reason}.` }); }
   const pkg = inspectSkillPackage(await ds.readFile(agent.endpointFile.storagePath), ok.ext);
-  if (!pkg.ok) return json(410, { error: `This skill cannot be installed: ${pkg.reason}.` });
+  if (!pkg.ok) { await auditDl('download_refused', `ติดตั้งไม่ได้: ${pkg.reason}`); return json(410, { error: `This skill cannot be installed: ${pkg.reason}.` }); }
   const zip = zipPackage([...pkg.files, markerFile(t.agentId, agent.endpointFileVersion || 1)]);
   await auditDl('download', pkg.name);
   res.setHeader('content-type', 'application/zip');

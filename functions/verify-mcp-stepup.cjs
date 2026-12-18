@@ -71,10 +71,27 @@ function loadEsm(file) {
 }
 let AU = null;
 try { AU = loadEsm('mcpAudit.js')((v) => { const t = v == null ? '' : String(v); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }); } catch (e) { console.log('  (mcpAudit.js not loadable yet:', e.message, ')'); }
-eq(AU ? AU.AUDIT_CSV_HEADERS : null, ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Result'], 'audit CSV header');
+eq(AU ? AU.AUDIT_CSV_HEADERS : null, ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Status', 'Reason', 'Result'], 'audit CSV header');
 const arow = { atMs: Date.parse('2026-12-17T03:00:00Z'), action: 'search', email: 'a@arise.tech', clientName: 'Claude Code', agentName: 'S', agentId: 'x', query: '=cmd()', requestId: '', result: '1 found' };
-eq(AU ? AU.auditCsv([arow]).split('\n') : null, ['Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Result', '2026-12-17 10:00,Search,a@arise.tech,Claude Code,S,x,\'=cmd(),,1 found'], 'audit CSV row: Bangkok time, label, formula cell quote-prefixed');
-eq(AU ? AU.auditCsv([]) : null, 'Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Result', 'empty audit CSV is the header only');
+eq(AU ? AU.auditCsv([arow]).split('\n') : null, ['Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Status,Reason,Result', '2026-12-17 10:00,Search,a@arise.tech,Claude Code,S,x,\'=cmd(),,สำเร็จ,,1 found'], 'audit CSV row: Bangkok time, label, formula cell quote-prefixed, Status + Reason');
+eq(AU ? AU.auditCsv([]) : null, 'Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Status,Reason,Result', 'empty audit CSV is the header only');
+eq(AU ? AU.auditCsv([{ ...arow, query: 'q', action: 'install_files', outcome: 'fail', result: 'ผู้ใช้ยังไม่กดยืนยัน' }]).split('\n')[1] : null, '2026-12-17 10:00,Files issued,a@arise.tech,Claude Code,S,x,q,,ไม่สำเร็จ,ผู้ใช้ยังไม่กดยืนยัน,ผู้ใช้ยังไม่กดยืนยัน', 'CSV carries Status + Reason for a fail row');
+
+// outcome field + auditStatus
+eq(R.AUDIT_OUTCOMES, ['ok', 'pending', 'fail'], 'three audit outcomes');
+eq(['ok', 'pending', 'fail'].map((o) => R.auditRow({ action: 'get', outcome: o }).outcome), ['ok', 'pending', 'fail'], 'auditRow keeps a valid outcome');
+eq(['outcome' in R.auditRow({ action: 'get', outcome: 'maybe' }), 'outcome' in R.auditRow({ action: 'get' })], [false, false], 'auditRow drops a bad or missing outcome');
+const st = (o) => AU && AU.auditStatus(o);
+eq(st({ action: 'get', outcome: 'ok', result: 'found' }), { kind: 'ok', label: 'สำเร็จ', reason: '' }, 'new ok row');
+eq(st({ action: 'install_request', outcome: 'pending', result: 'x' }), { kind: 'pending', label: 'รอผู้ใช้กดยืนยัน', reason: '' }, 'new pending row');
+eq(st({ action: 'install_files', outcome: 'fail', result: 'คำขอหมดอายุ' }), { kind: 'fail', label: 'ไม่สำเร็จ', reason: 'คำขอหมดอายุ' }, 'new fail row shows its reason');
+eq(st({ action: 'install_files', outcome: 'fail', result: 'x'.repeat(100) }).reason.length, 60, 'reason capped at 60 chars');
+eq([st({ action: 'search', result: '10 found' }).kind, st({ action: 'get', result: 'found' }).kind, st({ action: 'check_updates', result: '2 checked' }).kind, st({ action: 'install_approved', result: '' }).kind, st({ action: 'install_files', result: 'v1' }).kind, st({ action: 'download', result: 'pkg' }).kind], ['ok', 'ok', 'ok', 'ok', 'ok', 'ok'], 'OLD ok rows');
+eq(st({ action: 'search', result: '0 found' }), { kind: 'fail', label: 'ไม่สำเร็จ', reason: 'ไม่พบผลลัพธ์' }, 'OLD search 0 found');
+eq(st({ action: 'get', result: 'not found' }).reason, 'ไม่พบรายการ', 'OLD get not found');
+eq(st({ action: 'install_request', result: 'pkg' }).kind, 'pending', 'OLD install_request is pending');
+eq(st({ action: 'install_denied', result: '' }), { kind: 'fail', label: 'ไม่สำเร็จ', reason: 'ผู้ใช้ปฏิเสธ' }, 'OLD install_denied');
+eq(['already used', 'expired', 'unknown link', 'token revoked'].map((x) => st({ action: 'download_refused', result: x }).reason), ['ลิงก์ถูกใช้ไปแล้ว', 'ลิงก์หมดอายุ', 'ไม่รู้จักลิงก์นี้', 'token revoked'], 'OLD download_refused reasons');
 
 // approval page wiring (Task 4)
 const fsx = require('fs'); const pth = require('path');
