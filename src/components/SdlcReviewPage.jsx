@@ -5,7 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 import { db } from '../lib/firebase';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { failMsg } from '../lib/copy';
-import { WORK_TYPES, STATUS_ORDER, statusLabel, rowToChoice, downloadReviewCsv, canSeeSdlcReview, chunk, progressText, partialText, makeLatest } from '../lib/sdlcReview';
+import { WORK_TYPES, STATUS_ORDER, statusLabel, rowToChoice, downloadReviewCsv, canSeeSdlcReview, chunk, progressText, partialText, makeLatest, batchDone } from '../lib/sdlcReview';
 import '../styles/UsageReport.css';
 import '../styles/SdlcReview.css';
 
@@ -107,8 +107,8 @@ export default function SdlcReviewPage() {
         let r;
         try { r = await call('suggestSdlc', { agentIds: batches[b], mode }); }
         catch (e) { setAiBanner(partialText(done, ids.length)); setError(failMsg('วิเคราะห์', e)); break; }
-        if (r.error) { setAiBanner(partialText(done + batches[b].length, ids.length)); break; }
-        done += batches[b].length;
+        done = batchDone(done, r.results);
+        if (r.error) { setAiBanner(partialText(done, ids.length)); break; }
       }
       if (done === ids.length) setInfo(`วิเคราะห์เสร็จ ${ids.length} รายการ`);
     } catch (e) { setError(failMsg('วิเคราะห์', e)); }

@@ -57,4 +57,10 @@ t('chunk / progress / latest guard', () => {
   const l = m.makeLatest(); const a = l.next(); const b = l.next();
   assert.strictEqual(l.isLatest(a), false); assert.strictEqual(l.isLatest(b), true);
 });
+t('batchDone', () => {
+  assert.strictEqual(m.batchDone(20, { a: {}, b: {} }), 22);
+  assert.strictEqual(m.batchDone(0, { a: {} }), 1);   // partial results with error
+  assert.strictEqual(m.batchDone(5, {}), 5);          // empty results with error
+  assert.strictEqual(m.batchDone(5, undefined), 5);
+});
 console.log(`${n} passed`);

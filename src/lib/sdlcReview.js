@@ -48,7 +48,7 @@ export function downloadReviewCsv(rows, filename = 'sdlc-mapping-review.csv') {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Split ids into batches (suggestSdlc takes at most 20 per call). */
@@ -65,3 +65,6 @@ export function makeLatest() {
   let n = 0;
   return { next: () => ++n, isLatest: (t) => t === n };
 }
+
+/** Running count of analysed items: only results the server actually returned count. */
+export const batchDone = (done, results) => done + (results && typeof results === 'object' ? Object.keys(results).length : 0);
