@@ -81,6 +81,7 @@ const KIND_LABEL = { new: 'New', deploy: 'Deploy', rename: 'Rename', link: 'Link
 function QueueRow({ item, onOpen }) {
   return (
     <button type="button" className="v7-inbox-req clickable" onClick={() => onOpen?.()}>
+      <span className="v7-kind needs">Needs approval</span>
       <span className={`v7-kind ${item.kind}`}>{KIND_LABEL[item.kind]}</span>
       <span className="v7-inbox-req-name">{item.title}</span>
       {item.by && <span className="v7-inbox-req-age">{item.by}</span>}
@@ -224,16 +225,6 @@ export default function InboxModal({
       {list.map((it) => <QueueRow key={it.key} item={it} onOpen={onOpenQueue} />)}
     </div>
   ));
-  const queueLine = (
-    <div className="v7-inbox-queue">
-      <span>
-        {queueCount > 0
-          ? <><strong>{queueCount}</strong> {queueCount === 1 ? 'item' : 'items'} waiting for your approval</>
-          : 'ไม่มีรายการที่รอการอนุมัติในขณะนี้'}
-      </span>
-      <button type="button" className="v7-sub-btn pri" onClick={() => onOpenQueue?.()}>Open approval queue</button>
-    </div>
-  );
 
   const showMarkAll = (current === 'all' || current === 'ann' || current === 'msg') && (unreadList.length + unreadMsgs.length) > 0;
 
@@ -258,7 +249,7 @@ export default function InboxModal({
         </div>
 
         {current === 'all' && (
-          allAnnList.length === 0 && shownMsgs.length === 0 && mine.length === 0 && !canApprove
+          allAnnList.length === 0 && shownMsgs.length === 0 && mine.length === 0 && !(canApprove && queueItems.length > 0)
             ? <div className="v7-inbox-empty">ไม่มีรายการใหม่ — ประกาศและข้อความที่อ่านแล้วดูได้ในแท็บ Announcements / Messages</div>
             : (
               <>
@@ -275,18 +266,18 @@ export default function InboxModal({
                     {mineList('')}
                   </>
                 )}
+                {canApprove && queueItems.length > 0 && <h3 className="v7-inbox-sec">To approve</h3>}
                 {canApprove && queueRows(queueItems.slice(0, 5))}
                 {canApprove && queueItems.length > 5 && (
                   <button type="button" className="v7-sub-btn v7-inbox-seeall" onClick={() => setTab('approve')}>ดูทั้งหมด ({queueItems.length})</button>
                 )}
-                {canApprove && queueLine}
               </>
             )
         )}
         {current === 'msg' && msgList(messages, 'ยังไม่มีข้อความถึงคุณในขณะนี้')}
         {current === 'ann' && annList(active, 'ยังไม่มีประกาศสำหรับคุณในขณะนี้')}
         {current === 'mine' && mineList('ไม่มีคำขอของคุณที่รอการพิจารณา — รายการที่ถูกปฏิเสธจะแสดงที่นี่ 14 วัน')}
-        {current === 'approve' && <>{queueRows(queueItems)}{queueLine}</>}
+        {current === 'approve' && (queueItems.length > 0 ? queueRows(queueItems) : <div className="v7-inbox-empty">ไม่มีรายการที่รอการอนุมัติในขณะนี้</div>)}
       </div>
     </div>
   );
