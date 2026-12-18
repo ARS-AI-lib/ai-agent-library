@@ -62,4 +62,10 @@ const { topOverlaps } = mod;
   t('top: max', topOverlaps(cs, ctx, 2).length === 2);
   t('top: bad input', topOverlaps(undefined, ctx).length === 0 && topOverlaps(null, {}).length === 0);
 }
+{
+  const { mergeUseExisting } = mod; const L = 'ขอให้ใช้/ปรับปรุงรายการเดิมแทน: N — u';
+  t('merge empty', mergeUseExisting('', 'N', 'u') === L && mergeUseExisting(undefined, 'N', 'u') === L);
+  t('merge append', mergeUseExisting('ซ้ำ ', 'N', 'u') === 'ซ้ำ\n' + L);
+  t('merge no dup', mergeUseExisting('x\n' + L, 'N', 'u') === 'x\n' + L);
+}
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

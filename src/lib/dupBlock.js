@@ -64,3 +64,12 @@ export function topOverlaps(candidates, { selfName, isArchived = () => false, fi
     .filter((o) => o.agent && o.name !== selfName && !isArchived(o.name) && !seen.has(o.name) && seen.add(o.name))
     .slice(0, max);
 }
+
+// Adds the "use the existing item" line to an approver's reject reason without losing what they typed.
+export function mergeUseExisting(currentReason, name, link) {
+  const line = `ขอให้ใช้/ปรับปรุงรายการเดิมแทน: ${name} — ${link}`;
+  const cur = String(currentReason || '');
+  if (!cur.trim()) return line;
+  if (cur.includes(line)) return cur;
+  return `${cur.replace(/\s+$/, '')}\n${line}`;
+}

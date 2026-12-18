@@ -17,9 +17,18 @@ import useEscapeKey from '../hooks/useEscapeKey';
 import { failMsg } from '../lib/copy';
 import Hint from './Hint';
 import { goToField } from '../lib/formFocus';
-import { topOverlaps } from '../lib/dupBlock';
+import { topOverlaps, mergeUseExisting } from '../lib/dupBlock';
 import { shareUrl } from '../lib/deepLink';
 import '../styles/DupSameTeam.css';
+
+function UseExisting({ overlaps, onPick }) {
+  return (
+    <select className="dsm-use" value="" aria-label="Use existing instead" onChange={(e) => onPick(e.target.value)}>
+      <option value="">Use existing instead…</option>
+      {overlaps.map((o) => <option key={o.name} value={o.name}>{o.name} {o.confidence}%</option>)}
+    </select>
+  );
+}
 
 // One .tier-badge-styled chip per area (2026-08-10) — replaces a single
 // comma-joined text span. Area is the field a reviewer actually decides
@@ -256,14 +265,10 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
   }, [visible, runCands]);
   const overlapsOf = (agent) => topOverlaps(runCands.get(agent.id), {
     selfName: agent.agentName, isArchived: (n) => !!agentByName(n)?.archived, findAgent: agentByName });
-  const existingNote = (o) => `ขอให้ใช้/ปรับปรุงรายการเดิมแทน: ${o.name} — ${shareUrl(o.agent.id)}`;
-  const UseExisting = ({ agent, overlaps }) => (
-    <select className="dsm-use" value="" aria-label="Use existing instead"
-      onChange={(e) => { const o = overlaps.find((x) => x.name === e.target.value); if (o) setRejectModal({ agent, reason: existingNote(o) }); }}>
-      <option value="">Use existing instead…</option>
-      {overlaps.map((o) => <option key={o.name} value={o.name}>{o.name} {o.confidence}%</option>)}
-    </select>
-  );
+  const pickExisting = (agent, overlaps, name) => {
+    const o = overlaps.find((x) => x.name === name);
+    if (o) setRejectModal((m) => ({ agent, reason: mergeUseExisting(m?.agent.id === agent.id ? m.reason : '', o.name, shareUrl(o.agent.id)) }));
+  };
 
   // D2 (2026-08-10): an approver whose areas simply have nothing pending
   // right now used to collapse into the EXACT same view as a base "user" tier
@@ -631,7 +636,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                       {ov.map((o) => (
                         <button key={o.name} type="button" className="dsm-link" onClick={() => setDetailAgent(o.agent)}>{o.name} {o.confidence}%</button>
                       ))}
-                      {ov.length > 0 && canApprove(agent) && rejectModal?.agent.id !== agent.id && <UseExisting agent={agent} overlaps={ov} />}
+                      {ov.length > 0 && canApprove(agent) && rejectModal?.agent.id !== agent.id && <UseExisting overlaps={ov} onPick={(n) => pickExisting(agent, ov, n)} />}
                     </div>
                   );
                 })()}
@@ -653,7 +658,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                       onChange={(e) => setRejectModal((m) => ({ ...m, reason: e.target.value }))}
                       placeholder="ระบุเหตุผลเพื่อให้ Creator ปรับแก้และส่งใหม่ได้ เช่น ซ้ำกับ Agent เดิม / ขอบเขตยังไม่ชัดเจน"
                     />
-                    {(() => { const ov = overlapsOf(agent); return ov.length > 0 && <div className="dsm-row"><UseExisting agent={agent} overlaps={ov} /></div>; })()}
+                    {(() => { const ov = overlapsOf(agent); return ov.length > 0 && <div className="dsm-row"><UseExisting overlaps={ov} onPick={(n) => pickExisting(agent, ov, n)} /></div>; })()}
                     <div className="queue-actions">
                       <span className="v7-rej-note"><Hint text="ผู้ส่งจะได้รับเหตุผลนี้ผ่านการแจ้งเตือน" /></span>
                       <button className="btn-sm rej" disabled={busyId === agent.id} onClick={() => setRejectModal(null)}>Cancel</button>
