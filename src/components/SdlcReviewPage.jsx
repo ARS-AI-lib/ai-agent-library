@@ -58,7 +58,7 @@ export default function SdlcReviewPage() {
   }, [user, roleReady]);
 
   const procName = useMemo(() => Object.fromEntries(procs.map((p) => [p.id, p.name])), [procs]);
-  const label = (id) => (procName[id] && procName[id] !== id ? `${id} ${procName[id]}` : id);
+  const label = (id) => (!procName[id] ? id : /^\d/.test(id) ? `${id} ${procName[id]}` : procName[id]);
   const rows = useMemo(() => data?.rows || [], [data]);
   const areaOpts = useMemo(() => [...new Set(rows.flatMap((r) => r.approveArea))].sort(), [rows]);
   const ownerOpts = useMemo(() => [...new Set(rows.map((r) => r.owner).filter(Boolean))].sort(), [rows]);
@@ -101,16 +101,17 @@ export default function SdlcReviewPage() {
         ids = snap.docs.filter((x) => { const a = x.data(); return a.approvalStatus === 'approved' && a.archived !== true && a.internalTool !== true && !a.sdlcNotApplicable && (Array.isArray(a.sdlcProcessMapping) ? a.sdlcProcessMapping.length : !!a.sdlcProcessMapping); }).map((x) => x.id);
       }
       if (!ids.length) { setInfo('ไม่มีรายการที่ต้องวิเคราะห์'); return; }
-      const batches = chunk(ids, BATCH); let done = 0;
+      const batches = chunk(ids, BATCH); let done = 0; let stopped = false;
       for (let b = 0; b < batches.length; b++) {
         setProgress(progressText(b + 1, batches.length));
         let r;
         try { r = await call('suggestSdlc', { agentIds: batches[b], mode }); }
-        catch (e) { setAiBanner(partialText(done, ids.length)); setError(failMsg('วิเคราะห์', e)); break; }
+        catch (e) { setAiBanner(partialText(done, ids.length)); setError(failMsg('วิเคราะห์', e)); stopped = true; break; }
         done = batchDone(done, r.results);
-        if (r.error) { setAiBanner(partialText(done, ids.length)); break; }
+        if (r.error) { setAiBanner(partialText(done, ids.length)); stopped = true; break; }
       }
       if (done === ids.length) setInfo(`วิเคราะห์เสร็จ ${ids.length} รายการ`);
+      else if (!stopped) setInfo(`วิเคราะห์ ${done} รายการ (ข้ามรายการที่ไม่มีสิทธิ์ตรวจสอบ)`);
     } catch (e) { setError(failMsg('วิเคราะห์', e)); }
     finally {
       const st = mode === 'existing' ? 'maybe_wrong' : 'no_process';

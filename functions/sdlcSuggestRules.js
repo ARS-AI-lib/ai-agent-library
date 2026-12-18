@@ -43,13 +43,15 @@ function validateSuggestion(raw, catalog) {
   };
 }
 
-// One stored entry: numbered ids -> "<id> <name>", name-keyed processes -> just the name.
-function mappingEntry(p) { return /^\d/.test(p.id) ? `${p.id} ${p.name}` : p.name; }
+// One stored entry: numbered ids -> "<id> <name>", name-keyed processes -> their Firestore id
+// (readers such as extractProcessId match by id).
+function mappingEntry(p) { return /^\d/.test(p.id) ? `${p.id} ${p.name}` : p.id; }
 
 function processIdFromEntry(entry, catalog) {
   const e = str(entry);
   const m = /^(\d+\.\d+[A-Za-z]?)/.exec(e);
   if (m) return m[1];
+  if (catalog.processes.has(e)) return e;
   for (const p of catalog.processes.values()) if (lc(p.name) === lc(e)) return p.id;
   return null;
 }

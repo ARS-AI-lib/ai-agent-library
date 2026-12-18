@@ -83,12 +83,14 @@ t('not-applicable clears three fields', () => {
 });
 t('name-keyed entries', () => {
   const w = R.buildMappingWrite({ processes: ['CI_CD Pipeline Development', '2.2'] }, catalog, meta);
-  assert.deepStrictEqual(w.sdlcProcessMapping, ['CI/CD Pipeline Development', '2.2 High-Level User Story Development']);
+  assert.deepStrictEqual(w.sdlcProcessMapping, ['CI_CD Pipeline Development', '2.2 High-Level User Story Development']);
   assert.strictEqual(R.mappingEntry(catalog.processes.get('Incident Management')), 'Incident Management');
 });
 t('processIdFromEntry', () => {
   assert.strictEqual(R.processIdFromEntry('4.1 High-level Design', catalog), '4.1');
   assert.strictEqual(R.processIdFromEntry('ci/cd pipeline development', catalog), 'CI_CD Pipeline Development');
+  assert.strictEqual(R.processIdFromEntry('CI_CD Pipeline Development', catalog), 'CI_CD Pipeline Development');
+  assert.strictEqual(R.processIdFromEntry('CI/CD Pipeline Development', catalog), 'CI_CD Pipeline Development');
   assert.strictEqual(R.processIdFromEntry('Nope', catalog), null);
 });
 t('empty choice throws', () => assert.throws(() => R.buildMappingWrite({ processes: [] }, catalog, meta), /no processes/));

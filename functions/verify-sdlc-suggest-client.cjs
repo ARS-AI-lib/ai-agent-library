@@ -16,6 +16,7 @@ let n = 0; const t = (name, fn) => { fn(); n++; console.log('ok -', name); };
 const procs = new Map([
   ['2.2', { id: '2.2', name: 'High-Level User Story Development', stage: 'Plan' }],
   ['4.1', { id: '4.1', name: 'High-Level Design', stage: 'Design' }],
+  ['CI_CD Pipeline Development', { id: 'CI_CD Pipeline Development', name: 'CI/CD Pipeline Development', stage: 'Build' }],
   ['Incident Management', { id: 'Incident Management', name: 'Incident Management', stage: 'Operate' }],
 ]);
 const catalog = { processes: procs };
@@ -51,6 +52,17 @@ t('applySuggestionToForm not_sdlc empties sets', () => {
 });
 t('mappingEntry parity with server', () => {
   for (const p of procs.values()) assert.strictEqual(S.mappingEntry(p), rules.mappingEntry(p));
+});
+t('name-keyed entry is the id; processIdFromEntry id + legacy name', () => {
+  const p = procs.get('CI_CD Pipeline Development');
+  assert.strictEqual(S.mappingEntry(p), 'CI_CD Pipeline Development');
+  assert.strictEqual(rules.mappingEntry(p), 'CI_CD Pipeline Development');
+  assert.strictEqual(rules.processIdFromEntry('CI/CD Pipeline Development', { processes: procs }), 'CI_CD Pipeline Development');
+  assert.strictEqual(rules.processIdFromEntry('CI_CD Pipeline Development', { processes: procs }), 'CI_CD Pipeline Development');
+});
+t('real extractProcessId resolves the stored id', () => {
+  const A = loadEsm('agentUtils.js');
+  assert.ok(procs.has(A.extractProcessId('CI_CD Pipeline Development')));
 });
 t('suggestionPayload shapes', () => {
   const s = { verdict: 'sdlc', processes: [{ id: '2.2', confidence: 80 }], useCase: null, workType: null, reason: 'r', hash: 'h' };

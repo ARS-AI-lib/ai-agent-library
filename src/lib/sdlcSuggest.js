@@ -6,8 +6,8 @@
 const lc = (v) => String(v == null ? '' : v).trim().toLowerCase();
 const list = (v) => (v instanceof Set ? [...v] : Array.isArray(v) ? v : (v ? [v] : []));
 
-// Numbered ids -> "<id> <name>", name-keyed processes -> just the name.
-export function mappingEntry(p) { return /^\d/.test(p.id) ? `${p.id} ${p.name}` : p.name; }
+// Numbered ids -> "<id> <name>", name-keyed processes -> their Firestore id.
+export function mappingEntry(p) { return /^\d/.test(p.id) ? `${p.id} ${p.name}` : p.id; }
 
 // The draft sent to the callable (fields on its whitelist only).
 export function draftFromForm(form) {

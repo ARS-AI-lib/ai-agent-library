@@ -99,7 +99,7 @@ way to fix what is already in the Library, with a person confirming every change
    clears `sdlcStage`, `sdlcProcessMapping` and `useCase`.
 2. **Accept replaces, it does not merge.** The row shows *current → suggested* side by side before the click; to keep
    part of the old mapping the reviewer uses **Edit**. `useCase` is written as an array (current format, §3).
-   `sdlcProcessMapping` is written in the existing comma-joined `"id name, id name"` string format.
+   `sdlcProcessMapping` is written as an array of entries: numbered processes `"<id> <name>"`, name-keyed processes stored as their Firestore id.
 3. **Sub-skills and workflow members are reviewed on their own** (a skill can belong to a different process than its
    parent); no cascade.
 4. **Creator** = `creatorEmails` (case-insensitive), falling back to `createdBy` uid — same as `checkAgentActor`.
