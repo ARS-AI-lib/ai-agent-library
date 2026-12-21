@@ -18,6 +18,9 @@ import PreRegModal from './PreRegModal';
 import LoginScreen from './LoginScreen';
 import { ALLOWED_DOMAINS_LABEL } from '../lib/firebase';
 import ChatAssistant from './ChatAssistant';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
+import { countable, isExternal } from '../lib/external';
 import '../styles/SDLCTab.css';
 import '../styles/WorkshopPage.css';
 
@@ -620,6 +623,7 @@ export default function WorkshopPage() {
   }, []);
 
   const { agents } = useApprovedAgents(canView);
+  const [includeExternal] = useIncludeExternal();
   // Folded names of approved, non-archived Library items that appear exactly
   // once → the Done stickers that render as a star (2026-10-29 design).
   const starNames = useMemo(() => libraryStarNames(agents), [agents]);
@@ -702,8 +706,9 @@ export default function WorkshopPage() {
     return unsub;
   }, [showTeamMgr, isAdmin]);
 
-  const agentCount = useMemo(() => agents.filter((a) => getType(a) === 'agent').length, [agents]);
-  const skillCount = useMemo(() => agents.filter((a) => getType(a) === 'skill').length, [agents]);
+  const countedAgents = useMemo(() => countable(agents, includeExternal), [agents, includeExternal]);
+  const agentCount = useMemo(() => countedAgents.filter((a) => getType(a) === 'agent').length, [countedAgents]);
+  const skillCount = useMemo(() => countedAgents.filter((a) => getType(a) === 'skill').length, [countedAgents]);
 
   const agentsForProcess = (procId) => agents.filter((a) => agentProcessIds(a).includes(procId));
   const agentsForUC = (uc) => agents.filter((a) => {
@@ -1204,6 +1209,7 @@ export default function WorkshopPage() {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             </button>
           )}
+          <IncludeExternalToggle externalCount={agents.filter(isExternal).length} />
           <div className="chips">
             <div className="chip c-ag"><div className="n">{agentCount}</div><div className="l">Agents</div></div>
             <div className="chip c-sk"><div className="n">{skillCount}</div><div className="l">Skills</div></div>
