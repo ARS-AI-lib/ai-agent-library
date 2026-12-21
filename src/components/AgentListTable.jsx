@@ -2,6 +2,8 @@ import { getType, getTier, TIER_DEF } from '../lib/tier';
 import { agentStatus, ST_DEF, progressBucket } from '../lib/status';
 import { fmtDate } from '../lib/agentUtils';
 import { ratingDisplay } from '../lib/agentStats';
+import ExternalPill from './ExternalPill';
+import { isExternal } from '../lib/external';
 
 // V7 List view (2026-10-01). Same data as AgentCard, one row per item, and
 // the same derivations (getType/getTier/agentStatus) — nothing inline-guessed.
@@ -28,13 +30,13 @@ export default function AgentListTable({ agents, onClick, statsById }) {
         return (
           <div
             key={a.id}
-            className="v7-list-row"
+            className={`v7-list-row${isExternal(a) ? ' ext-card' : ''}`}
             role="row"
             tabIndex={0}
             onClick={() => onClick(a)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(a); } }}
           >
-            <span role="cell" className="v7-list-name">{a.agentName}</span>
+            <span role="cell" className="v7-list-name">{a.agentName}{isExternal(a) && <> <ExternalPill /></>}</span>
             <span role="cell" className="v7-list-type">
               <span className={`tb ${type === 'agent' ? 'tbag' : 'tbsk'}`}>{type === 'agent' ? 'AGENT' : 'SKILL'}</span>
               <span className="tier-badge" style={{ color: td.color, background: td.bg, borderColor: td.bd }} title={td.label}>{tier}</span>

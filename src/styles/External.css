@@ -5,4 +5,10 @@
 .ext-toggle[aria-checked="true"] .ext-thumb { transform: translateX(12px); }
 .ext-toggle:focus-visible .ext-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ext-count { color: var(--mu); }
+:root { --ext-stripe: #8b95a8; --ext-pill-bg: #eef1f6; --ext-pill-fg: #4b5568; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ext-stripe: #7b869b; --ext-pill-bg: #2a3140; --ext-pill-fg: #b7c0d0; } }
+:root[data-theme="dark"] { --ext-stripe: #7b869b; --ext-pill-bg: #2a3140; --ext-pill-fg: #b7c0d0; }
+.ext-card { box-shadow: inset 3px 0 0 var(--ext-stripe); }
+.ext-pill { display: inline-block; vertical-align: middle; font-size: 10.5px; font-weight: 600; line-height: 1; padding: 3px 7px; border-radius: 999px; background: var(--ext-pill-bg); color: var(--ext-pill-fg); letter-spacing: .02em; }
+.ext-muted { color: var(--mu); opacity: .85; }
 .ext-split-ext { color: var(--mu); opacity: .8; }

@@ -10,6 +10,8 @@ import { getType, getTier } from '../lib/tier';
 import { ST_DEF } from '../lib/status';
 import { safeEndpointUrl } from '../lib/agentUtils';
 import '../styles/ChatAssistant.css';
+import ExternalPill from './ExternalPill';
+import { isExternal } from '../lib/external';
 
 // Tools whose result is composed into a Thai answer LOCALLY (no further
 // Vertex call) — the "2a" deterministic path. capability_search is the lone
@@ -457,6 +459,7 @@ function RecommendationList({ recs, library, onOpen }) {
                   <span className="chat-agent-link" onClick={() => onOpen(r.agent.agentName)}>
                     {r.agent.agentName}
                   </span>
+                  {isExternal(r.agent) && <ExternalPill />}
                   <span className="chat-status-pill" style={{ color: def.color, background: def.bg }}>
                     <span className="chat-status-dot" style={{ background: def.dot }} />{status}
                   </span>
