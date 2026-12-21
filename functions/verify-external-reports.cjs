@@ -4,7 +4,6 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const { execSync } = require('child_process');
 
 function loadEsm(file, injected = {}) {
   const code = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', file), 'utf8').replace(/^\s*import\s[^;]*;\s*$/gm, '').replace(/^export\s+/gm, '');
@@ -75,7 +74,7 @@ const agents = new Map([['i1', { agentName: 'In' }], ['e1', { agentName: 'Ex', e
     const off = C.csvWithSource(rows, ['x'], ['X'], false);
     assert.deepStrictEqual(off.headers, ['X']); assert.strictEqual(off.rows, rows);
     const on = C.csvWithSource(rows, ['x'], ['X'], true);
-    assert.deepStrictEqual(on.headers, ['X', 'Source']); assert.deepStrictEqual(on.rows.map((r) => r.sourceLabel), ['Internal', 'External']);
+    assert.deepStrictEqual(on.headers, ['X', 'Source']); assert.deepStrictEqual(on.rows.map((r) => r.__source), ['Internal', 'External']);
   });
 
   await t('feedbackCsvRows carries external through; feedbackRows too', () => {
@@ -107,8 +106,21 @@ const agents = new Map([['i1', { agentName: 'In' }], ['e1', { agentName: 'Ex', e
   });
 
   await t('only exempt files read externalSource directly', () => {
-    const out = execSync(`grep -rl "externalSource" src functions --include=*.js --include=*.jsx --include=*.cjs 2>/dev/null || true`, { cwd: path.join(__dirname, '..') }).toString().split('\n').filter(Boolean);
-    console.log('   files reading externalSource:\n   ' + out.join('\n   '));
+    const root = path.join(__dirname, '..');
+    const allow = new Set(['src/components/SkillRow.jsx', 'src/components/Sidebar.jsx', 'src/components/PreRegModal.jsx', 'src/components/EditAgentModal.jsx',
+      'src/lib/external.js', 'src/lib/agentUtils.js', 'functions/externalRules.js', 'functions/backfill-external-source.cjs']);
+    const found = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+        if (['node_modules', 'dist', '.superpowers'].includes(e.name)) continue;
+        const rel = `${dir}/${e.name}`;
+        if (e.isDirectory()) walk(rel);
+        else if (/\.(js|jsx|cjs)$/.test(e.name) && fs.readFileSync(path.join(root, rel), 'utf8').includes('externalSource')) found.push(rel);
+      }
+    };
+    walk('src'); walk('functions');
+    const extra = found.filter((f) => !allow.has(f) && !/^functions\/verify-external[\w-]*\.cjs$/.test(f));
+    assert.deepStrictEqual(extra, [], `unexpected externalSource readers: ${extra.join(', ')}`);
   });
 
   if (bad) { console.log(`\n${bad} failed`); process.exit(1); }

@@ -40,6 +40,7 @@ export default function AssessmentBackfillPage() {
   const { user, role, loading, roleReady, signIn, domainError } = useAuth();
   const [includeExternal] = useIncludeExternal();
   const busyRef = useRef(false);
+  const seenRef = useRef(new Set());
   const [data, setData] = useState(null);   // { rows, campaign }
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -76,7 +77,15 @@ export default function AssessmentBackfillPage() {
   const sum = useMemo(() => summarize(rows), [rows]);
   useEffect(() => {
     if (!data) return;
-    setSelected((prev) => (prev === null ? defaultSelection(data.rows) : pruneSelection(prev, data.rows)));
+    // Rows never seen before (e.g. External rows after the switch flips ON) are selected by default like on first load.
+    const fresh = data.rows.filter((r) => !seenRef.current.has(r.id));
+    fresh.forEach((r) => seenRef.current.add(r.id));
+    setSelected((prev) => {
+      if (prev === null) return defaultSelection(data.rows);
+      const next = pruneSelection(prev, data.rows);
+      defaultSelection(fresh).forEach((id) => next.add(id));
+      return next;
+    });
   }, [data]);
   const sel = selected || new Set();
   const { items: selItems, creators: targets } = useMemo(() => selectionCounts(rows, sel), [rows, selected]);   // eslint-disable-line react-hooks/exhaustive-deps

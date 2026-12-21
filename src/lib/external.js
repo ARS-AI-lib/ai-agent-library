@@ -69,8 +69,8 @@ export function rowSource(row) {
 export function csvWithSource(rows, columns, headers, includeExternal) {
   if (!includeExternal) return { rows, columns, headers };
   return {
-    rows: (rows || []).map((r) => ({ ...r, sourceLabel: rowSource(r) })),
-    columns: [...columns, 'sourceLabel'],
+    rows: (rows || []).map((r) => ({ ...r, __source: rowSource(r) })),
+    columns: [...columns, '__source'],
     headers: [...headers, 'Source'],
   };
 }

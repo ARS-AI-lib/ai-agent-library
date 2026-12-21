@@ -17,6 +17,7 @@ const { setGlobalOptions } = require('firebase-functions/v2');
 const { GoogleGenAI } = require('@google/genai');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const EXT = require('./externalRules');
 const { getStorage } = require('firebase-admin/storage');
 const { createHash } = require('crypto');
 
@@ -2312,7 +2313,6 @@ exports.classifyRoleGroup = onCall(
 const { WORK_TYPES } = require('./sdlcWorkTypes');
 const { runSuggest } = require('./sdlcSuggestRun');
 const { runApply, runList } = require('./sdlcReviewRun');
-const EXT = require('./externalRules');
 const SDLC_CARDS = require('./sdlcProcessCards.json');
 
 async function loadSdlcCatalog() {
