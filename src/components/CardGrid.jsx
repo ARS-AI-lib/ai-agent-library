@@ -5,6 +5,7 @@ import EmptyResults from './EmptyResults';
 import { groupAgents, categoryColor, sortAgents, agentCategories } from '../lib/agentUtils';
 import { demandScore } from '../lib/agentStats';
 import { splitCount, formatGroupCount } from '../lib/external';
+import '../styles/External.css';
 
 // Group-header bar colour. Was one fixed hex per view (owner/ability/role),
 // which made every group in a view identical and gave the eye nothing to
