@@ -2160,6 +2160,8 @@ Why: half the library had no SDLC process mapping (§29) and submitters guess wr
 
 **Bulk proposal script:** `functions/propose-sdlc-missing.cjs [--db ai-agent-lib] [--out file]` — READ-ONLY: lists live items with no process and asks the same AI for a suggestion, saving a local JSON for a person to review (first prod scan 2026-12-21: 132 items → 64 sdlc / 67 not_sdlc / 1 unsure). It never writes to Firestore.
 
+**Bulk apply to the existing library (2026-12-21, user-approved option "ก"):** `functions/apply-sdlc-proposals.cjs` (dry-run by default; `--apply --by <company email>`) wrote **54** of the 132 live items that had no process. Only `sdlc` verdicts with top confidence ≥ 80, passing a cross-check against Category/Approve Area and a hand list of doubtful items (humanizer, Starwolf, นกต่อ copy tools, manager-decision-coach, AIPhbt Low Quality Detection, Doc Keeper, Workshop Design & Preparation, Team-Mood-Check, Security Chatbot, Data Source Generator) were written; each doc was re-read first (must still be approved, not archived, no process). Same write as `applySdlcMapping` (replace, stage recomputed), plus `sdlcSuggestion {source:'bulk-2026-12-21', accepted:true}` and `sdlcReviewedBy: 'ai-bulk:<email>'`. Old values of every touched field were saved to `.superpowers/sdlc-apply-backup-<time>.json` (local, gitignored) before the first write. **78 items remain** (69 AI "not in SDLC" + 9 held) for a person on `/sdlc-review`. `approveArea` was not touched.
+
 **Not done / deferred:** no Inbox link for creators to the review page · Dashboard has no Not-SDLC figure · the two thresholds (70/80 on the duplicate side, §56) are not tuned with this eval.
 
 ---
