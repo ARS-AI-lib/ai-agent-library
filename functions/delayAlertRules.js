@@ -106,13 +106,18 @@ function isWorkflow(agent) {
 function isPairedSubSkill(skill, all) {
   if (!skill || getType(skill) !== 'skill') return false;
   if (isWorkflow(skill)) return false;
-  if (all.some((a) => isWorkflow(a) && a.id !== skill.id && Array.isArray(a.childSkillIds) && a.childSkillIds.includes(skill.id))) return true;
-  const parents = matchingAgentNames(skill);
-  return all.some((a) => {
+  const names = matchingAgentNames(skill);
+  const parents = all.filter((a) => {
+    if (a.id === skill.id) return false;
+    if (isWorkflow(a)) return Array.isArray(a.childSkillIds) && a.childSkillIds.includes(skill.id);
     if (getType(a) !== 'agent') return false;
     if (Array.isArray(a.childSkillIds) && a.childSkillIds.includes(skill.id)) return true;
-    return parents.length > 0 && sameSubmitter(skill, a) && parents.includes(a.agentName);
+    return names.length > 0 && sameSubmitter(skill, a) && names.includes(a.agentName);
   });
+  if (parents.length === 0) return false;
+  // 2026-12-21: mirrors agentUtils.isPairedSubSkill — linked only to Ready-to-Use parents and itself below 100% = independent.
+  const ownDone = normalizeProgress(skill.devProgress) >= 100;
+  return ownDone || !parents.every((p) => normalizeProgress(p.devProgress) >= 100);
 }
 
 // timeline.js works in the browser's local (Bangkok) calendar; here every

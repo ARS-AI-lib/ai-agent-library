@@ -52,6 +52,9 @@ const agents = [
   mk('pilotLaunchNew', { devProgress: 92, phaseSince: ts('2026-09-01'), launchDate: ts('2026-12-31') }),  // 34 d
   mk('parent', { devProgress: 100, childSkillIds: ['child'] }),
   mk('child', { devProgress: 20, aiAgent: false, skillMd: true, launchDate: ts('2026-09-01') }),
+  // follows a parent that is still in development → locked sub-skill, excluded from its own alerts
+  mk('devParent', { devProgress: 50, childSkillIds: ['followChild'] }),
+  mk('followChild', { devProgress: 20, aiAgent: false, skillMd: true, launchDate: ts('2026-09-01') }),
   mk('noMail', { devProgress: 20, launchDate: ts('2026-09-01'), creatorEmails: [] }),
   mk('str', { devProgress: '30%', launchDate: ts('2026-09-30') }),
 ];
@@ -73,7 +76,8 @@ ok(cat.ipFallback === 'ipStale30', 'missing progressUpdatedAt falls back to crea
 ok(cat.pilotNoLaunch === 'pilotNoLaunch30' && !cat.pilotNoLaunchNew, 'Pilot > 30 days without launch date');
 ok(cat.pilotLaunch === 'pilotLaunch60' && !cat.pilotLaunchNew, 'Pilot > 60 days with a future launch date');
 ok(R.calendarDaysBetween(D('2026-09-05'), D('2026-10-05')) === 30, 'calendar days: 30 is not > 30');
-ok(!cat.child, 'linked sub-skill excluded');
+ok(!cat.followChild, 'sub-skill linked to a parent still in development is excluded (it follows the parent)');
+ok(cat.child === 'delayed', 'sub-skill linked only to a Ready-to-Use parent is independent: it gets its own alerts (2026-12-21)');
 ok(!cat.noMail, 'no creatorEmails → no digest');
 const order = digests[0].items.map((i) => i.category);
 ok(order.join() === [...order].sort((a, b) => R.RANK[a] - R.RANK[b]).join(), 'items sorted by priority');
