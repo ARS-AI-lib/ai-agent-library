@@ -491,17 +491,37 @@ export function pairedSubSkills(agent, allAgents) {
   );
 }
 
-// Is THIS skill a locked paired sub-skill of some Agent in the library?
-export function isPairedSubSkill(skill, allAgents) {
-  if (!skill || getType(skill) !== 'skill') return false;
-  if (isWorkflow(skill)) return false;
-  if (workflowOf(skill, allAgents)) return true;
+// Every Agent / workflow in the library that this skill is paired with (explicit id link, workflow
+// membership, or the older name + same-submitter heuristic).
+function parentsOfSkill(skill, allAgents) {
   const parents = matchingAgentNames(skill);
-  return allAgents.some((a) => {
+  return (allAgents || []).filter((a) => {
+    if (a.id === skill.id) return false;
+    if (isWorkflow(a)) return childSkillIdList(a).includes(skill.id);
     if (getType(a) !== 'agent') return false;
     if (childSkillIdList(a).includes(skill.id)) return true;
     return parents.length > 0 && sameSubmitter(skill, a) && parents.includes(a.agentName);
   });
+}
+
+// Is THIS skill a locked paired sub-skill — one that follows its parent's progress?
+//
+// 2026-12-21: the lock only makes sense while there is a parent to follow. A skill that is linked to a
+// parent which is ALREADY Ready to Use (100%) has nothing left to follow — the parent will never move —
+// so, if the skill itself is still below 100%, it is independent: it updates its own progress and
+// requests its own deploy. (Live case: sdlc-process-classifier linked to AI Agent Library Copilot sat at
+// 0% with no way to move.) Derived on every call, never stored — same idea as the archived-parent case in
+// AgentDetailModal — so there is no second flag to keep in sync.
+//   · linked to any parent still below 100%  → locked (follows it)
+//   · skill itself already at 100%           → stays paired (finished with its parent; counted once)
+export function isPairedSubSkill(skill, allAgents) {
+  if (!skill || getType(skill) !== 'skill') return false;
+  if (isWorkflow(skill)) return false;
+  const parents = parentsOfSkill(skill, allAgents);
+  if (parents.length === 0) return false;
+  const ownDone = normalizeProgress(skill.devProgress) >= 100;
+  const everyParentReady = parents.every((p) => normalizeProgress(p.devProgress) >= 100);
+  return ownDone || !everyParentReady;
 }
 
 // ── Type label (2026-08-20) ──────────────────────────────────────────
@@ -541,6 +561,8 @@ export function cascadeTargets(agent, allAgents) {
   const parentProgress = normalizeProgress(agent?.devProgress);
   const parentDeployed = (agent?.deploymentStatus || 'none') === 'approved';
   return pairedSubSkills(agent, allAgents).filter((s) => {
+    // A child that is independent (every parent already Ready to Use, itself still below 100%) keeps its own progress.
+    if (!isPairedSubSkill(s, allAgents)) return false;
     if (normalizeProgress(s.devProgress) > parentProgress) return false;
     // A child already through deploy approval is likewise not dragged back by
     // a parent that has not been approved itself.
