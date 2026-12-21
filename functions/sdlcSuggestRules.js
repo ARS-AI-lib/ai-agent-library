@@ -23,6 +23,12 @@ function validateSuggestion(raw, catalog) {
     processes.push({ id, confidence: clamp(p.confidence), reason: str(p.reason) });
     if (processes.length >= MAX_PROCESSES) break;
   }
+  // The model sometimes answers on a 0-10 scale (9 = 90%) although the schema asks for percent (seen on prod 2026-12-21:
+  // 34 of 64 answers). Every kept confidence being 1-10 can only be that scale — a real percent answer for a process the
+  // model picked is never that low for ALL of them — so scale the whole item. Mixed values (85 next to 9) are left alone.
+  if (processes.length && processes.every((p) => p.confidence >= 1 && p.confidence <= 10)) {
+    processes = processes.map((p) => ({ ...p, confidence: p.confidence * 10 }));
+  }
   let useCase = null;
   if (verdict === 'not_sdlc') {
     processes = [];

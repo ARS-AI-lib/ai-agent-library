@@ -15,6 +15,7 @@ Answer for each item by asking these questions IN ORDER:
 3) If it is not software-delivery work, choose the work type from the allowed list (verdict not_sdlc).
 4) If the evidence is not enough, answer verdict unsure.
 5) If the item already has a process mapping, say whether it fits (currentFits true/false); otherwise null.
+Confidence is an integer percent from 0-100 (for example 85), never a 0-10 score.
 Rules: never invent a process id, use case or work type — answer only with values given here. Evidence order: name > description > relatedRole > input/output. Give each reason as one short sentence. Return one result per item, with the same key.
 
 Allowed work types: ${catalog.workTypes.join(' | ')}
@@ -32,7 +33,7 @@ ${usable.map((c) => {
       properties: {
         key: { type: 'STRING' },
         verdict: { type: 'STRING', enum: ['sdlc', 'not_sdlc', 'unsure'] },
-        processes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { id: { type: 'STRING', enum: ids }, confidence: { type: 'INTEGER' }, reason: { type: 'STRING' } }, required: ['id', 'confidence', 'reason'] } },
+        processes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { id: { type: 'STRING', enum: ids }, confidence: { type: 'INTEGER', description: 'Percent, 0-100 (for example 85). Not a 0-10 score.' }, reason: { type: 'STRING' } }, required: ['id', 'confidence', 'reason'] } },
         useCase: { type: 'STRING', nullable: true },
         workType: { type: 'STRING', enum: catalog.workTypes, nullable: true },
         reason: { type: 'STRING' },

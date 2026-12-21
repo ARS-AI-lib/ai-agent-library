@@ -2156,6 +2156,10 @@ Why: half the library had no SDLC process mapping (§29) and submitters guess wr
 
 **Release — done 2026-12-18:** user reviewed the process cards and tested on the test site; rules published via Console (named DB `ai-agent-lib`); scoped `firebase deploy --only functions:suggestSdlc,applySdlcMapping,listSdlcReview` (Cloud Run invoker checked, §9); hosting deployed to both sites (`main` branch `e174dfc`).
 
+**Confidence scale (2026-12-21):** on production the model answered on a 0-10 scale for ~half of the items (34 of 64: `9` meaning 90%), which the review page showed as "9%". Fixed in two layers: the prompt/schema now say "percent 0-100, never 0-10", and `validateSuggestion` multiplies an item's confidences by 10 when **all** kept values are 1-10 (mixed values like 85 next to 9 are left alone). After the fix a live run had 0 values ≤ 10. Needs scoped `functions:suggestSdlc` deploy.
+
+**Bulk proposal script:** `functions/propose-sdlc-missing.cjs [--db ai-agent-lib] [--out file]` — READ-ONLY: lists live items with no process and asks the same AI for a suggestion, saving a local JSON for a person to review (first prod scan 2026-12-21: 132 items → 64 sdlc / 67 not_sdlc / 1 unsure). It never writes to Firestore.
+
 **Not done / deferred:** no Inbox link for creators to the review page · Dashboard has no Not-SDLC figure · the two thresholds (70/80 on the duplicate side, §56) are not tuned with this eval.
 
 ---
