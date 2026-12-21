@@ -11,7 +11,7 @@ import { ST_DEF } from '../lib/status';
 import { safeEndpointUrl } from '../lib/agentUtils';
 import '../styles/ChatAssistant.css';
 import ExternalPill from './ExternalPill';
-import { isExternal } from '../lib/external';
+import { isExternal, exportRows } from '../lib/external';
 import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
 
 // Tools whose result is composed into a Thai answer LOCALLY (no further
@@ -143,7 +143,8 @@ function noteSearchHits(name, result, ctx) {
 // readable answer and just becomes a worse CSV, so past EXPAND_CAP this hands
 // back to the file instead of trying to out-scroll it.
 const EXPAND_CAP = 30;
-function expandCsvAnswer(rows) {
+function expandCsvAnswer(allRows, includeExternal) {
+  const rows = (allRows || []).filter((a) => includeExternal || a.external !== true);
   if (rows.length > EXPAND_CAP) {
     return {
       text: `มีทั้งหมด ${rows.length} รายการ ซึ่งเยอะเกินกว่าจะแสดงในแชทได้อ่านง่าย ครับ — ดาวน์โหลด CSV ด้านล่างเพื่อดูทั้งหมดได้เลยครับ`,
@@ -535,8 +536,14 @@ function toCsv(rows) {
   return [headers.join(','), ...rows.map((r) => headers.map((h) => escape(r[h])).join(','))].join('\n');
 }
 
-function downloadCsv(rows, filename = 'agents.csv') {
-  const csv = toCsv(rows);
+// Chat result rows carry `external: boolean` (set in skills.js), not externalSource.
+function chatCsvRows(rows, includeExternal) {
+  return exportRows(rows, includeExternal, ({ external, ...rest }) => rest, (r) => r?.external === true).rows;
+}
+
+function downloadCsv(rows, filename = 'agents.csv', includeExternal = false) {
+  // OFF: no external rows, no Source column. ON: all rows + Source.
+  const csv = toCsv(chatCsvRows(rows, includeExternal));
   const blob = new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -686,7 +693,7 @@ export default function ChatAssistant({ approvedAgents = [], allAgents = [], onO
     const SHOW_ALL_RE = /(แสดง|ดู|ขอ)?(ทั้งหมด|ครบทุกตัว|ครบทุกรายการ)|show all|list all|all of (them|it)/i;
     const lastMsg = transcript[transcript.length - 1];
     if (SHOW_ALL_RE.test(text) && lastMsg?.role === 'assistant' && lastMsg.csv?.length > 0) {
-      setTranscript((t) => [...t, { role: 'user', text }, { role: 'assistant', ...expandCsvAnswer(lastMsg.csv) }]);
+      setTranscript((t) => [...t, { role: 'user', text }, { role: 'assistant', ...expandCsvAnswer(lastMsg.csv, includeExternal) }]);
       return;
     }
 
@@ -855,7 +862,7 @@ export default function ChatAssistant({ approvedAgents = [], allAgents = [], onO
                     ));
                   })()}
                   {m.csv?.length > 0 && (
-                    <button className="btn btn-secondary chat-csv-btn" onClick={() => downloadCsv(m.csv, 'agents.csv')}>
+                    <button className="btn btn-secondary chat-csv-btn" onClick={() => downloadCsv(m.csv, 'agents.csv', includeExternal)}>
                       ⬇ ดาวน์โหลด CSV
                     </button>
                   )}

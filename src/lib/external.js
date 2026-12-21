@@ -74,3 +74,15 @@ export function csvWithSource(rows, columns, headers, includeExternal) {
     headers: [...headers, 'Source'],
   };
 }
+
+// ── Export / CSV rows (client only) ──
+// OFF = internal items only, no Source column. ON = every item plus a `Source` value per row.
+export function exportRows(items, includeExternal, toRow = (x) => x, isExt = isExternal) {
+  const rows = (Array.isArray(items) ? items : [])
+    .filter((a) => includeExternal || !isExt(a))
+    .map((a) => {
+      const r = toRow(a);
+      return includeExternal ? { ...r, Source: isExt(a) ? 'External' : 'Internal' } : r;
+    });
+  return { rows, withSource: !!includeExternal };
+}

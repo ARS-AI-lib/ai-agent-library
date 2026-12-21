@@ -16,4 +16,20 @@ t('external 0 -> no ext', () => assert.deepStrictEqual(C.formatGroupCount({ inte
 t('0 + 3', () => assert.deepStrictEqual(C.formatGroupCount({ internal: 0, external: 3 }), { main: '0', ext: '3' }));
 t('0 + 0', () => assert.deepStrictEqual(C.formatGroupCount({ internal: 0, external: 0 }), { main: '0', ext: null }));
 t('works with splitCount', () => assert.deepStrictEqual(C.formatGroupCount(C.splitCount([{ externalSource: true }, {}, {}])), { main: '2', ext: '1' }));
+const EA = [{ id: 'a', externalSource: true }, { id: 'b' }, { id: 'c', externalSource: false }];
+t('exportRows OFF: no external, no Source column', () => {
+  const r = C.exportRows(EA, false, (a) => ({ id: a.id }));
+  assert.deepStrictEqual(r.rows, [{ id: 'b' }, { id: 'c' }]);
+  assert.strictEqual(r.withSource, false);
+  assert.ok(r.rows.every((x) => !('Source' in x)));
+});
+t('exportRows ON: all rows + Source', () => {
+  const r = C.exportRows(EA, true, (a) => ({ id: a.id }));
+  assert.deepStrictEqual(r.rows.map((x) => x.Source), ['External', 'Internal', 'Internal']);
+  assert.strictEqual(r.withSource, true);
+});
+t('exportRows without toRow keeps the item', () => {
+  assert.strictEqual(C.exportRows(EA, true).rows.length, 3);
+  assert.deepStrictEqual(C.exportRows(null, true).rows, []);
+});
 process.exit(bad ? 1 : 0);
