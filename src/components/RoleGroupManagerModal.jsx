@@ -48,7 +48,7 @@ export default function RoleGroupManagerModal({ onClose, agents: allListed = [],
   // Items with no (valid) stored group — normally 0: approvals classify on the
   // spot. Non-zero after a bulk import or a lost AI call; the banner below is
   // the safety net (admin only — the callable's missingOnly mode is admin-gated).
-  const missing = agents.filter((a) => !rg.has(a.roleGroup)).length;
+  const missing = allListed.filter((a) => !rg.has(a.roleGroup)).length;
 
   const current = rg.groups.find((g) => g.key === selKey) || null;
   const isNew = selKey === '__new';
