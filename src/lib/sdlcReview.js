@@ -33,18 +33,19 @@ export function rowToChoice(row) {
 export const CSV_HEADERS = ['Name', 'Owner', 'Area', 'Current', 'AI verdict', 'AI process(es)', 'Work type', 'Reason'];
 
 /** CSV text (no BOM; downloadCsv adds it when saving). */
-export function reviewCsv(rows) {
-  const lines = [CSV_HEADERS.map(csvCell).join(',')];
+// includeExternal (the switch) ON adds the Source column; OFF keeps today's shape.
+export function reviewCsv(rows, includeExternal = false) {
+  const lines = [(includeExternal ? [...CSV_HEADERS, 'Source'] : CSV_HEADERS).map(csvCell).join(',')];
   for (const r of rows) {
     const s = r.suggestion || {};
     lines.push([r.name, r.owner, (r.approveArea || []).join('; '), r.current, s.verdict || '',
-      (s.processes || []).map((p) => p.id).join('; '), s.workType || '', s.reason || ''].map(csvCell).join(','));
+      (s.processes || []).map((p) => p.id).join('; '), s.workType || '', s.reason || '', ...(includeExternal ? [r.external === true ? 'External' : 'Internal'] : [])].map(csvCell).join(','));
   }
   return lines.join('\r\n');
 }
 
-export function downloadReviewCsv(rows, filename = 'sdlc-mapping-review.csv') {
-  const blob = new Blob(['\uFEFF', reviewCsv(rows)], { type: 'text/csv;charset=utf-8;' });
+export function downloadReviewCsv(rows, filename = 'sdlc-mapping-review.csv', includeExternal = false) {
+  const blob = new Blob(['\uFEFF', reviewCsv(rows, includeExternal)], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename; a.click();

@@ -7,6 +7,9 @@ import { goToField } from '../lib/formFocus';
 import { NO_OWNER, ownerOptions, estimateSendMinutes, backfillCsv, summarize, filterRows, defaultSelection, toggleId, selectAllFiltered, selectionState, selectionCounts, pruneSelection, STATUS_LABEL } from '../lib/assessmentBackfill';
 import { bangkokDay } from '../lib/assessments';
 import { failMsg } from '../lib/copy';
+import { useIncludeExternal } from '../hooks/useIncludeExternal';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import ExternalPill from './ExternalPill';
 import '../styles/UsageReport.css';
 import '../styles/AssessBackfill.css';
 
@@ -35,6 +38,7 @@ const msg0 = { subject: '', intro: '', outro: '' };
 
 export default function AssessmentBackfillPage() {
   const { user, role, loading, roleReady, signIn, domainError } = useAuth();
+  const [includeExternal] = useIncludeExternal();
   const busyRef = useRef(false);
   const [data, setData] = useState(null);   // { rows, campaign }
   const [error, setError] = useState('');
@@ -63,10 +67,10 @@ export default function AssessmentBackfillPage() {
   const aliveRef = useRef(true);
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
   const load = async () => {
-    try { const d = await call('backfillList', {}); if (aliveRef.current) { setData(d); setError(''); } return true; }
+    try { const d = await call('backfillList', { includeExternal }); if (aliveRef.current) { setData(d); setError(''); } return true; }
     catch (e) { if (aliveRef.current) setError(failMsg('โหลดรายการ', e)); return false; }
   };
-  useEffect(() => { if (canView) load(); }, [canView]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (canView) load(); }, [canView, includeExternal]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = data?.rows || [];
   const sum = useMemo(() => summarize(rows), [rows]);
@@ -264,8 +268,9 @@ export default function AssessmentBackfillPage() {
                   <option value="fail">Not pass</option>
                 </select>
               </label>
+              <IncludeExternalToggle />
               <button className="btn" onClick={() => {
-                const blob = new Blob(['﻿', backfillCsv(rows, data?.campaign?.dueDate || '')], { type: 'text/csv;charset=utf-8;' });
+                const blob = new Blob(['﻿', backfillCsv(rows, data?.campaign?.dueDate || '', includeExternal)], { type: 'text/csv;charset=utf-8;' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a'); a.href = url; a.download = `assessment-backfill-${bangkokDay(new Date())}.csv`; a.click(); URL.revokeObjectURL(url);
               }}>Download CSV</button>
@@ -277,9 +282,9 @@ export default function AssessmentBackfillPage() {
                   <thead><tr><th className="abf-selcol"><input ref={allSel} type="checkbox" aria-label="Select all filtered not-done items" checked={headState === 'all'} disabled={busy} onChange={(e) => setSelected(selectAllFiltered(sel, shown, e.target.checked))} /></th><th>Agent/Skill</th><th>Phase</th><th>Status</th><th>Creators</th><th>Result</th><th>Last assessed</th></tr></thead>
                   <tbody>
                     {shown.map((r) => (
-                      <tr key={r.id}>
+                      <tr key={r.id} className={r.external ? 'ext-muted' : undefined}>
                         <td className="abf-selcol">{r.status === 'not_done' && <input type="checkbox" aria-label={`Select ${r.name}`} checked={sel.has(r.id)} disabled={busy} onChange={() => setSelected(toggleId(sel, r.id))} />}</td>
-                        <td className="usage-strong">{r.name}</td>
+                        <td className="usage-strong">{r.name}{r.external && <> <ExternalPill /></>}</td>
                         <td className="usage-dim">{r.phase}</td>
                         <td>{STATUS_LABEL[r.status] || r.status}</td>
                         <td>{(r.creators || []).length ? r.creators.join(', ') : <span className="abf-nomail">No email</span>}</td>

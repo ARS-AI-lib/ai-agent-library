@@ -29,4 +29,26 @@ function filterRowsByAgent(rows, agentById, includeExternal) {
   return rows.filter((r) => !(r?.agentId && isExternal(get(r.agentId))));
 }
 
-module.exports = { isExternal, countable, splitCount, sourceLabel, filterRowsByAgent };
+// ── Report callables (server only — not mirrored to the client) ──
+// Strict boolean: only true counts; undefined/null = false; any other type is rejected.
+function parseIncludeExternal(data, HttpsError) {
+  const v = data && typeof data === 'object' ? data.includeExternal : undefined;
+  if (v === undefined || v === null) return false;
+  if (typeof v !== 'boolean') throw new HttpsError('invalid-argument', 'includeExternal must be a boolean.');
+  return v;
+}
+
+// Filter report rows by their agent (OFF drops external; unknown agent kept) and tag each with external: boolean.
+function reportRows(rows, agentById, includeExternal, idKey = 'agentId') {
+  if (!Array.isArray(rows)) return [];
+  const get = (id) => (agentById instanceof Map ? agentById.get(id) : agentById?.[id]);
+  const out = [];
+  for (const r of rows) {
+    const ext = !!(r && r[idKey] && isExternal(get(r[idKey])));
+    if (ext && !includeExternal) continue;
+    out.push({ ...r, external: ext });
+  }
+  return out;
+}
+
+module.exports = { isExternal, countable, splitCount, sourceLabel, filterRowsByAgent, parseIncludeExternal, reportRows };

@@ -6,6 +6,10 @@ import { AREA_ORDER } from '../lib/approveAreas';
 import { downloadCsv } from '../lib/csv';
 import { CSV_COLUMNS, CSV_HEADERS, INSTALL_TYPES, groupUsageRows, installationType, installationDetail, installTypeLabel, withInstallationFields } from '../lib/usageReport';
 import { fmtDate } from '../lib/agentUtils';
+import { csvWithSource } from '../lib/external';
+import { useIncludeExternal } from '../hooks/useIncludeExternal';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import ExternalPill from './ExternalPill';
 import '../styles/UsageReport.css';
 import { failMsg } from '../lib/copy';
 import Hint from './Hint';
@@ -27,6 +31,7 @@ const USAGE_ROLES = ['admin', 'committee', 'staff', 'approver'];
 
 export default function UsageReportPage({ embedded = false }) {
   const { user, role, loading, roleReady } = useAuth();
+  const [includeExternal] = useIncludeExternal();
   const [rows, setRows] = useState(null);   // null = not loaded yet
   const [scoped, setScoped] = useState(false);
   const [error, setError] = useState('');
@@ -46,7 +51,7 @@ export default function UsageReportPage({ embedded = false }) {
     (async () => {
       try {
         const call = httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'usageReport');
-        const { data } = await call({});
+        const { data } = await call({ includeExternal });
         if (!alive) return;
         setRows(data?.rows || []);
         setScoped(!!data?.scoped);
@@ -55,7 +60,7 @@ export default function UsageReportPage({ embedded = false }) {
       }
     })();
     return () => { alive = false; };
-  }, [canView]);
+  }, [canView, includeExternal]);
 
   const ownerOptions = useMemo(
     () => [...new Set((rows || []).map((r) => r.owner).filter(Boolean))].sort(),
@@ -84,12 +89,11 @@ export default function UsageReportPage({ embedded = false }) {
   }, [filtered, groupBy]);
 
   function exportCsv() {
-    downloadCsv(
+    const out = csvWithSource(
       filtered.map((r) => withInstallationFields({ ...r, adoptedDate: r.adoptedAt ? new Date(r.adoptedAt).toISOString().slice(0, 10) : '' })),
-      `agent-usage-${new Date().toISOString().slice(0, 10)}.csv`,
-      CSV_COLUMNS,
-      CSV_HEADERS,
+      CSV_COLUMNS, CSV_HEADERS, includeExternal,
     );
+    downloadCsv(out.rows, `agent-usage-${new Date().toISOString().slice(0, 10)}.csv`, out.columns, out.headers);
   }
 
   // Staged gates, same order as TimelinePage.
@@ -115,8 +119,8 @@ export default function UsageReportPage({ embedded = false }) {
   }
 
   const Row = ({ r }) => (
-    <tr>
-      <td className="usage-strong">{r.agentName}</td>
+    <tr className={r.external ? 'ext-muted' : undefined}>
+      <td className="usage-strong">{r.agentName}{r.external && <> <ExternalPill /></>}</td>
       <td>{r.owner || '—'}</td>
       <td className="usage-dim">{r.area || '—'}</td>
       <td className="usage-dim">{r.category || '—'}</td>
@@ -146,9 +150,12 @@ export default function UsageReportPage({ embedded = false }) {
                 later, it just isn't rendered here now. */}
             {scoped && <p>Your approve areas only <Hint text="แสดงเฉพาะ Agent/Skill ที่อยู่ใน Approve area ของคุณ" /></p>}
           </div>
-          <button className="btn btn-secondary" onClick={exportCsv} disabled={!filtered.length}>
-            ↓ Download CSV
-          </button>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <IncludeExternalToggle />
+            <button className="btn btn-secondary" onClick={exportCsv} disabled={!filtered.length}>
+              ↓ Download CSV
+            </button>
+          </div>
         </div>
 
         <div className="usage-filters">

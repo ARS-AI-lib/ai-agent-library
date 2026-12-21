@@ -17,4 +17,5 @@ body.v7 .v7-list-row.ext-card { box-shadow: inset 3px 0 0 var(--ext-stripe); }
 .ext-name .ext-pill { flex: none; }
 .ext-pill { display: inline-block; vertical-align: middle; font-size: 10.5px; font-weight: 600; line-height: 1; padding: 3px 7px; border-radius: 999px; background: var(--ext-pill-bg); color: var(--ext-pill-fg); letter-spacing: .02em; }
 .ext-muted { color: var(--mu); opacity: .85; }
+.ext-muted td, .ext-muted .usage-strong { color: var(--mu); }
 .ext-split-ext { color: var(--mu); opacity: .8; }

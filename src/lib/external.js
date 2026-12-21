@@ -58,3 +58,19 @@ export function chipToggle(prev, chipOn) {
   if (chipOn) return { include: true, restore: prev.include };
   return { include: prev.restore ?? false, restore: null };
 }
+
+// ── Report CSV (client only) ──
+// Server report rows carry `external: boolean`. The `Source` column exists ONLY when the switch is ON
+// (OFF = internal rows only, so the CSV keeps today's shape).
+export function rowSource(row) {
+  return row?.external === true ? 'External' : 'Internal';
+}
+
+export function csvWithSource(rows, columns, headers, includeExternal) {
+  if (!includeExternal) return { rows, columns, headers };
+  return {
+    rows: (rows || []).map((r) => ({ ...r, sourceLabel: rowSource(r) })),
+    columns: [...columns, 'sourceLabel'],
+    headers: [...headers, 'Source'],
+  };
+}
