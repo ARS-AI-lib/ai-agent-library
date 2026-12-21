@@ -19,6 +19,11 @@ export function splitCount(list) {
   return { internal, external };
 }
 
+// Group header: `internal + external`; the external part is null when 0.
+export function formatGroupCount({ internal, external }) {
+  return { main: String(internal), ext: external > 0 ? String(external) : null };
+}
+
 export function sourceLabel(agent) {
   return isExternal(agent) ? 'External' : 'Internal';
 }

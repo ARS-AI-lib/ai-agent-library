@@ -1,6 +1,8 @@
 import { Fragment, useState } from 'react';
 import { agentCategories, agentStages, categoryColor } from '../lib/agentUtils';
 import { groupCategories } from '../lib/approveAreas';
+import { countable } from '../lib/external';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
 
 // Left-hand shortcut menu (2026-08) — a faster path into the 242-item
 // library alongside (not instead of) the horizontal filter bar in ControlBar.
@@ -42,6 +44,8 @@ export default function Sidebar({
   // Collapsed category groups (session-only). Empty set = everything expanded,
   // the default the user asked for — nothing is hidden until they click a
   // group name. Never persisted, same as the VIEW/SORT dropdowns.
+  const [includeExternal] = useIncludeExternal();
+  const counted = countable(agents, includeExternal);
   const [collapsed, setCollapsed] = useState(() => new Set());
   const toggleGroup = (g) => setCollapsed((prev) => {
     const next = new Set(prev);
@@ -88,7 +92,7 @@ export default function Sidebar({
                 <span>{group}</span>
               </button>
               {!isCollapsed && items.map((c) => {
-                const n = countFor(agents, (a) => agentCategories(a).includes(c));
+                const n = countFor(counted, (a) => agentCategories(a).includes(c));
                 return (
                   <button
                     key={c}
@@ -114,7 +118,7 @@ export default function Sidebar({
       <div className="sidebar-group">
         <div className="sidebar-h">SDLC Stage</div>
         {stageOptions.map((s) => {
-          const n = countFor(agents, (a) => agentStages(a).includes(s));
+          const n = countFor(counted, (a) => agentStages(a).includes(s));
           return (
             <button
               key={s}
@@ -139,7 +143,7 @@ export default function Sidebar({
         >
           <span className="sb-dot" style={{ background: 'var(--mu2)' }} />
           <span className="sb-label">Platform Tools</span>
-          <span className="sidebar-count">{countFor(agents, (a) => a.internalTool === true)}</span>
+          <span className="sidebar-count">{countFor(counted, (a) => a.internalTool === true)}</span>
         </button>
         <button
           type="button"

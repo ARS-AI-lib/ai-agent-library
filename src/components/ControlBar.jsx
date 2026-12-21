@@ -1,3 +1,4 @@
+import IncludeExternalToggle from './IncludeExternalToggle';
 import MultiSelect from './MultiSelect';
 import Dropdown from './Dropdown';
 import { useState } from 'react';
@@ -43,6 +44,7 @@ export default function ControlBar({
   categoryPanel,
   categoryCount = 0,
   onClearCategory,
+  externalCount,
 }) {
   const mobile = useIsMobile();
   const [sheet, setSheet] = useState(false);
@@ -81,6 +83,7 @@ export default function ControlBar({
         </svg>
       </button>
 
+      <IncludeExternalToggle externalCount={externalCount} />
     </>
   );
 
