@@ -536,9 +536,9 @@ function toCsv(rows) {
   return [headers.join(','), ...rows.map((r) => headers.map((h) => escape(r[h])).join(','))].join('\n');
 }
 
-// Chat result rows carry `external: boolean` (set in skills.js), not externalSource.
+// Chat result rows carry an `external` boolean (set in skills.js).
 function chatCsvRows(rows, includeExternal) {
-  return exportRows(rows, includeExternal, ({ external, ...rest }) => rest, (r) => r?.external === true).rows;
+  return exportRows(rows, includeExternal, ({ external: _e, ...rest }) => rest, (r) => r?.external === true).rows;
 }
 
 function downloadCsv(rows, filename = 'agents.csv', includeExternal = false) {
