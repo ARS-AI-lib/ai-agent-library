@@ -914,9 +914,10 @@ export default function WorkshopPage() {
   function ProcessCard({ proc }) {
     const ags = agentsForProcess(proc.id);
     const counts = { td: 0, ip: 0, pilot: 0, ru: 0 };
-    ags.forEach((a) => { counts[agentStatus(withProgress(a))]++; });
+    const counted = countable(ags, includeExternal);
+    counted.forEach((a) => { counts[agentStatus(withProgress(a))]++; });
     const dominant = dominantStatus(counts);
-    const empty = ags.length === 0;
+    const empty = counted.length === 0;
     const breakdown = PRIORITY.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${ST_DEF[s].lb}`).join(', ');
     const descOpen = expandedDesc.has(proc.id);
 
@@ -969,7 +970,7 @@ export default function WorkshopPage() {
     const ags = agentsForUC(uc);
     const proc = processes.find((p) => p.id === uc.processId);
     const procColor = STAGE_COLOR[proc?.stage] || '#7a85a3';
-    const cov = ags.length > 0;
+    const cov = countable(ags, includeExternal).length > 0;
     const ucIdeas = ideasForProcess(uc.processId).filter((i) => i.useCaseId === uc.id);
     return (
       <div className={`uc-card ${cov ? 'cov' : 'emp'}`}>
