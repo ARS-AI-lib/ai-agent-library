@@ -189,6 +189,7 @@ export default function ExportDataModal({ onClose, approvedAgents, user, role, i
   }, []);
 
   const allAgents = useMemo(() => {
+    // Badges and CSVs share this one counted pool; exportRows below re-applies the rule only to add the Source column.
     // OFF = internal only (counts, badges and every CSV); ON = all items, CSV gains a Source column.
     const pool = countable([...approvedAgents, ...pending, ...rejected], includeExternal);
     if (!fromDate && !toDate) return pool;

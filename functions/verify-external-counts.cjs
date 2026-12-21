@@ -32,4 +32,11 @@ t('exportRows without toRow keeps the item', () => {
   assert.strictEqual(C.exportRows(EA, true).rows.length, 3);
   assert.deepStrictEqual(C.exportRows(null, true).rows, []);
 });
+t('chat rows: list keeps all, CSV OFF has no external, ON has Source', () => {
+  const chat = [{ n: 'a', external: true }, { n: 'b', external: false }];
+  const isExt = (r) => r.external === true;
+  assert.strictEqual(chat.length, 2);
+  assert.deepStrictEqual(C.exportRows(chat, false, (r) => r, isExt).rows.map((r) => r.n), ['b']);
+  assert.deepStrictEqual(C.exportRows(chat, true, (r) => r, isExt).rows.map((r) => r.Source), ['External', 'Internal']);
+});
 process.exit(bad ? 1 : 0);

@@ -143,8 +143,8 @@ function noteSearchHits(name, result, ctx) {
 // readable answer and just becomes a worse CSV, so past EXPAND_CAP this hands
 // back to the file instead of trying to out-scroll it.
 const EXPAND_CAP = 30;
-function expandCsvAnswer(allRows, includeExternal) {
-  const rows = (allRows || []).filter((a) => includeExternal || a.external !== true);
+// Lists are never filtered: "show all" lists every row (cards keep the External pill); only the CSV follows the switch.
+function expandCsvAnswer(rows) {
   if (rows.length > EXPAND_CAP) {
     return {
       text: `มีทั้งหมด ${rows.length} รายการ ซึ่งเยอะเกินกว่าจะแสดงในแชทได้อ่านง่าย ครับ — ดาวน์โหลด CSV ด้านล่างเพื่อดูทั้งหมดได้เลยครับ`,
@@ -693,7 +693,7 @@ export default function ChatAssistant({ approvedAgents = [], allAgents = [], onO
     const SHOW_ALL_RE = /(แสดง|ดู|ขอ)?(ทั้งหมด|ครบทุกตัว|ครบทุกรายการ)|show all|list all|all of (them|it)/i;
     const lastMsg = transcript[transcript.length - 1];
     if (SHOW_ALL_RE.test(text) && lastMsg?.role === 'assistant' && lastMsg.csv?.length > 0) {
-      setTranscript((t) => [...t, { role: 'user', text }, { role: 'assistant', ...expandCsvAnswer(lastMsg.csv, includeExternal) }]);
+      setTranscript((t) => [...t, { role: 'user', text }, { role: 'assistant', ...expandCsvAnswer(lastMsg.csv) }]);
       return;
     }
 
