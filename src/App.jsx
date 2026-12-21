@@ -197,23 +197,32 @@ export default function App() {
   const isMobile = useIsMobile();
   function handleSetCategory(next) {
     setCategory(next);
-    if (next.size > 0) { setStage(new Set()); setPlatformTools(false); setExternalSkills(false); setView('by-owner'); }
+    if (next.size > 0) { setStage(new Set()); setPlatformTools(false); clearExternalChip(); setView('by-owner'); }
   }
   function handleSetStage(next) {
     setStage(next);
-    if (next.size > 0) { setCategory(new Set()); setPlatformTools(false); setExternalSkills(false); }
+    if (next.size > 0) { setCategory(new Set()); setPlatformTools(false); clearExternalChip(); }
   }
   function handleSetPlatformTools(next) {
     setPlatformTools(next);
-    if (next) { setCategory(new Set()); setStage(new Set()); setExternalSkills(false); }
+    if (next) { setCategory(new Set()); setStage(new Set()); clearExternalChip(); }
   }
   const [includeExternal, setIncludeExternal] = useIncludeExternal();
   const externalRestoreRef = useRef(null);
-  function handleSetExternalSkills(next) {
-    const r = chipToggle({ include: includeExternal, restore: externalRestoreRef.current }, next);
+  // Every path that turns the External chip off must restore the switch it replaced.
+  function clearExternalChip() {
+    if (!externalSkills) { externalRestoreRef.current = null; return; }
+    const r = chipToggle({ include: includeExternal, restore: externalRestoreRef.current }, false);
     externalRestoreRef.current = r.restore;
     setIncludeExternal(r.include);
-    setExternalSkills(next);
+    setExternalSkills(false);
+  }
+  function handleSetExternalSkills(next) {
+    if (!next) { clearExternalChip(); return; }
+    const r = chipToggle({ include: includeExternal, restore: externalRestoreRef.current }, true);
+    externalRestoreRef.current = r.restore;
+    setIncludeExternal(r.include);
+    setExternalSkills(true);
     if (next) { setCategory(new Set()); setStage(new Set()); setPlatformTools(false); }
   }
   const [showCategoryProposals, setShowCategoryProposals] = useState(false);
@@ -498,7 +507,7 @@ export default function App() {
     setCategory(new Set());
     setStage(new Set());
     setPlatformTools(false);
-    setExternalSkills(false);
+    clearExternalChip();
     setSearch('');
   }
 
@@ -624,7 +633,7 @@ export default function App() {
             resultCount={filtered.length}
             categoryPanel={isMobile ? sidebarEl : null}
             categoryCount={category.size + stage.size + (platformTools ? 1 : 0) + (externalSkills ? 1 : 0)}
-            onClearCategory={() => { setCategory(new Set()); setStage(new Set()); setPlatformTools(false); setExternalSkills(false); }}
+            onClearCategory={() => { setCategory(new Set()); setStage(new Set()); setPlatformTools(false); clearExternalChip(); }}
           />
 
           <div className="main-row">

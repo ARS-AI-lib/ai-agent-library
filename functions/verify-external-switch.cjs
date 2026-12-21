@@ -30,5 +30,10 @@ t('readStored 0 -> false', () => assert.strictEqual(C.readStored(fake('0')), fal
 t('writeStored throwing does not throw', () => C.writeStored(true, boom));
 t('writeStored writes 1/0', () => { const s = fake(null); C.writeStored(true, s); assert.strictEqual(s.m.v, '1'); C.writeStored(false, s); assert.strictEqual(s.m.v, '0'); });
 t('no storage available does not throw', () => { C.writeStored(true, undefined); C.readStored(undefined); });
+for (const start of [true, false]) t(`sequence include=${start}: chip on then off ends at ${start}`, () => {
+  let st = { include: start, restore: null };
+  st = C.chipToggle(st, true); assert.strictEqual(st.include, true);
+  st = C.chipToggle(st, false); assert.strictEqual(st.include, start);
+});
 if (bad) { console.log(`\n${bad} failed`); process.exit(1); }
 console.log('\nall passed');
