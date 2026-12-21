@@ -292,6 +292,7 @@
 }
 
 /* ── Team filter (2026-09-29) ── */
+.dash-extbar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
 .dash-filterbar {
   position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 8px 16px; margin-bottom: 14px; padding: 9px 14px; border-radius: 10px;

@@ -7,6 +7,10 @@ import { uniq, splitRoles, relationshipLabel, fmtDate, extractProcessId, agentPr
 import MultiSelect from './MultiSelect';
 import Dropdown from './Dropdown';
 import LibraryTitle from './LibraryTitle';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import ExternalPill from './ExternalPill';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
+import { countable, splitCount, formatGroupCount, isExternal } from '../lib/external';
 import useIsMobile from '../hooks/useIsMobile';
 import FilterSheet, { FiltersButton } from './FilterSheet';
 import '../styles/SDLCTab.css';
@@ -99,6 +103,14 @@ const pct = (a, b) => (b === 0 ? 0 : Math.round((a / b) * 100));
 
 export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChange, onAgentClick, legendActions, schema = {} }) {
   const [processes, setProcesses] = useState([]);
+  // External skills: lists below stay complete; every NUMBER uses `counted(list)`.
+  const [includeExternal] = useIncludeExternal();
+  const counted = (list) => countable(list, includeExternal);
+  const externalTotal = useMemo(() => splitCount(agents).external, [agents]);
+  const GroupBadge = ({ list }) => {
+    const { main, ext } = formatGroupCount(splitCount(list));
+    return <span className="sbadge">{main}{ext && <span className="ext-split-ext"> + {ext}</span>} items</span>;
+  };
   const [useCases, setUseCases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showUseCases, setShowUseCases] = useState(false);
@@ -204,8 +216,8 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
   }, [visAgents, processes]);
   // Confirmed outside the SDLC on purpose: not "missing", counted on their own.
   const notSdlcCount = useMemo(
-    () => visAgents.filter((a) => isSdlcNotApplicable(a) && !agentProcessIds(a).length).length,
-    [visAgents]);
+    () => counted(visAgents).filter((a) => isSdlcNotApplicable(a) && !agentProcessIds(a).length).length,
+    [visAgents, includeExternal]); // eslint-disable-line
 
   // UC view splits its leftover agents into two distinct groups (2026-07-xx —
   // "Non-SDLC" was misleadingly catching agents that DO have a real Stage/
@@ -239,8 +251,8 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
   const legendAgents = visAgents;
 
   useEffect(() => {
-    onVisibleAgentsChange?.(legendAgents);
-  }, [legendAgents, onVisibleAgentsChange]);
+    onVisibleAgentsChange?.(countable(legendAgents, includeExternal));
+  }, [legendAgents, includeExternal, onVisibleAgentsChange]);
 
   if (loading) {
     return <div className="sdlc-tab"><div className="sdlc-empty">Loading…</div></div>;
@@ -249,13 +261,14 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
   // ── PROCESS BOARD CARD ──
   function ProcessCard({ proc }) {
     const ags = agentsForProcess(proc.id);
-    if (hasAgent && !ags.length) return null;
+    if (hasAgent && !counted(ags).length) return null;
 
+    const cAgs = counted(ags); // numbers only; the click-through list below shows `ags`
     const counts = { td: 0, ip: 0, pilot: 0, ru: 0 };
-    ags.forEach((a) => { counts[agentStatus(withProgress(a))]++; });
+    cAgs.forEach((a) => { counts[agentStatus(withProgress(a))]++; });
 
     const dominant = dominantStatus(counts);
-    const empty = ags.length === 0;
+    const empty = cAgs.length === 0;
     const breakdown = PRIORITY.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${ST_DEF[s].lb}`).join(', ');
 
     return (
@@ -277,8 +290,9 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
   // the shared modal listing the Non-SDLC agents/skills.
   function NonSdlcBoardCard() {
     const ags = nonSdlcBoard;
+    const cAgs = counted(ags);
     const counts = { td: 0, ip: 0, pilot: 0, ru: 0 };
-    ags.forEach((a) => { counts[agentStatus(withProgress(a))]++; });
+    cAgs.forEach((a) => { counts[agentStatus(withProgress(a))]++; });
     const dominant = dominantStatus(counts);
     const breakdown = PRIORITY.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${ST_DEF[s].lb}`).join(', ');
     return (
@@ -289,7 +303,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
       >
         <div className="aproc-num">Non-SDLC</div>
         <div className="aproc-name">Agent / Skill not mapped to an SDLC process — not shown in the table above</div>
-        <div className="aproc-count">{STATUS_ICON[dominant]} {ags.length} total{breakdown ? ` · ${breakdown}` : ''}{notSdlcCount > 0 ? ` · Not SDLC: ${notSdlcCount}` : ''}</div>
+        <div className="aproc-count">{STATUS_ICON[dominant]} {cAgs.length} total{breakdown ? ` · ${breakdown}` : ''}{notSdlcCount > 0 ? ` · Not SDLC: ${notSdlcCount}` : ''}</div>
       </div>
     );
   }
@@ -309,7 +323,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
             <div className="sh">
               <div className="sbar" style={{ background: '#8c6b45' }} />
               <span className="sname" style={{ color: '#8c6b45' }}>Missing Use Case</span>
-              <span className="sbadge">{noUseCaseOnly.length} items</span>
+              <GroupBadge list={noUseCaseOnly} />
               <span className="scov">มี Stage/Process แล้ว แต่ยังไม่ระบุ Use Case</span>
             </div>
             <div className="uc-grid">
@@ -322,7 +336,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
             <div className="sh">
               <div className="sbar" style={{ background: '#7a85a3' }} />
               <span className="sname" style={{ color: '#7a85a3' }}>Non-SDLC</span>
-              <span className="sbadge">{nonSdlcUC.length} items</span>
+              <GroupBadge list={nonSdlcUC} />
               <span className="scov">Agent/Skill not mapped to an SDLC process</span>
             </div>
             <div className="uc-grid">
@@ -379,7 +393,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
     const ags = agentsForUC(uc);
     const proc = processes.find((p) => p.id === uc.processId);
     const procColor = STAGE_COLOR[proc?.stage] || '#7a85a3';
-    const cov = ags.length > 0;
+    const cov = counted(ags).length > 0;
     return (
       <div
         className={`uc-card ${cov ? 'cov' : 'emp'}`}
@@ -407,7 +421,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
               >
                 <span className={`uc-tb ${t === 'agent' ? 'tbag' : 'tbsk'}`}>{t.toUpperCase()}</span>
                 <div className="uc-abody">
-                  <div className="uc-aname">{a.agentName}</div>
+                  <div className="uc-aname">{a.agentName}{isExternal(a) && <> <ExternalPill /></>}</div>
                   <div className="uc-afoot">
                     {tagRow(a, t, rel)}
                   </div>
@@ -435,7 +449,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
         <div className={`uc-arow ${t}`} style={{ background: 'transparent', border: 'none', padding: 0 }}>
           <span className={`uc-tb ${t === 'agent' ? 'tbag' : 'tbsk'}`}>{t.toUpperCase()}</span>
           <div className="uc-abody">
-            <div className="uc-aname">{a.agentName}</div>
+            <div className="uc-aname">{a.agentName}{isExternal(a) && <> <ExternalPill /></>}</div>
             <div className="uc-afoot">
               {tagRow(a, t, rel)}
             </div>
@@ -476,8 +490,8 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
     const out = groups.map((g) => {
       let ucs = useCases.filter((u) => (dim === 'stage' ? procToStage[u.processId] === g.key : u.processId === g.key));
       const all = ucs.length;
-      const cov = ucs.filter((u) => agentsForUC(u).length > 0).length;
-      if (hasAgent) ucs = ucs.filter((u) => agentsForUC(u).length > 0);
+      const cov = ucs.filter((u) => counted(agentsForUC(u)).length > 0).length;
+      if (hasAgent) ucs = ucs.filter((u) => counted(agentsForUC(u)).length > 0);
       if (!ucs.length) return null;
       return (
         <div key={g.key} className="sb">
@@ -503,7 +517,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
           <div className="sh">
             <div className="sbar" style={{ background: '#8c6b45' }} />
             <span className="sname" style={{ color: '#8c6b45' }}>Missing Use Case</span>
-            <span className="sbadge">{noUseCaseOnly.length} items</span>
+            <GroupBadge list={noUseCaseOnly} />
             <span className="scov">มี Stage/Process แล้ว แต่ยังไม่ระบุ Use Case</span>
           </div>
           <div className="uc-grid">
@@ -521,7 +535,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
           <div className="sh">
             <div className="sbar" style={{ background: '#7a85a3' }} />
             <span className="sname" style={{ color: '#7a85a3' }}>Non-SDLC</span>
-            <span className="sbadge">{nonSdlcUC.length} items</span>
+            <GroupBadge list={nonSdlcUC} />
             <span className="scov">Agent/Skill not mapped to a Use Case</span>
           </div>
           <div className="uc-grid">
@@ -550,6 +564,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
             count={owner.size + role.size + reusable.size + (hasAgent ? 1 : 0) + (nonSdlcOnly ? 1 : 0) + (stage !== 'all' ? 1 : 0)}
             onClick={() => setFilterSheet(true)}
           />
+          <IncludeExternalToggle externalCount={externalTotal} />
           {legendActions && <div className="v7-row-actions">{legendActions}</div>}
         </div>
       )}
@@ -606,6 +621,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
         <button type="button" className="v7-clear" aria-label="Clear filters" title="Clear filters" onClick={clearFilters}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
+        <IncludeExternalToggle externalCount={externalTotal} />
         {legendActions && <div className="v7-row-actions">{legendActions}</div>}
       </div>
       )}
@@ -631,7 +647,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
             {modal.sub && <div className="sdlc-msub">{modal.sub}</div>}
             {modal.procOwner && <div className="sdlc-mpowner">Process Owner: <strong>{modal.procOwner}</strong></div>}
             <div className="sdlc-mtitle">{modal.title}</div>
-            <div className="sdlc-msec">Agents &amp; Skills ({modal.agents.length})</div>
+            <div className="sdlc-msec">Agents &amp; Skills ({(() => { const g = formatGroupCount(splitCount(modal.agents)); return g.ext ? `${g.main} + ${g.ext}` : g.main; })()})</div>
             {modal.agents.length === 0 ? (
               <span className="uc-ecap"><span className="uc-edot" />No agent or skill for this</span>
             ) : modal.agents.map((a) => {
@@ -659,6 +675,7 @@ export default function SDLCTab({ agents = [], search = '', onVisibleAgentsChang
                       {tier} {t === 'agent' ? 'Agent' : 'Skill'}
                     </span>
                     <span className="v7-mac-name">{a.agentName}</span>
+                    {isExternal(a) && <ExternalPill />}
                     <span className="status-pill v7-ac-status" style={{ color: sd.color, background: sd.bg, borderColor: sd.bd }}>
                       <span className="status-dot" style={{ background: sd.dot || sd.color }} />{sd.lb}
                     </span>

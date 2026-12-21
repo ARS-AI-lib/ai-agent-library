@@ -13,6 +13,10 @@ import DashboardTeamProgress, { teamOf } from './DashboardTeamProgress';
 import '../styles/SDLCTab.css';
 import '../styles/DashboardTab.css';
 import Hint from './Hint';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import ExternalPill from './ExternalPill';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
+import { countable, splitCount, isExternal } from '../lib/external';
 
 const DAY = 864e5;
 
@@ -33,7 +37,13 @@ const DAY = 864e5;
  * Colours are the site's own tokens (ST_DEF dots, --tier-*, --tl-*, --ag/--sk,
  * categoryColor) — this page introduces no palette of its own.
  */
-export default function DashboardTab({ agents: allAgents = [], onAgentClick }) {
+export default function DashboardTab({ agents: rawAgents = [], onAgentClick }) {
+  // External skills (2026-12-21): the whole page is numbers, so the page's source list is the
+  // COUNTED subset (switch off = internal only). Click-through lists open from a figure, so they
+  // match it; External rows carry a pill when the switch is on.
+  const [includeExternal] = useIncludeExternal();
+  const allAgents = useMemo(() => countable(rawAgents, includeExternal), [rawAgents, includeExternal]);
+  const externalTotal = useMemo(() => splitCount(rawAgents).external, [rawAgents]);
   // Team filter (2026-09-29): chosen in the Team Progress card, applies to the
   // WHOLE page — every section below reads `agents`, so filtering it here is
   // the single switch. Options come from the unfiltered list so a selection
@@ -205,6 +215,7 @@ export default function DashboardTab({ agents: allAgents = [], onAgentClick }) {
 
   return (
     <div className="dash-page">
+      <div className="dash-extbar"><IncludeExternalToggle externalCount={externalTotal} /></div>
       {/* Sticky reminder whenever the team filter is on — the control lives in
           Team Progress (mid-page), so KPI readers must still see it. */}
       {teams.size > 0 && (
@@ -713,6 +724,7 @@ function AgentQuickCard({ agent: a, onClick }) {
         <span className={`uc-tb ${t === 'agent' ? 'tbag' : 'tbsk'}`}>{t.toUpperCase()}</span>
         <span className="tier-badge" style={{ color: tierDef.color, background: tierDef.bg, borderColor: tierDef.bd }} title={tierDef.label}>{tier}</span>
         <span className="sdlc-macname">{a.agentName}</span>
+        {isExternal(a) && <ExternalPill />}
         <span className="scope-badge" style={{ position: 'static', marginLeft: 'auto', color: scope === 'External' ? '#0ea5e9' : 'var(--ag)' }} title={scope === 'External' ? 'Customer Facing' : 'Internal Use'}>
           {scope === 'External' ? (
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
