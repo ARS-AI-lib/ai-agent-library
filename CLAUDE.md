@@ -2191,3 +2191,28 @@ Spec `docs/superpowers/specs/2026-12-18-audit-status-inbox-queue-design.md`. Pro
 - **Server port:** `functions/delayAlertRules.js` `isPairedSubSkill` mirrors it (also used by `assessmentBackfillRules`); `verify-delay-alerts.cjs --live` loads the real client file and fails on drift. ⚠️ Edit both together. Release = hosting + scoped functions `delayAlertsMon,sendDelayDigest,backfillList,backfillSend,backfillMyItems,backfillSubmit,decideReassessment` (all bundle `delayAlertRules.js`).
 - **Verify:** `node functions/verify-sub-skill-independence.cjs` (12 cases, client and server must agree on each) · `verify-delay-alerts.cjs` (+`--live`) · `verify-workflow.cjs` · `verify-assessment-backfill.cjs`. `verify-child-links.cjs` still has its one pre-existing live-data count failure (identical on `main`).
 - Live check before the change: 0 skills were stuck below 100% under a Ready parent (this was the only one), so no data migration was needed.
+
+---
+
+## 60. External skills: shown, marked, not counted by default (2026-12-21)
+
+Spec `docs/superpowers/specs/2026-12-21-external-skills-counting-design.md` · plan `docs/superpowers/plans/2026-12-21-external-skills-counting.md`.
+
+- **What / why:** items with `externalSource === true` (skills registered from outside the organisation) used to inflate every KPI, chart and report. Now every number, chart and report excludes them by default; a shared switch **Include External skills** counts them again. **Lists are never filtered** — External items stay visible and carry an External marker.
+- **Rule (two modules, drift-tested):** `isExternal(agent) = agent?.externalSource === true`, **per document, no inheritance** (a workflow or parent is judged by its own flag; past usage events use the item's *current* flag). Client `src/lib/external.js` (`isExternal`, `countable`, `splitCount`, `formatGroupCount`, `sourceLabel`, `filterRowsByAgent`, `exportRows`, `csvWithSource`) ⇔ server `functions/externalRules.js`. `node functions/verify-external.cjs` fails on drift — edit both together. ⛔ No count/display site reads `externalSource` directly (exempt: registration/Edit forms, `SkillRow`, Sidebar "External Skills" chip filter, `buildAgentFilter`'s `externalSkills` option).
+- **Switch:** `IncludeExternalToggle` + `useIncludeExternal()` (provider mounted in `src/main.jsx`, one value for every page). Default OFF, persisted in `localStorage` key `ailib.includeExternal` (try/catch). Turning the External chip filter on forces the switch on and remembers the previous value; turning it off restores it (`chipToggle`).
+- **Group headers:** `internal + external` (e.g. `18 + 16`), external part muted; only the internal number when external = 0.
+- **Reports/CSV:** OFF = internal rows only, no `Source` column; ON = every row plus `Source` (Internal/External). Server reports (`usageReport`, `feedbackReport`, `backfillList`, `listSdlcReview`) take `includeExternal` and filter with the server rule (an agent that no longer exists = internal). Export Data modal (badges + all three CSVs, its own pending/rejected pool) and the chat CSV / "show all" follow the same rule. ALPHA chat totals follow the switch; the system prompt has one sentence about it (`chatLibrary`).
+- **NOT changed:** Pending/Inbox/My Submissions counts, delay-alert and backfill-reminder digests, MCP server, MCP Audit, work queues, the static User Guide, `firestore.rules`, and stored data.
+- **Release order:** hosting + scoped functions `usageReport,feedbackReport,backfillList,listSdlcReview` **and `chatLibrary`** (prompt sentence). Run `firebase functions:list` first (shared project, §11), check the Cloud Run invoker bindings afterwards (§9). Test site first (`scripts/deploy-test.sh functions` then `web`); production only after the user confirms.
+- **Verify:** `node functions/verify-external.cjs` · `verify-external-counts.cjs` · `verify-external-switch.cjs` · `verify-external-reports.cjs` · `verify-external-chat.cjs` · `verify-skills-mcp.cjs` · `node_modules/.bin/oxlint -D no-undef <touched jsx>` · `npm run build`.
+- **Deferred / known:**
+  1. The toggle shows no external count on server-fed report pages.
+  2. Live before/after number comparison was not done.
+  3. `verify-usage-report.cjs` has 1 pre-existing live-data count failure (2122 vs 2120).
+  4. Dashboard click-through lists show the counted subset.
+  5. SDLC coverage counts internal only.
+  6. The "restore value" ref is lost on page reload.
+  7. Timeline popup counts are all-items by design.
+  8. Workshop team scores untouched.
+  9. MCP, MCP Audit, work queues and the static guide unchanged.
