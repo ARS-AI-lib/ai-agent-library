@@ -30,3 +30,26 @@ export function filterRowsByAgent(rows, agentById, includeExternal) {
   const get = (id) => (agentById instanceof Map ? agentById.get(id) : agentById?.[id]);
   return rows.filter((r) => !(r?.agentId && isExternal(get(r.agentId))));
 }
+
+// ── Include-External switch helpers (client only — not mirrored to functions/) ──
+export const STORAGE_KEY = 'ailib.includeExternal';
+
+export function readStored(storage) {
+  try {
+    const s = storage === undefined ? globalThis.localStorage : storage;
+    return s.getItem(STORAGE_KEY) === '1';
+  } catch { return false; }
+}
+
+export function writeStored(v, storage) {
+  try {
+    const s = storage === undefined ? globalThis.localStorage : storage;
+    s.setItem(STORAGE_KEY, v ? '1' : '0');
+  } catch { /* storage unavailable */ }
+}
+
+// Chip ON remembers the switch value; chip OFF restores it (null -> false).
+export function chipToggle(prev, chipOn) {
+  if (chipOn) return { include: true, restore: prev.include };
+  return { include: prev.restore ?? false, restore: null };
+}

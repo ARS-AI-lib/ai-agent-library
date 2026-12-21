@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
+import { useIncludeExternal } from './hooks/useIncludeExternal.jsx';
+import { chipToggle } from './lib/external.js';
 import { doc, onSnapshot, collection, query, where } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { useAuth } from './hooks/useAuth';
@@ -205,7 +207,12 @@ export default function App() {
     setPlatformTools(next);
     if (next) { setCategory(new Set()); setStage(new Set()); setExternalSkills(false); }
   }
+  const [includeExternal, setIncludeExternal] = useIncludeExternal();
+  const externalRestoreRef = useRef(null);
   function handleSetExternalSkills(next) {
+    const r = chipToggle({ include: includeExternal, restore: externalRestoreRef.current }, next);
+    externalRestoreRef.current = r.restore;
+    setIncludeExternal(r.include);
     setExternalSkills(next);
     if (next) { setCategory(new Set()); setStage(new Set()); setPlatformTools(false); }
   }

@@ -18,6 +18,7 @@ import InstallApprovePage from './components/InstallApprovePage.jsx'
 import ConnectPage from './components/ConnectPage';
 import GuidePage from './components/GuidePage.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
+import { IncludeExternalProvider } from './hooks/useIncludeExternal.jsx'
 import NewVersionBanner from './components/NewVersionBanner.jsx'
 
 // V7 look is scoped under body.v7 (see styles/v7.css).
@@ -50,7 +51,9 @@ const Root = path === '/timeline' ? TimelinePage
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ErrorBoundary>
-      <Root />
+      <IncludeExternalProvider>
+        <Root />
+      </IncludeExternalProvider>
       <NewVersionBanner />
     </ErrorBoundary>
   </StrictMode>,
