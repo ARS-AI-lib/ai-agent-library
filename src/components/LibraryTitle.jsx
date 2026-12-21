@@ -1,5 +1,7 @@
 import { ST_ORDER, ST_DEF, statusCounts } from '../lib/status';
 import { SORT_OPTIONS } from '../lib/agentUtils';
+import { countable } from '../lib/external';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
 
 // V7 board 1 title row (2026-10-01): what am I looking at + what is filtering
 // it. The chips are a read-out of the SAME filter state as the action row —
@@ -13,9 +15,11 @@ export default function LibraryTitle({
   selectedStatus, onStatusClick,
   layout, setLayout,
 }) {
-  const counts = statusCounts(agents);
+  const [includeExternal] = useIncludeExternal();
+  const counted = countable(agents, includeExternal); // counts only; the grid shows everything
+  const counts = statusCounts(counted);
   const sortLabel = (SORT_OPTIONS.find(([v]) => v === sort) || [])[1];
-  const n = agents.length;
+  const n = counted.length;
 
   function toggleStatus(s) {
     const next = new Set(selectedStatus);

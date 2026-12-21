@@ -54,12 +54,13 @@ export default function CardGrid({ agents, allAgents, view, sort = 'name', onCar
       (x, y) => demandScore(statsById?.get(y.id)) - demandScore(statsById?.get(x.id))
     );
     if (!ranked.length) return empty;
+    const rk = formatGroupCount(splitCount(ranked));
     return (
       <div className="sb">
         <div className="sh">
           <div className="sbar" style={{ background: 'var(--accent)' }} />
           <span className="sname">Popularity</span>
-          <span className="sbadge">{formatGroupCount(splitCount(ranked)).main}{formatGroupCount(splitCount(ranked)).ext !== null && <span className="ext-split-ext"> + {formatGroupCount(splitCount(ranked)).ext}</span>}</span>
+          <span className="sbadge">{rk.main}{rk.ext !== null && <span className="ext-split-ext"> + {rk.ext}</span>}</span>
         </div>
         {body(ranked)}
       </div>
