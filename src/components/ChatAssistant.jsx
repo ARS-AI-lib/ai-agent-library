@@ -12,6 +12,7 @@ import { safeEndpointUrl } from '../lib/agentUtils';
 import '../styles/ChatAssistant.css';
 import ExternalPill from './ExternalPill';
 import { isExternal } from '../lib/external';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
 
 // Tools whose result is composed into a Thai answer LOCALLY (no further
 // Vertex call) — the "2a" deterministic path. capability_search is the lone
@@ -540,6 +541,7 @@ function downloadCsv(rows, filename = 'agents.csv') {
 }
 
 export default function ChatAssistant({ approvedAgents = [], allAgents = [], onOpenPreReg, onOpenAgent }) {
+  const [includeExternal] = useIncludeExternal();
   const [open, setOpen] = useState(false);
   const [catalog, setCatalog] = useState(null); // { processes, useCases } — lazy-loaded on first open
   const [vectors, setVectors] = useState(null); // Map<agentId, number[]> — semantic index, same lazy load
@@ -717,6 +719,7 @@ export default function ChatAssistant({ approvedAgents = [], allAgents = [], onO
       useCases: catalog?.useCases || [],
       categories: catalog?.categories || [],
       vectors,
+      includeExternal,
     };
     const fn = httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'chatLibrary');
 
