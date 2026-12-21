@@ -36,7 +36,7 @@ export default function AgentListTable({ agents, onClick, statsById }) {
             onClick={() => onClick(a)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(a); } }}
           >
-            <span role="cell" className="v7-list-name">{a.agentName}{isExternal(a) && <> <ExternalPill /></>}</span>
+            <span role="cell" className="v7-list-name ext-name"><span className="ext-name-text">{a.agentName}</span>{isExternal(a) && <ExternalPill />}</span>
             <span role="cell" className="v7-list-type">
               <span className={`tb ${type === 'agent' ? 'tbag' : 'tbsk'}`}>{type === 'agent' ? 'AGENT' : 'SKILL'}</span>
               <span className="tier-badge" style={{ color: td.color, background: td.bg, borderColor: td.bd }} title={td.label}>{tier}</span>
