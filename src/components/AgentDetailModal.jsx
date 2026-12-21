@@ -29,6 +29,8 @@ import { notifyEvent } from '../lib/notify';
 import { readStats, ratingDisplay, canRateAgent, STAR_LEVELS } from '../lib/agentStats';
 import { failMsg } from '../lib/copy';
 import Hint from './Hint';
+import ExternalPill from './ExternalPill';
+import { isExternal } from '../lib/external';
 
 // Firestore Timestamp / Date / string → "YYYY-MM-DD" for <input type="date">.
 function toDateInputValue(d) {
@@ -658,7 +660,7 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
             )}
           </div>
         </div>
-        <h2 className="mtitle v7-dtitle">{agent.agentName}</h2>
+        <h2 className="mtitle v7-dtitle">{agent.agentName}{isExternal(agent) && <> <ExternalPill /></>}</h2>
 
         {/* V7 Delivery box — the same progress / deploy UI as before
             (startEdit, cascade picker, Ready-to-Use gate, Deployment Request);

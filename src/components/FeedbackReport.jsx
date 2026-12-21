@@ -6,6 +6,10 @@ import { filterFeedback, feedbackRows, groupFeedbackRows, feedbackCsvRows, surve
 import { USABILITY, OUTCOMES } from '../lib/ratingSurvey';
 import { downloadCsv } from '../lib/csv';
 import { failMsg } from '../lib/copy';
+import { csvWithSource } from '../lib/external';
+import { useIncludeExternal } from '../hooks/useIncludeExternal';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import ExternalPill from './ExternalPill';
 import '../styles/UsageReport.css';
 import '../styles/Screening.css';
 
@@ -22,6 +26,7 @@ const USABILITY_LABEL = Object.fromEntries(USABILITY.map((u) => [u.key, u.label]
 
 
 export default function FeedbackReport() {
+  const [includeExternal] = useIncludeExternal();
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
   const [owner, setOwner] = useState('');
@@ -33,11 +38,11 @@ export default function FeedbackReport() {
 
   useEffect(() => {
     let alive = true;
-    httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'feedbackReport')({})
+    httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'feedbackReport')({ includeExternal })
       .then(({ data }) => { if (alive) setItems(data?.items || []); })
       .catch((e) => { if (alive) setError(failMsg('โหลดข้อมูล feedback', e)); });
     return () => { alive = false; };
-  }, []);
+  }, [includeExternal]);
 
   const owners = useMemo(() => [...new Set((items || []).map((x) => x.owner).filter(Boolean))].sort(), [items]);
   const shown = useMemo(() => filterFeedback(items || [], { owner, area, from, to }), [items, owner, area, from, to]);
@@ -45,16 +50,17 @@ export default function FeedbackReport() {
   const kpi = useMemo(() => surveySummary(shown), [shown]);
   const groups = groupOwner ? groupFeedbackRows(rows) : [{ owner: null, rows }];
 
-  const exportCsv = () => downloadCsv(
-    feedbackCsvRows(shown), `agent-feedback-${new Date().toISOString().slice(0, 10)}.csv`, FEEDBACK_CSV_COLUMNS, FEEDBACK_CSV_HEADERS,
-  );
+  const exportCsv = () => {
+    const out = csvWithSource(feedbackCsvRows(shown), FEEDBACK_CSV_COLUMNS, FEEDBACK_CSV_HEADERS, includeExternal);
+    downloadCsv(out.rows, `agent-feedback-${new Date().toISOString().slice(0, 10)}.csv`, out.columns, out.headers);
+  };
 
   const Row = ({ r }) => {
     const isOpen = open === r.agentId;
     return (
       <Fragment>
-        <tr className={`asr-row${isOpen ? ' open' : ''}`} onClick={() => setOpen(isOpen ? null : r.agentId)} aria-expanded={isOpen}>
-          <td className="usage-strong"><span className="asr-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>{r.agentName}</td>
+        <tr className={`asr-row${isOpen ? ' open' : ''}${r.external ? ' ext-muted' : ''}`} onClick={() => setOpen(isOpen ? null : r.agentId)} aria-expanded={isOpen}>
+          <td className="usage-strong"><span className="asr-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>{r.agentName}{r.external && <> <ExternalPill /></>}</td>
           <td>{r.owner || '—'}</td>
           <td className="usage-dim">{r.area || '—'}</td>
           <td className="usage-mono" title="จำนวนคะแนนแยกตามดาว">
@@ -97,7 +103,10 @@ export default function FeedbackReport() {
       {/* Same place as the Usage tab: title left, Download CSV right, above the filters. */}
       <div className="usage-head">
         <div><h2>Agent/Skill Feedback</h2></div>
-        <button className="btn btn-secondary" onClick={exportCsv} disabled={!shown.length}>↓ Download CSV</button>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <IncludeExternalToggle />
+          <button className="btn btn-secondary" onClick={exportCsv} disabled={!shown.length}>↓ Download CSV</button>
+        </div>
       </div>
 
       <div className="usage-filters">

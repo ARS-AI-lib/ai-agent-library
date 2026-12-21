@@ -56,7 +56,7 @@ export function feedbackRows(items) {
   const by = new Map();
   (items || []).forEach((x) => {
     const r = by.get(x.agentId) || {
-      agentId: x.agentId, agentName: x.agentName, owner: x.owner, area: x.area,
+      agentId: x.agentId, agentName: x.agentName, owner: x.owner, area: x.area, external: x.external === true,
       ratingCount: 0, commentCount: 0, dist: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, lastAt: 0, entries: [],
     };
     r.ratingCount += 1;
@@ -94,6 +94,7 @@ export function feedbackCsvRows(items) {
   return [...(items || [])]
     .sort((p, q) => (q.updatedAt || 0) - (p.updatedAt || 0))
     .map((x) => ({
+      external: x.external === true,
       agentName: safe(x.agentName || ''), owner: safe(x.owner || ''), area: safe(x.area || ''),
       rater: safe(x.name || ''), email: safe(x.email || ''), rating: x.rating,
       usability: USABILITY_LABEL[x.usability] || '',

@@ -1,0 +1,21 @@
+.ext-toggle { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 2px; cursor: pointer; font: inherit; font-size: 12.5px; color: var(--tx2); }
+.ext-track { position: relative; width: 30px; height: 18px; border-radius: 999px; background: var(--bd2); transition: background .15s; flex: none; }
+.ext-thumb { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--sf); box-shadow: var(--sh); transition: transform .15s; }
+.ext-toggle[aria-checked="true"] .ext-track { background: var(--accent); }
+.ext-toggle[aria-checked="true"] .ext-thumb { transform: translateX(12px); }
+.ext-toggle:focus-visible .ext-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ext-count { color: var(--mu); }
+:root { --ext-stripe: #8b95a8; --ext-pill-bg: #eef1f6; --ext-pill-fg: #4b5568; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ext-stripe: #7b869b; --ext-pill-bg: #2a3140; --ext-pill-fg: #b7c0d0; } }
+:root[data-theme="dark"] { --ext-stripe: #7b869b; --ext-pill-bg: #2a3140; --ext-pill-fg: #b7c0d0; }
+.ext-card { box-shadow: inset 3px 0 0 var(--ext-stripe); }
+body.v7 .ac.ext-card { box-shadow: inset 3px 0 0 var(--ext-stripe), var(--sh-card); }
+body.v7 .ac.ext-card:hover, body.v7 .ac.ext-card:focus-visible { box-shadow: inset 3px 0 0 var(--ext-stripe), 0 6px 18px rgba(30,45,90,.10); }
+body.v7 .v7-list-row.ext-card { box-shadow: inset 3px 0 0 var(--ext-stripe); }
+.ext-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ext-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-name .ext-pill { flex: none; }
+.ext-pill { display: inline-block; vertical-align: middle; font-size: 10.5px; font-weight: 600; line-height: 1; padding: 3px 7px; border-radius: 999px; background: var(--ext-pill-bg); color: var(--ext-pill-fg); letter-spacing: .02em; }
+.ext-muted { color: var(--mu); opacity: .85; }
+.ext-muted td, .ext-muted .usage-strong { color: var(--mu); }
+.ext-split-ext { color: var(--mu); opacity: .8; }

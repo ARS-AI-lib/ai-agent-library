@@ -3,6 +3,7 @@
 'use strict';
 const rules = require('./sdlcSuggestRules');
 const { toItem } = require('./sdlcSuggestRun');
+const EXT = require('./externalRules');
 
 const STATUSES = ['no_process', 'maybe_wrong', 'not_sdlc', 'reviewed'];
 const MAX_ROWS = 500;
@@ -60,6 +61,7 @@ async function runList({ db, request, deps }) {
   const { HttpsError } = deps;
   const d = request.data && typeof request.data === 'object' ? request.data : {};
   if (d.status !== undefined && d.status !== null && !STATUSES.includes(d.status)) throw new HttpsError('invalid-argument', 'Unknown status.');
+  const includeExternal = EXT.parseIncludeExternal(d, HttpsError);
   const area = str(d.area); const owner = str(d.owner).toLowerCase();
   const caller = await callerOf(db, request);
   const all = (await db.collection('agents').get()).docs;
@@ -68,6 +70,7 @@ async function runList({ db, request, deps }) {
     const a = doc.data();
     if (a.approvalStatus !== 'approved' || a.archived === true) continue;
     if (!rules.canReviewSdlc(caller, a)) continue;
+    if (!includeExternal && EXT.isExternal(a)) continue;
     if (area && !(Array.isArray(a.approveArea) ? a.approveArea : []).includes(area)) continue;
     if (owner && String(a.owner || '').toLowerCase() !== owner) continue;
     const noProc = rules.needsSdlcReview(a) === 'no_process';
@@ -97,7 +100,7 @@ async function runList({ db, request, deps }) {
     if (!pick) continue;
     if (rows.length >= MAX_ROWS) { truncated = true; break; }
     rows.push({
-      id: c.id, name: a.agentName ?? a.name ?? '', owner: a.owner || '', approveArea: Array.isArray(a.approveArea) ? a.approveArea : [],
+      id: c.id, external: EXT.isExternal(a), name: a.agentName ?? a.name ?? '', owner: a.owner || '', approveArea: Array.isArray(a.approveArea) ? a.approveArea : [],
       status: pick, current: currentOf(a), suggestion: c.sug || null, analyzedAt: c.at || null,
     });
   }

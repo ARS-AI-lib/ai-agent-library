@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
+import { useIncludeExternal } from './hooks/useIncludeExternal.jsx';
+import { chipToggle, countable, splitCount } from './lib/external.js';
 import { doc, onSnapshot, collection, query, where } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { useAuth } from './hooks/useAuth';
@@ -195,18 +197,32 @@ export default function App() {
   const isMobile = useIsMobile();
   function handleSetCategory(next) {
     setCategory(next);
-    if (next.size > 0) { setStage(new Set()); setPlatformTools(false); setExternalSkills(false); setView('by-owner'); }
+    if (next.size > 0) { setStage(new Set()); setPlatformTools(false); clearExternalChip(); setView('by-owner'); }
   }
   function handleSetStage(next) {
     setStage(next);
-    if (next.size > 0) { setCategory(new Set()); setPlatformTools(false); setExternalSkills(false); }
+    if (next.size > 0) { setCategory(new Set()); setPlatformTools(false); clearExternalChip(); }
   }
   function handleSetPlatformTools(next) {
     setPlatformTools(next);
-    if (next) { setCategory(new Set()); setStage(new Set()); setExternalSkills(false); }
+    if (next) { setCategory(new Set()); setStage(new Set()); clearExternalChip(); }
+  }
+  const [includeExternal, setIncludeExternal] = useIncludeExternal();
+  const externalRestoreRef = useRef(null);
+  // Every path that turns the External chip off must restore the switch it replaced.
+  function clearExternalChip() {
+    if (!externalSkills) { externalRestoreRef.current = null; return; }
+    const r = chipToggle({ include: includeExternal, restore: externalRestoreRef.current }, false);
+    externalRestoreRef.current = r.restore;
+    setIncludeExternal(r.include);
+    setExternalSkills(false);
   }
   function handleSetExternalSkills(next) {
-    setExternalSkills(next);
+    if (!next) { clearExternalChip(); return; }
+    const r = chipToggle({ include: includeExternal, restore: externalRestoreRef.current }, true);
+    externalRestoreRef.current = r.restore;
+    setIncludeExternal(r.include);
+    setExternalSkills(true);
     if (next) { setCategory(new Set()); setStage(new Set()); setPlatformTools(false); }
   }
   const [showCategoryProposals, setShowCategoryProposals] = useState(false);
@@ -389,16 +405,17 @@ export default function App() {
     return () => clearTimeout(t);
   }, [search, activeTab, filtered]);
 
-  const agentCount = filtered.filter((a) => getType(a) === 'agent').length;
-  const skillCount = filtered.filter((a) => getType(a) === 'skill').length;
+  const filteredCountable = countable(filtered, includeExternal);
+  const agentCount = filteredCountable.filter((a) => getType(a) === 'agent').length;
+  const skillCount = filteredCountable.filter((a) => getType(a) === 'skill').length;
 
   // Nav chips reflect whichever tab is active — SDLC tab has its own local filters
   // (Owner/Role/Process Owner/Has-agent), separate from the Agent Library control bar above.
   const navAgentCount = activeTab === 'sdlc'
-    ? sdlcVisAgents.filter((a) => getType(a) === 'agent').length
+    ? countable(sdlcVisAgents, includeExternal).filter((a) => getType(a) === 'agent').length
     : agentCount;
   const navSkillCount = activeTab === 'sdlc'
-    ? sdlcVisAgents.filter((a) => getType(a) === 'skill').length
+    ? countable(sdlcVisAgents, includeExternal).filter((a) => getType(a) === 'skill').length
     : skillCount;
 
   // V7 per-option counts in the filter pills (board 2) — over the whole live
@@ -406,14 +423,14 @@ export default function App() {
   const filterCounts = useMemo(() => {
     const inc = (m, k) => { if (k) m.set(k, (m.get(k) || 0) + 1); };
     const owner = new Map(); const role = new Map(); const tierM = new Map(); const reus = new Map();
-    for (const a of agents) {
+    for (const a of countable(agents, includeExternal)) {
       inc(owner, a.owner);
       splitRoles(a.relatedRole).forEach((r) => inc(role, r));
       inc(tierM, getTier(a));
       inc(reus, a.reusable);
     }
     return { owner, role, tier: tierM, reusable: reus };
-  }, [agents]);
+  }, [agents, includeExternal]);
 
   // V7 title row: the page heading names the one thing narrowing the library
   // (a single sidebar pick), and every other active filter becomes a chip
@@ -491,7 +508,7 @@ export default function App() {
     setCategory(new Set());
     setStage(new Set());
     setPlatformTools(false);
-    setExternalSkills(false);
+    clearExternalChip();
     setSearch('');
   }
 
@@ -614,10 +631,11 @@ export default function App() {
             onClear={clearFilters}
             counts={filterCounts}
             actions={legendActions}
-            resultCount={filtered.length}
+            resultCount={filteredCountable.length}
+            externalCount={splitCount(agents).external}
             categoryPanel={isMobile ? sidebarEl : null}
             categoryCount={category.size + stage.size + (platformTools ? 1 : 0) + (externalSkills ? 1 : 0)}
-            onClearCategory={() => { setCategory(new Set()); setStage(new Set()); setPlatformTools(false); setExternalSkills(false); }}
+            onClearCategory={() => { setCategory(new Set()); setStage(new Set()); setPlatformTools(false); clearExternalChip(); }}
           />
 
           <div className="main-row">

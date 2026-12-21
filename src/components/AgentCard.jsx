@@ -5,6 +5,8 @@ import { recordAgentEvent } from '../lib/agentEvents';
 import { handleEndpointClick } from '../lib/endpointFiles';
 import { assessmentWarning } from '../lib/assessmentBackfill';
 import RiskIcon from './RiskIcon';
+import ExternalPill from './ExternalPill';
+import { isExternal } from '../lib/external';
 import { readStats, ratingDisplay } from '../lib/agentStats';
 
 // Card anatomy (2026-08-08 redesign): eyebrow (type + tier + scope) → title
@@ -44,7 +46,7 @@ export default function AgentCard({ agent, allAgents, onClick, stats }) {
     // matches what a <button> would do; it stays a <div> because <button>
     // would fight the card's block layout.
     <div
-      className={`ac ${type === 'agent' ? 'isag' : 'issk'}`}
+      className={`ac ${type === 'agent' ? 'isag' : 'issk'}${isExternal(agent) ? ' ext-card' : ''}`}
       role="button"
       tabIndex={0}
       aria-label={`${agent.agentName} — ${typeBadgeName(agent)}, ${tier}, ${sd.lb}`}
@@ -95,7 +97,7 @@ export default function AgentCard({ agent, allAgents, onClick, stats }) {
       </div>
 
       <div className="v7-ac-head">
-        <h3 className="ac-title">{agent.agentName}</h3>
+        <h3 className="ac-title">{agent.agentName}{isExternal(agent) && <> <ExternalPill /></>}</h3>
         {agent.description && <p className="v7-ac-desc">{agent.description}</p>}
       </div>
 

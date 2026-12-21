@@ -21,6 +21,7 @@ import { findConnectionSuggestions } from './connections';
 import { getType, getTier, isInternalOrExternal } from './tier';
 import { agentStatus, ST_DEF } from './status';
 import { agentApproveAreas, PROCESS_AREA } from './approveAreas';
+import { isExternal, countable, splitCount } from './external';
 import { splitRoles, agentProcessIds, agentUseCaseNames, agentCategories, isSdlcNotApplicable } from './agentUtils';
 
 function norm(s) {
@@ -506,6 +507,11 @@ export const SKILLS = {
         return true;
       });
 
+      // Totals/group counts follow the Include-External switch; the listed items
+      // below stay complete (external ones carry external:true). Default OFF.
+      const counted = countable(filtered, ctx.includeExternal === true);
+      const extNote = ctx.includeExternal === true ? {} : { externalExcluded: splitCount(filtered).external };
+
       if (groupBy) {
         const keyFn = {
           owner: (a) => a.owner || '(ไม่ระบุ)',
@@ -522,27 +528,29 @@ export const SKILLS = {
             return String(a.creator || '').split(',').map((s) => s.trim());
           };
           const counts = {};
-          filtered.forEach((a) => {
+          counted.forEach((a) => {
             valsOf(a).filter(Boolean).forEach((v) => { counts[v] = (counts[v] || 0) + 1; });
           });
-          return { mode: 'group', groupBy, counts, total: filtered.length };
+          return { mode: 'group', groupBy, counts, total: counted.length, ...extNote };
         }
         if (keyFn) {
           const counts = {};
-          filtered.forEach((a) => { const k = keyFn(a); counts[k] = (counts[k] || 0) + 1; });
-          return { mode: 'group', groupBy, counts, total: filtered.length };
+          counted.forEach((a) => { const k = keyFn(a); counts[k] = (counts[k] || 0) + 1; });
+          return { mode: 'group', groupBy, counts, total: counted.length, ...extNote };
         }
       }
 
       return {
         mode: 'list',
-        total: filtered.length,
+        total: counted.length,
+        ...extNote,
         // Sorted by readiness (Ready to Use → Pilot → still in development) so
         // the assistant presents usable things first without having to re-rank.
         agents: filtered
           .map((a) => ({
             agentName: a.agentName, type: getType(a), tier: getTier(a), owner: a.owner,
             creator: a.creator || '',
+            external: isExternal(a),
             ...readinessOf(a),
             reusable: a.reusable || '', scope: isInternalOrExternal(a),
             category: agentCategories(a),
@@ -582,6 +590,7 @@ export const SKILLS = {
         useCases = useCases.filter((u) => norm(u.name).includes(q));
       }
 
+      let sdlcExcluded = null;
       let processesOut = processes.map((p) => ({ id: p.id, name: p.name, stage: p.stage, owner: p.owner || '' }));
 
       if (withAgentCounts) {
@@ -593,9 +602,10 @@ export const SKILLS = {
         // Coverage counts active agents only — an archived agent no longer
         // covers its process, which is the honest signal for a gap map (same
         // rule the Dashboard applies).
-        recommendLib(ctx).forEach((a) => {
+        countable(recommendLib(ctx), ctx.includeExternal === true).forEach((a) => {
           agentProcessIds(a).forEach((id) => { countByProcess[id] = (countByProcess[id] || 0) + 1; });
         });
+        sdlcExcluded = ctx.includeExternal === true ? null : splitCount(recommendLib(ctx)).external;
         processesOut = processesOut.map((p) => ({ ...p, agentCount: countByProcess[p.id] || 0 }));
         if (onlyGaps) processesOut = processesOut.filter((p) => p.agentCount === 0);
       }
@@ -603,6 +613,7 @@ export const SKILLS = {
       return {
         processes: processesOut,
         useCases: useCases.map((u) => ({ processId: u.processId, name: u.name, owner: u.owner || '' })),
+        ...(sdlcExcluded === null ? {} : { externalExcluded: sdlcExcluded }),
       };
     },
   },
@@ -639,7 +650,8 @@ export const SKILLS = {
 
       // Coverage over the SAME axis the Dashboard and query_sdlc use.
       const countByProcess = {};
-      live.forEach((a) => {
+      const incl = ctx.includeExternal === true;
+      countable(live, incl).forEach((a) => {
         agentProcessIds(a).forEach((id) => { countByProcess[id] = (countByProcess[id] || 0) + 1; });
       });
       const gaps = processes.filter((p) => !countByProcess[p.id]);
@@ -700,6 +712,7 @@ export const SKILLS = {
             type: getType(a),
             tier: getTier(a),
             owner: a.owner || '',
+            external: isExternal(a),
             // The field whose absence caused the fabrication — without it the
             // model cannot judge fit and starts inventing.
             description: a.description || '',
@@ -713,7 +726,8 @@ export const SKILLS = {
 
       return {
         totalGaps: gaps.length,
-        totalUnmapped: unmapped.length,
+        totalUnmapped: countable(unmapped, incl).length,
+        ...(incl ? {} : { externalExcluded: splitCount(unmapped).external }),
         analysed: Math.min(gaps.length, Math.max(1, limitGaps)),
         // Gaps WITH a real candidate to consider.
         matched,

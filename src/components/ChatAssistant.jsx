@@ -10,6 +10,9 @@ import { getType, getTier } from '../lib/tier';
 import { ST_DEF } from '../lib/status';
 import { safeEndpointUrl } from '../lib/agentUtils';
 import '../styles/ChatAssistant.css';
+import ExternalPill from './ExternalPill';
+import { isExternal, exportRows } from '../lib/external';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
 
 // Tools whose result is composed into a Thai answer LOCALLY (no further
 // Vertex call) — the "2a" deterministic path. capability_search is the lone
@@ -140,6 +143,7 @@ function noteSearchHits(name, result, ctx) {
 // readable answer and just becomes a worse CSV, so past EXPAND_CAP this hands
 // back to the file instead of trying to out-scroll it.
 const EXPAND_CAP = 30;
+// Lists are never filtered: "show all" lists every row (cards keep the External pill); only the CSV follows the switch.
 function expandCsvAnswer(rows) {
   if (rows.length > EXPAND_CAP) {
     return {
@@ -156,11 +160,18 @@ function templateAnswer(name, args, result) {
   if (name === 'query_library') {
     if (result.mode === 'group') {
       const entries = Object.entries(result.counts).sort((a, b) => b[1] - a[1]);
-      if (entries.length === 0) return { text: 'ไม่พบข้อมูลตามเงื่อนไขที่ถามครับ', csv: null };
+      if (entries.length === 0) {
+        return { text: result.externalExcluded > 0
+          ? `ไม่พบข้อมูลที่นับได้ครับ — มี External ${result.externalExcluded} รายการที่ไม่ถูกนับ (เปิดสวิตช์ Include External skills เพื่อนับรวม)`
+          : 'ไม่พบข้อมูลตามเงื่อนไขที่ถามครับ', csv: null };
+      }
       const lines = entries.map(([k, v]) => `- ${k}: ${v} รายการ`).join('\n');
-      return { text: `**พบทั้งหมด ${result.total} รายการ** แบ่งตาม ${result.groupBy}:\n${lines}`, csv: null };
+      return { text: `**พบทั้งหมด ${result.total} รายการ** แบ่งตาม ${result.groupBy}${result.externalExcluded > 0 ? ` (ไม่รวม External ${result.externalExcluded} รายการ)` : ''}:\n${lines}`, csv: null };
     }
-    if (result.total === 0) return { text: 'ไม่พบ Agent/Skill ที่ตรงกับเงื่อนไขนี้ครับ', csv: null };
+    // Headline, cards and "more" all count result.agents (the full list, External
+    // included); result.total excludes External when the switch is off, so the
+    // excluded part is stated instead of letting the numbers disagree.
+    if (!result.agents.length) return { text: 'ไม่พบ Agent/Skill ที่ตรงกับเงื่อนไขนี้ครับ', csv: null };
     // Emits the same "@@ name | reason" protocol the model uses, so a filter
     // answer renders through the identical card path — status pill, endpoint
     // icon, readiness grouping and all. Before this, template-backed answers
@@ -172,9 +183,10 @@ function templateAnswer(name, args, result) {
     // stated as a number, with CSV still offered for the full set.
     const shown = result.agents.slice(0, 8);
     const lines = shown.map((a) => `@@ ${a.agentName} | ${[a.tier, a.owner || 'ไม่ระบุ owner'].join(' · ')}`).join('\n');
-    const more = result.total > shown.length ? `\nยังมีอีก ${result.total - shown.length} รายการ ดาวน์โหลด CSV เพื่อดูทั้งหมดได้ครับ` : '';
+    const extNote = result.externalExcluded > 0 ? ` (รวม External ${result.externalExcluded} รายการที่ไม่นับในตัวเลขรวม)` : '';
+    const more = result.agents.length > shown.length ? `\nยังมีอีก ${result.agents.length - shown.length} รายการ ดาวน์โหลด CSV เพื่อดูทั้งหมดได้ครับ` : '';
     return {
-      text: `**พบทั้งหมด ${result.total} รายการ**\n${lines}${more}`,
+      text: `**พบทั้งหมด ${result.agents.length} รายการ**${extNote}\n${lines}${more}`,
       csv: result.agents,
     };
   }
@@ -457,6 +469,7 @@ function RecommendationList({ recs, library, onOpen }) {
                   <span className="chat-agent-link" onClick={() => onOpen(r.agent.agentName)}>
                     {r.agent.agentName}
                   </span>
+                  {isExternal(r.agent) && <ExternalPill />}
                   <span className="chat-status-pill" style={{ color: def.color, background: def.bg }}>
                     <span className="chat-status-dot" style={{ background: def.dot }} />{status}
                   </span>
@@ -523,8 +536,14 @@ function toCsv(rows) {
   return [headers.join(','), ...rows.map((r) => headers.map((h) => escape(r[h])).join(','))].join('\n');
 }
 
-function downloadCsv(rows, filename = 'agents.csv') {
-  const csv = toCsv(rows);
+// Chat result rows carry an `external` boolean (set in skills.js).
+function chatCsvRows(rows, includeExternal) {
+  return exportRows(rows, includeExternal, ({ external: _e, ...rest }) => rest, (r) => r?.external === true).rows;
+}
+
+function downloadCsv(rows, filename = 'agents.csv', includeExternal = false) {
+  // OFF: no external rows, no Source column. ON: all rows + Source.
+  const csv = toCsv(chatCsvRows(rows, includeExternal));
   const blob = new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -537,6 +556,7 @@ function downloadCsv(rows, filename = 'agents.csv') {
 }
 
 export default function ChatAssistant({ approvedAgents = [], allAgents = [], onOpenPreReg, onOpenAgent }) {
+  const [includeExternal] = useIncludeExternal();
   const [open, setOpen] = useState(false);
   const [catalog, setCatalog] = useState(null); // { processes, useCases } — lazy-loaded on first open
   const [vectors, setVectors] = useState(null); // Map<agentId, number[]> — semantic index, same lazy load
@@ -714,6 +734,7 @@ export default function ChatAssistant({ approvedAgents = [], allAgents = [], onO
       useCases: catalog?.useCases || [],
       categories: catalog?.categories || [],
       vectors,
+      includeExternal,
     };
     const fn = httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'chatLibrary');
 
@@ -841,7 +862,7 @@ export default function ChatAssistant({ approvedAgents = [], allAgents = [], onO
                     ));
                   })()}
                   {m.csv?.length > 0 && (
-                    <button className="btn btn-secondary chat-csv-btn" onClick={() => downloadCsv(m.csv, 'agents.csv')}>
+                    <button className="btn btn-secondary chat-csv-btn" onClick={() => downloadCsv(m.csv, 'agents.csv', includeExternal)}>
                       ⬇ ดาวน์โหลด CSV
                     </button>
                   )}

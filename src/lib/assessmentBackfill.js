@@ -27,11 +27,13 @@ const CSV_HEADERS = ['Agent/Skill', 'Tier', 'Phase', 'Owner', 'Creators', 'Statu
 const safeCell = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 const day = (ms) => (ms ? bangkokDay(new Date(ms)) : '');
 
-export function backfillCsv(rows, dueDate) {
-  const lines = [CSV_HEADERS.map(csvCell).join(',')];
+// includeExternal = the Include-External switch: ON adds the Source column (OFF has no external rows anyway).
+export function backfillCsv(rows, dueDate, includeExternal = false) {
+  const lines = [(includeExternal ? [...CSV_HEADERS, 'Source'] : CSV_HEADERS).map(csvCell).join(',')];
   rows.forEach((r) => lines.push([
     r.name, r.tier, r.phase, r.owner, (r.creators || []).join('; '), STATUS_LABEL[r.status] || r.status,
     r.level, (r.reasons || []).join('; '), day(r.firstAssessedAt), day(r.lastAssessedAt), dueDate,
+    ...(includeExternal ? [r.external === true ? 'External' : 'Internal'] : []),
   ].map((v) => csvCell(safeCell(v == null ? '' : v))).join(',')));
   return lines.join('\r\n');
 }

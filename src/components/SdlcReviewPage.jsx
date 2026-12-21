@@ -5,6 +5,10 @@ import { useAuth } from '../hooks/useAuth';
 import { db } from '../lib/firebase';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { failMsg } from '../lib/copy';
+import { isExternal } from '../lib/external';
+import { useIncludeExternal } from '../hooks/useIncludeExternal';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import ExternalPill from './ExternalPill';
 import { WORK_TYPES, STATUS_ORDER, statusLabel, rowToChoice, downloadReviewCsv, canSeeSdlcReview, chunk, progressText, partialText, makeLatest, batchDone } from '../lib/sdlcReview';
 import '../styles/UsageReport.css';
 import '../styles/SdlcReview.css';
@@ -22,6 +26,7 @@ const emptyEdit = (row) => {
 
 export default function SdlcReviewPage() {
   const { user, role, loading, roleReady, signIn, domainError } = useAuth();
+  const [includeExternal] = useIncludeExternal();
   const aliveRef = useRef(true);
   const latest = useRef(makeLatest());
   useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
@@ -44,10 +49,10 @@ export default function SdlcReviewPage() {
 
   const load = async (st = status) => {
     const tok = latest.current.next();
-    try { const d = await call('listSdlcReview', { status: st }); if (aliveRef.current && latest.current.isLatest(tok)) { setData(d); setError(''); } }
+    try { const d = await call('listSdlcReview', { status: st, includeExternal }); if (aliveRef.current && latest.current.isLatest(tok)) { setData(d); setError(''); } }
     catch (e) { if (aliveRef.current && latest.current.isLatest(tok)) setError(failMsg('โหลดรายการ', e)); }
   };
-  useEffect(() => { if (user && roleReady) { setData(null); load(status); } }, [user, roleReady, status]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (user && roleReady) { setData(null); load(status); } }, [user, roleReady, status, includeExternal]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!user || !roleReady) return;
     Promise.all([getDocs(collection(db, 'sdlcProcesses')), getDocs(collection(db, 'sdlcUseCases'))]).then(([p, u]) => {
@@ -94,11 +99,11 @@ export default function SdlcReviewPage() {
     try {
       let ids;
       if (mode === 'missing') {
-        const d = await call('listSdlcReview', { status: 'no_process' });
+        const d = await call('listSdlcReview', { status: 'no_process', includeExternal });
         ids = d.rows.filter((r) => !r.suggestion).map((r) => r.id);
       } else {
         const snap = await getDocs(collection(db, 'agents'));
-        ids = snap.docs.filter((x) => { const a = x.data(); return a.approvalStatus === 'approved' && a.archived !== true && a.internalTool !== true && !a.sdlcNotApplicable && (Array.isArray(a.sdlcProcessMapping) ? a.sdlcProcessMapping.length : !!a.sdlcProcessMapping); }).map((x) => x.id);
+        ids = snap.docs.filter((x) => { const a = x.data(); return (includeExternal || !isExternal(a)) && a.approvalStatus === 'approved' && a.archived !== true && a.internalTool !== true && !a.sdlcNotApplicable && (Array.isArray(a.sdlcProcessMapping) ? a.sdlcProcessMapping.length : !!a.sdlcProcessMapping); }).map((x) => x.id);
       }
       if (!ids.length) { setInfo('ไม่มีรายการที่ต้องวิเคราะห์'); return; }
       const batches = chunk(ids, BATCH); let done = 0; let stopped = false;
@@ -148,9 +153,10 @@ export default function SdlcReviewPage() {
             <p className="sgr-sub">AI แนะนำ Process ให้ แต่ไม่เขียนข้อมูลเอง — ต้องมีคนกดยืนยันทุกรายการ (เห็นเฉพาะรายการที่คุณมีสิทธิ์)</p>
           </div>
           <div className="sgr-actions">
+            <IncludeExternalToggle />
             {canSeeSdlcReview(role) && <button className="btn btn-primary" onClick={() => analyze('missing')} disabled={busy}>Analyze</button>}
             {canSeeSdlcReview(role) && <button className="btn btn-secondary" onClick={() => analyze('existing')} disabled={busy}>Check existing mappings</button>}
-            <button className="btn btn-secondary" onClick={() => downloadReviewCsv(shown)} disabled={!shown.length}>↓ Download CSV</button>
+            <button className="btn btn-secondary" onClick={() => downloadReviewCsv(shown, undefined, includeExternal)} disabled={!shown.length}>↓ Download CSV</button>
           </div>
         </div>
 
@@ -192,9 +198,9 @@ export default function SdlcReviewPage() {
                   const s = r.suggestion; const c = rowToChoice(r); const busyRow = rowBusy === r.id;
                   const isEd = ed && ed.id === r.id;
                   return (
-                    <div className="sgr-row" key={r.id}>
+                    <div className={`sgr-row${r.external ? ' ext-muted' : ''}`} key={r.id}>
                       <div className="sgr-main">
-                        <div className="usage-strong">{r.name} <span className={`sgr-pill sgr-${r.status}`}>{statusLabel(r.status)}</span></div>
+                        <div className="usage-strong">{r.name} {r.external && <ExternalPill />} <span className={`sgr-pill sgr-${r.status}`}>{statusLabel(r.status)}</span></div>
                         <div className="usage-dim">{r.owner || '—'} · {r.approveArea.join(', ') || '—'}</div>
                         <div className="sgr-cur"><span className="usage-dim">Current:</span> {r.current || '—'}</div>
                         {s ? (

@@ -145,8 +145,10 @@ export function answerLabel(d) {
 
 // reassessed: { [agentId]: { count, reasons: string[], lastAt } } — from the listReassessedAgentIds
 // callable. Optional so callers with no such data (e.g. the Archived tab) can omit it.
-export function agentCsv(config, rows, reassessed = {}) {
-  const headers = ['Date', 'Owner', 'Agent/Skill', 'Level', 'Pre-assessment score', 'Deploy request score', 'Total score', 'Required fixes', 'Suggested fixes', 'Ever re-assessed', 'Previous fail point(s)', 'Last re-assessed', ...DECL_COLUMNS.map((c) => c.label), ...config.questions.map((q) => q.code)];
+export function agentCsv(config, rows, reassessed = {}, externalIds = null) {
+  // externalIds (a Set of agent ids) is passed only when the Include-External switch is ON: it adds the Source column.
+  const withSource = externalIds instanceof Set;
+  const headers = ['Date', 'Owner', 'Agent/Skill', 'Level', 'Pre-assessment score', 'Deploy request score', 'Total score', 'Required fixes', 'Suggested fixes', 'Ever re-assessed', 'Previous fail point(s)', 'Last re-assessed', ...DECL_COLUMNS.map((c) => c.label), ...config.questions.map((q) => q.code), ...(withSource ? ['Source'] : [])];
   const out = rows.map((r) => {
     const h = reassessed[r.agentId];
     return [
@@ -155,6 +157,7 @@ export function agentCsv(config, rows, reassessed = {}) {
       h ? 'Yes' : 'No', h ? safeCell(h.reasons.join(', ')) : '', h?.lastAt ? bangkokDateTime(h.lastAt) : '',
       ...DECL_COLUMNS.map((c) => safeCell(r.decl?.[c.key] || '')),
       ...config.questions.map((q) => safeCell(answerLabel(answerDetail(config, r.answers, q)))),
+      ...(withSource ? [externalIds.has(r.agentId) ? 'External' : 'Internal'] : []),
     ];
   });
   return { headers, rows: out };

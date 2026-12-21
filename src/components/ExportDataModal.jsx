@@ -10,6 +10,9 @@ import { useAgentStats } from '../hooks/useAgentStats';
 import useEscapeKey from '../hooks/useEscapeKey';
 import { failMsg } from '../lib/copy';
 import Hint from './Hint';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
+import { countable, isExternal, exportRows } from '../lib/external';
 
 // ratingScore is a CSV-only exception to agentStats.js's "never render a
 // computed average" rule. That rule protects a casual card/modal viewer from
@@ -113,11 +116,11 @@ function toFullRow(agent, resolveAreas, statsById) {
 // Sorting stays here, not in the shared helper: this export is an audit trail
 // read by owner, while the usage report is read newest-first. One helper, two
 // orders, decided by the caller.
-function downloadCsv(rows, filename, columns = COLUMNS) {
+function downloadCsv(rows, filename, columns = COLUMNS, withSource = false) {
   const ordered = rows
     .slice()
     .sort((a, b) => (a.owner || '').localeCompare(b.owner || '') || a.agentName.localeCompare(b.agentName));
-  writeCsv(ordered, filename, columns);
+  writeCsv(ordered, filename, withSource ? [...columns, 'Source'] : columns);
 }
 
 /**
@@ -144,6 +147,7 @@ function downloadCsv(rows, filename, columns = COLUMNS) {
  *                  what reads as "the library" in the exported CSV.
  */
 export default function ExportDataModal({ onClose, approvedAgents, user, role, isAdmin, isCommittee, approveAreas, schema = {} }) {
+  const [includeExternal] = useIncludeExternal();
   const [pending, setPending] = useState([]);
   const [rejected, setRejected] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -185,7 +189,9 @@ export default function ExportDataModal({ onClose, approvedAgents, user, role, i
   }, []);
 
   const allAgents = useMemo(() => {
-    const pool = [...approvedAgents, ...pending, ...rejected];
+    // Badges and CSVs share this one counted pool; exportRows below re-applies the rule only to add the Source column.
+    // OFF = internal only (counts, badges and every CSV); ON = all items, CSV gains a Source column.
+    const pool = countable([...approvedAgents, ...pending, ...rejected], includeExternal);
     if (!fromDate && !toDate) return pool;
     const lo = fromDate ? new Date(`${fromDate}T00:00:00`).getTime() : -Infinity;
     const hi = toDate ? new Date(`${toDate}T23:59:59.999`).getTime() : Infinity;
@@ -195,7 +201,8 @@ export default function ExportDataModal({ onClose, approvedAgents, user, role, i
       const t = d && !isNaN(d) ? d.getTime() : null;
       return t != null && t >= lo && t <= hi;
     });
-  }, [approvedAgents, pending, rejected, fromDate, toDate]);
+  }, [approvedAgents, pending, rejected, fromDate, toDate, includeExternal]);
+  const externalInPool = useMemo(() => [...approvedAgents, ...pending, ...rejected].filter(isExternal).length, [approvedAgents, pending, rejected]);
 
   // Active = approved and not archived. My AI / My Area's AI always stay
   // active-only — the includeInactive/includeArchived checkboxes are scoped
@@ -214,16 +221,17 @@ export default function ExportDataModal({ onClose, approvedAgents, user, role, i
   );
 
   function exportMyAI() {
-    const rows = activeAgents.filter((a) => isMyAgent(a, user)).map((a) => toRow(a, resolveAreas, statsById));
-    downloadCsv(rows, 'my-ai.csv');
+    const { rows, withSource } = exportRows(activeAgents.filter((a) => isMyAgent(a, user)), includeExternal, (a) => toRow(a, resolveAreas, statsById));
+    downloadCsv(rows, 'my-ai.csv', COLUMNS, withSource);
   }
   function exportMyArea() {
     const areaSet = new Set(approveAreas || []);
-    const rows = activeAgents.filter((a) => resolveAreas(a).some((ar) => areaSet.has(ar))).map((a) => toRow(a, resolveAreas, statsById));
-    downloadCsv(rows, 'my-area-ai.csv');
+    const { rows, withSource } = exportRows(activeAgents.filter((a) => resolveAreas(a).some((ar) => areaSet.has(ar))), includeExternal, (a) => toRow(a, resolveAreas, statsById));
+    downloadCsv(rows, 'my-area-ai.csv', COLUMNS, withSource);
   }
   function exportAll() {
-    downloadCsv(allDataAgents.map((a) => toFullRow(a, resolveAreas, statsById)), 'all-ai.csv', ALL_COLUMNS);
+    const { rows, withSource } = exportRows(allDataAgents, includeExternal, (a) => toFullRow(a, resolveAreas, statsById));
+    downloadCsv(rows, 'all-ai.csv', ALL_COLUMNS, withSource);
   }
 
   // "My Area's AI" is for admin/committee/approver tiers ONLY (base "user"
@@ -255,6 +263,7 @@ export default function ExportDataModal({ onClose, approvedAgents, user, role, i
           <div className="empty-state">Loading…</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+            <IncludeExternalToggle externalCount={externalInPool} />
             <div className="mac" style={{ border: '1px solid var(--bd-soft)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12 }}>
                 <span className="macname" style={{ marginRight: 4 }}>Period</span>

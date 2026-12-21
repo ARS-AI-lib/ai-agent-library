@@ -18,8 +18,17 @@ import { useTheme } from '../hooks/useTheme';
 import '../styles/SDLCTab.css';
 import '../styles/TimelinePage.css';
 import Hint from './Hint';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import ExternalPill from './ExternalPill';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
+import { isExternal } from '../lib/external';
 
 const LW = 200, RH = 76, HH = 36, AH = 52, IR = 12, PAD = 16, DAY = 864e5;
+// Counting only: timeline items wrap the agent in _raw; lists/dots keep every item.
+function countedItems(items, includeExternal) {
+  return includeExternal ? items : items.filter((it) => !isExternal(it._raw));
+}
+
 const DEFAULT_MS_COLORS = ['#0b7a68', '#2f6bff', '#6d28d9', '#c2590a', '#b45309', '#0369a1'];
 
 // devProgress is a string like "90%" — coerce to number for agentStatus()
@@ -34,6 +43,7 @@ export default function TimelinePage() {
   const { user, isAdmin, loading, roleReady, role, approveAreas } = useAuth();
   const { agents } = useApprovedAgents(!!role);
   const { schema } = useConfigSchema(!!role);
+  const [includeExternal] = useIncludeExternal();
   const [config, setConfig] = useState(null);   // { viewers:[], milestones:[] } | null
   const [cfgLoaded, setCfgLoaded] = useState(false);
   const [filter, setFilter] = useState(null);    // milestone id | 'out' | null
@@ -69,15 +79,15 @@ export default function TimelinePage() {
   // ── draw ──
   useEffect(() => {
     if (!canView) return;
-    drawTimeline(canvasRef.current, items, milestones, range, filter, setListPopup, setFilter);
-  }, [canView, items, milestones, range, filter, theme]);
+    drawTimeline(canvasRef.current, items, milestones, range, filter, setListPopup, setFilter, includeExternal);
+  }, [canView, items, milestones, range, filter, theme, includeExternal]);
 
   useEffect(() => {
     if (!canView) return;
-    const onResize = () => drawTimeline(canvasRef.current, items, milestones, range, filter, setListPopup, setFilter);
+    const onResize = () => drawTimeline(canvasRef.current, items, milestones, range, filter, setListPopup, setFilter, includeExternal);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [canView, items, milestones, range, filter, theme]);
+  }, [canView, items, milestones, range, filter, theme, includeExternal]);
 
   if (loading) {
     return <div className="tl-center"><div className="spin" /><span>กำลังโหลด…</span></div>;
@@ -112,11 +122,14 @@ export default function TimelinePage() {
           <h1 className="tl-title">SDLC Timeline</h1>
           <div className="tl-subtitle">Generative AI for SDLC — Launch Timeline</div>
         </div>
-        {canEdit && (
-          <button className="btn btn-primary" onClick={() => setEditMs(true)}>
-            Manage Milestones
-          </button>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <IncludeExternalToggle externalCount={agents.filter(isExternal).length} />
+          {canEdit && (
+            <button className="btn btn-primary" onClick={() => setEditMs(true)}>
+              Manage Milestones
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="tl-mobile-banner">
@@ -185,7 +198,7 @@ export default function TimelinePage() {
                   <div className="sdlc-machdr">
                     <span className={`uc-tb ${t === 'agent' ? 'tbag' : 'tbsk'}`}>{t.toUpperCase()}</span>
                     <span className="tier-badge" style={{ color: tierDef.color, background: tierDef.bg, borderColor: tierDef.bd }} title={tierDef.label}>{tier}</span>
-                    <span className="sdlc-macname">{a.agentName}</span>
+                    <span className="sdlc-macname">{a.agentName}{isExternal(a) && <> <ExternalPill /></>}</span>
                     <span className="scope-badge" style={{ position: 'static', marginLeft: 'auto', color: scope === 'External' ? '#0ea5e9' : 'var(--ag)' }} title={scope === 'External' ? 'Customer Facing' : 'Internal Use'}>
                       {scope === 'External' ? (
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -250,9 +263,11 @@ export default function TimelinePage() {
 
 function OutOfMilestoneCard({ items, allItems, filter, setFilter }) {
   const teams = uniq(items.map((a) => a.team));
-  const agN = items.filter((a) => a.type === 'agent').length;
-  const skN = items.filter((a) => a.type === 'skill').length;
-  const noDate = items.filter((a) => !a.launch).length;
+  const [includeExternal] = useIncludeExternal();
+  const cItems = countedItems(items, includeExternal);
+  const agN = cItems.filter((a) => a.type === 'agent').length;
+  const skN = cItems.filter((a) => a.type === 'skill').length;
+  const noDate = cItems.filter((a) => !a.launch).length;
   const sel = filter === 'out';
   return (
     <div
@@ -264,7 +279,7 @@ function OutOfMilestoneCard({ items, allItems, filter, setFilter }) {
         <Hint text="Agent/Skill ที่ launch ไม่อยู่ใน milestone ใด" />
         {sel && <span className="tl-out-active">Active</span>}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 14 }}>
-          <Stat n={items.length} l="Total" c="#d97706" />
+          <Stat n={cItems.length} l="Total" c="#d97706" />
           <Stat n={agN} l="Agent" c="var(--ag)" />
           <Stat n={skN} l="Skill" c="var(--sk)" />
           {noDate > 0 && <Stat n={noDate} l="No date" c="var(--mu)" />}
@@ -280,8 +295,10 @@ function OutOfMilestoneCard({ items, allItems, filter, setFilter }) {
 
 function MilestoneSummaryCard({ milestone, items, onClear }) {
   const teams = uniq(items.map((a) => a.team));
-  const agN = items.filter((a) => a.type === 'agent').length;
-  const skN = items.filter((a) => a.type === 'skill').length;
+  const [includeExternal] = useIncludeExternal();
+  const cItems = countedItems(items, includeExternal);
+  const agN = cItems.filter((a) => a.type === 'agent').length;
+  const skN = cItems.filter((a) => a.type === 'skill').length;
   const col = milestone.color || '#2f6bff';
   return (
     <div className="tl-ms-card" onClick={onClear} style={{ borderTopColor: col, boxShadow: `0 0 0 2px ${col}33, var(--sh)` }}>
@@ -290,7 +307,7 @@ function MilestoneSummaryCard({ milestone, items, onClear }) {
         <Hint text="Agent/Skill ที่ launch อยู่ใน milestone นี้" />
         <span className="tl-ms-active" style={{ background: col }}>Active</span>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 14 }}>
-          <Stat n={items.length} l="Total" c={col} />
+          <Stat n={cItems.length} l="Total" c={col} />
           <Stat n={agN} l="Agent" c="var(--ag)" />
           <Stat n={skN} l="Skill" c="var(--sk)" />
         </div>
@@ -341,7 +358,7 @@ function resolveTlSt(css) {
 
 // ── canvas drawing (ported from reference, adapted: auto-fit range, our
 //    theme colors, Firestore-backed milestones) ──
-function drawTimeline(cv, items, milestones, range, filter, onDotsClick, onFilter) {
+function drawTimeline(cv, items, milestones, range, filter, onDotsClick, onFilter, includeExternal) {
   if (!cv) return;
   const T = themeColors();
   const TL = resolveTlSt(getComputedStyle(document.documentElement));
@@ -418,8 +435,9 @@ function drawTimeline(cv, items, milestones, range, filter, onDotsClick, onFilte
     ctx.beginPath(); ctx.moveTo(LW, ry); ctx.lineTo(LW, ry + RH); ctx.stroke();
     ctx.fillStyle = T.tx; ctx.font = `bold 12.5px 'IBM Plex Sans Thai Looped',sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     ctx.fillText(team, 14, ry + 10);
-    const rN = tAgs.filter((a) => a.progress >= 70).length;
-    ctx.fillStyle = T.mu; ctx.font = `10px 'IBM Plex Sans Thai Looped',sans-serif`; ctx.fillText(`${tAgs.length} items · ${rN} ≥70%`, 14, ry + 27);
+    const cAgs = countedItems(tAgs, includeExternal);
+    const rN = cAgs.filter((a) => a.progress >= 70).length;
+    ctx.fillStyle = T.mu; ctx.font = `10px 'IBM Plex Sans Thai Looped',sans-serif`; ctx.fillText(`${cAgs.length} items · ${rN} ≥70%`, 14, ry + 27);
 
     // milestone band tint per row
     milestones.forEach((m) => {

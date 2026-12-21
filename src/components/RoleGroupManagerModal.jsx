@@ -7,6 +7,10 @@ import useEscapeKey from '../hooks/useEscapeKey';
 import { classifyMissingRoleGroups } from '../lib/roleGroupClassify';
 import '../styles/RoleGroupManager.css';
 import Hint from './Hint';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import ExternalPill from './ExternalPill';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
+import { countable, isExternal } from '../lib/external';
 
 // Role Group Management (2026-09-24) — admin + committee only (App/Nav gate;
 // the manageRoleGroups callable re-checks the role). Edits /config/roleGroups:
@@ -23,7 +27,10 @@ import Hint from './Hint';
 
 const call = (payload) => httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'manageRoleGroups', { timeout: 300000 })(payload).then((r) => r.data);
 
-export default function RoleGroupManagerModal({ onClose, agents = [], schema = {}, isAdmin = false }) {
+export default function RoleGroupManagerModal({ onClose, agents: allListed = [], schema = {}, isAdmin = false }) {
+  const [includeExternal] = useIncludeExternal();
+  // Counts follow the switch; the group's item list still shows every item (pill marks External).
+  const agents = useMemo(() => countable(allListed, includeExternal), [allListed, includeExternal]);
   useEscapeKey(onClose);
   const rg = useRoleGroups();
   const [selKey, setSelKey] = useState(null); // null = nothing picked yet; '__new' = add form
@@ -41,7 +48,7 @@ export default function RoleGroupManagerModal({ onClose, agents = [], schema = {
   // Items with no (valid) stored group — normally 0: approvals classify on the
   // spot. Non-zero after a bulk import or a lost AI call; the banner below is
   // the safety net (admin only — the callable's missingOnly mode is admin-gated).
-  const missing = agents.filter((a) => !rg.has(a.roleGroup)).length;
+  const missing = allListed.filter((a) => !rg.has(a.roleGroup)).length;
 
   const current = rg.groups.find((g) => g.key === selKey) || null;
   const isNew = selKey === '__new';
@@ -63,8 +70,8 @@ export default function RoleGroupManagerModal({ onClose, agents = [], schema = {
   }, [schema.relatedRole, rg.groups]);
 
   const items = useMemo(
-    () => (current ? agents.filter((a) => a.roleGroup === current.key).sort((a, b) => (a.agentName || '').localeCompare(b.agentName || '')) : []),
-    [agents, current],
+    () => (current ? allListed.filter((a) => a.roleGroup === current.key).sort((a, b) => (a.agentName || '').localeCompare(b.agentName || '')) : []),
+    [allListed, current],
   );
   const aiSet = items.filter((a) => a.roleGroupSource !== 'admin').length;
 
@@ -119,6 +126,7 @@ export default function RoleGroupManagerModal({ onClose, agents = [], schema = {
             <h2 className="mtitle">Role Group Management</h2>
             <p>Groups on the Role Coverage card <Hint text="การแก้ role หรือคำอธิบายมีผลกับรายการใหม่เท่านั้น รายการเดิมจะไม่ถูกย้ายโดยอัตโนมัติ" /></p>
           </div>
+          <IncludeExternalToggle externalCount={allListed.filter(isExternal).length} />
         </div>
 
         {isAdmin && missing > 0 && (
@@ -207,12 +215,12 @@ export default function RoleGroupManagerModal({ onClose, agents = [], schema = {
 
                 {!isNew && (
                   <div className="rgm-items">
-                    <div className="rgm-items-h">Agents &amp; Skills in this Group ({items.length})</div>
+                    <div className="rgm-items-h">Agents &amp; Skills in this Group ({countable(items, includeExternal).length})</div>
                     {items.length === 0 && <div className="rgm-empty">ยังไม่มีรายการ</div>}
                     {items.map((a) => (
                       <div key={a.id} className="rgm-item">
                         <span className={`tb ${getType(a) === 'agent' ? 'tbag' : 'tbsk'}`}>{getType(a)}</span>
-                        <span className="rgm-item-n" title={a.roleGroupReason || ''}>{a.agentName}</span>
+                        <span className="rgm-item-n" title={a.roleGroupReason || ''}>{a.agentName}{isExternal(a) && <> <ExternalPill /></>}</span>
                         {a.roleGroupSource === 'admin' && <span className="rgm-tag">moved</span>}
                         <select
                           value=""

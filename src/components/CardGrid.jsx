@@ -4,6 +4,8 @@ import AgentListTable from './AgentListTable';
 import EmptyResults from './EmptyResults';
 import { groupAgents, categoryColor, sortAgents, agentCategories } from '../lib/agentUtils';
 import { demandScore } from '../lib/agentStats';
+import { splitCount, formatGroupCount } from '../lib/external';
+import '../styles/External.css';
 
 // Group-header bar colour. Was one fixed hex per view (owner/ability/role),
 // which made every group in a view identical and gave the eye nothing to
@@ -32,14 +34,17 @@ export default function CardGrid({ agents, allAgents, view, sort = 'name', onCar
     if (next.has(g)) next.delete(g); else next.add(g);
     return next;
   });
-  const GroupHead = ({ id, color, label, n, muted }) => (
+  const GroupHead = ({ id, color, label, list, muted }) => {
+    const { main, ext } = formatGroupCount(splitCount(list));
+    return (
     <button type="button" className="sh v7-sh" aria-expanded={!collapsed.has(id)} onClick={() => toggleGroup(id)}>
       <span className="v7-sh-caret" aria-hidden="true" />
       <div className="sbar" style={{ background: color }} />
       <span className="sname" style={muted ? { color: 'var(--mu)' } : undefined}>{label}</span>
-      <span className="sbadge">{n}</span>
+      <span className="sbadge">{main}{ext !== null && <span className="ext-split-ext"> + {ext}</span>}</span>
     </button>
-  );
+    );
+  };
   // Popularity is a SORT, not a grouping like the other views — an agent has
   // one owner but no natural "popularity bucket". So it renders one flat,
   // ranked list. Ordering is by raw event counts (demandScore); no average is
@@ -49,12 +54,13 @@ export default function CardGrid({ agents, allAgents, view, sort = 'name', onCar
       (x, y) => demandScore(statsById?.get(y.id)) - demandScore(statsById?.get(x.id))
     );
     if (!ranked.length) return empty;
+    const rk = formatGroupCount(splitCount(ranked));
     return (
       <div className="sb">
         <div className="sh">
           <div className="sbar" style={{ background: 'var(--accent)' }} />
           <span className="sname">Popularity</span>
-          <span className="sbadge">{ranked.length}</span>
+          <span className="sbadge">{rk.main}{rk.ext !== null && <span className="ext-split-ext"> + {rk.ext}</span>}</span>
         </div>
         {body(ranked)}
       </div>
@@ -89,14 +95,14 @@ export default function CardGrid({ agents, allAgents, view, sort = 'name', onCar
         if (!gAgents.length) return null;
         return (
           <div className="sb" key={g}>
-            <GroupHead id={g} color={categoryColor(g)} label={g} n={gAgents.length} />
+            <GroupHead id={g} color={categoryColor(g)} label={g} list={gAgents} />
             {!collapsed.has(g) && body(gAgents, key)}
           </div>
         );
       })}
       {unassigned.length > 0 && (
         <div className="sb">
-          <GroupHead id="__unassigned" color="var(--mu2)" label="(unassigned)" n={unassigned.length} muted />
+          <GroupHead id="__unassigned" color="var(--mu2)" label="(unassigned)" list={unassigned} muted />
           {!collapsed.has('__unassigned') && body(unassigned, key)}
         </div>
       )}

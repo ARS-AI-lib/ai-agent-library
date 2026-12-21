@@ -10,6 +10,10 @@ import { getFunctions, httpsCallable } from '../lib/callable';
 import { filterRecords, groupByOwner, combineByAgent, agentCsv, answerDetail, answerLabel, clipText, bangkokDay, bangkokYear, DECL_COLUMNS } from '../lib/assessments';
 import { failMsg } from '../lib/copy';
 import { isAssessmentNotPassed } from '../lib/assessmentBackfill';
+import { isExternal } from '../lib/external';
+import { useIncludeExternal } from '../hooks/useIncludeExternal';
+import IncludeExternalToggle from './IncludeExternalToggle';
+import ExternalPill from './ExternalPill';
 import '../styles/UsageReport.css';
 import '../styles/Screening.css';
 
@@ -23,8 +27,9 @@ import '../styles/Screening.css';
  */
 const VIEW_ROLES = ['admin', 'committee', 'approver'];
 
-export function exportRecordsCsv(config, records, name, reassessed = {}) {
-  const { headers, rows } = agentCsv(config, combineByAgent(config, records), reassessed);
+// externalIds (Set of External agent ids) is passed only when the switch is ON → adds the Source column.
+export function exportRecordsCsv(config, records, name, reassessed = {}, externalIds = null) {
+  const { headers, rows } = agentCsv(config, combineByAgent(config, records), reassessed, externalIds);
   const cols = headers.map((_, i) => String(i));
   downloadCsv(rows.map((r) => Object.fromEntries(r.map((v, i) => [String(i), v]))), `${name}-${bangkokDay(new Date())}.csv`, cols, headers);
 }
@@ -134,7 +139,7 @@ function ReassessHistory({ config, agentId }) {
 }
 
 // One row per Agent/Skill, grouped by owner, newest first.
-export function RecordsTable({ config, records, groupOwner, notPassIds = null, reassessed = {} }) {
+export function RecordsTable({ config, records, groupOwner, notPassIds = null, reassessed = {}, externalIds = null }) {
   const [open, setOpen] = useState(null);
   const rows = combineByAgent(config, records);
   const grouped = groupByOwner(rows);
@@ -145,10 +150,11 @@ export function RecordsTable({ config, records, groupOwner, notPassIds = null, r
     const hist = reassessed[r.agentId || r.id];
     return (
       <Fragment>
-        <tr className={`asr-row${isOpen ? ' open' : ''}`} onClick={() => setOpen(isOpen ? null : r.id)} aria-expanded={isOpen}>
+        <tr className={`asr-row${isOpen ? ' open' : ''}${externalIds?.has(r.agentId || r.id) ? ' ext-muted' : ''}`} onClick={() => setOpen(isOpen ? null : r.id)} aria-expanded={isOpen}>
           <td className="usage-mono">{bangkokDay(r.createdAt)}</td>
           <td className={`usage-strong${notPassIds?.has(r.agentId || r.id) ? ' asr-notpass' : ''}`} title={notPassIds?.has(r.agentId || r.id) ? 'ยังไม่ผ่าน Assessment' : undefined}>
             <span className="asr-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>{r.agentName}
+            {externalIds?.has(r.agentId || r.id) && <> <ExternalPill /></>}
             {hist && <span className="asr-chip reassessed" title={`เคยไม่ผ่านมาก่อน (${hist.reasons.join(', ') || '—'}) · ขอประเมินใหม่ ${hist.count} ครั้ง — ดูหลักฐานได้ในรายละเอียดด้านล่าง`}>↺ Re-assessed</span>}
           </td>
           <td className="asr-center"><span className={`scr-lvl ${r.level || ''}`}>{r.level || '—'}</span></td>
@@ -185,7 +191,7 @@ export function RecordsTable({ config, records, groupOwner, notPassIds = null, r
 // Admin-only: archive past years (current year is refused by the callable too) and browse what was
 // archived. Archived rows never appear in the normal Results view; they are read through the
 // listArchivedAssessments callable and evaluated with the config frozen at archive time.
-function ArchivedPanel({ liveRecords, onChanged }) {
+function ArchivedPanel({ liveRecords, onChanged, externalIds, includeExternal }) {
   const [years, setYears] = useState(null);
   const [data, setData] = useState(null);     // { year, configSnapshot, items }
   const [busy, setBusy] = useState('');
@@ -194,6 +200,8 @@ function ArchivedPanel({ liveRecords, onChanged }) {
   const refresh = async () => { try { setYears((await call('listArchivedAssessments', {})).years); } catch (e) { setError(failMsg('โหลดรายการ archive', e)); } };
   useEffect(() => { refresh(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Archived items follow the switch too (client-side, against the joined agent).
+  const archivedItems = data ? data.items.filter((r) => includeExternal || !externalIds.has(r.agentId)) : [];
   const nowYear = bangkokYear(new Date());
   const ready = Object.entries((liveRecords || []).reduce((m, r) => { if (r.year < nowYear) m[r.year] = (m[r.year] || 0) + 1; return m; }, {})).sort((a, b) => b[0] - a[0]);
 
@@ -235,11 +243,11 @@ function ArchivedPanel({ liveRecords, onChanged }) {
       {data && (
         <>
           <div className="usage-head">
-            <div className="usage-count">Archived {data.year} — {new Set(data.items.map((r) => r.agentId)).size} Agent/Skill · {data.items.length} assessment</div>
-            <button className="btn btn-secondary" onClick={() => exportRecordsCsv(data.configSnapshot, data.items, `assessment-archive-${data.year}`)} disabled={!data.items.length}>↓ Download CSV</button>
+            <div className="usage-count">Archived {data.year} — {new Set(archivedItems.map((r) => r.agentId)).size} Agent/Skill · {archivedItems.length} assessment</div>
+            <button className="btn btn-secondary" onClick={() => exportRecordsCsv(data.configSnapshot, archivedItems, `assessment-archive-${data.year}`, {}, includeExternal ? externalIds : null)} disabled={!archivedItems.length}>↓ Download CSV</button>
           </div>
           {data.truncated && <div className="msg error"><span className="dot" style={{ background: '#ea4335' }} />แสดงเพียง {data.items.length} จากทั้งหมด {data.total} รายการ — ข้อมูลปีนี้มากกว่าที่แสดงได้ในครั้งเดียว</div>}
-          <RecordsTable config={data.configSnapshot} records={data.items} groupOwner />
+          <RecordsTable config={data.configSnapshot} records={archivedItems} groupOwner externalIds={includeExternal ? externalIds : null} />
         </>
       )}
     </div>
@@ -249,6 +257,8 @@ function ArchivedPanel({ liveRecords, onChanged }) {
 export default function AssessmentResultsPage({ embedded = false }) {
   const { user, role, approveAreas, loading, roleReady } = useAuth();
   const config = useScreeningConfig();
+  const [includeExternal] = useIncludeExternal();
+  const [externalIds, setExternalIds] = useState(() => new Set());
   const [records, setRecords] = useState(null);
   const [error, setError] = useState('');
   const [year, setYear] = useState('');
@@ -272,6 +282,7 @@ export default function AssessmentResultsPage({ embedded = false }) {
       // Not passed = the stored assessment status on the agent (fail / requested / re-take open).
       const ag = await getDocs(collection(db, 'agents'));
       setNotPassIds(new Set(ag.docs.filter((d) => isAssessmentNotPassed(d.data())).map((d) => d.id)));
+      setExternalIds(new Set(ag.docs.filter((d) => isExternal(d.data())).map((d) => d.id)));
     } catch (e) { setError(failMsg('โหลดข้อมูล', e)); }
     try {
       const r = await httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'listReassessedAgentIds')({});
@@ -291,8 +302,9 @@ export default function AssessmentResultsPage({ embedded = false }) {
   const years = useMemo(() => [...new Set((visible || []).map((r) => r.year))].sort((a, b) => b - a), [visible]);
   const owners = useMemo(() => [...new Set((visible || []).map((r) => r.owner).filter(Boolean))].sort(), [visible]);
   const filtered = useMemo(() => filterRecords(visible || [], { year, from, to, owner, area })
+    .filter((r) => includeExternal || !externalIds.has(r.agentId))
     .filter((r) => result !== 'notpass' || notPassIds.has(r.agentId))
-    .filter((r) => result !== 'reassessed' || !!reassessed[r.agentId]), [visible, year, from, to, owner, area, result, notPassIds, reassessed]);
+    .filter((r) => result !== 'reassessed' || !!reassessed[r.agentId]), [visible, year, from, to, owner, area, result, notPassIds, reassessed, includeExternal, externalIds]);
 
   if (loading) return <div className="tl-center"><div className="spin" /><span>กำลังโหลด…</span></div>;
   if (!user) return <div className="tl-center"><h2>Sign in to continue</h2><p style={{ color: 'var(--mu)' }}>โปรด sign in ที่หน้า Library ก่อนเปิดหน้านี้</p></div>;
@@ -308,7 +320,10 @@ export default function AssessmentResultsPage({ embedded = false }) {
             <h2>Assessment Results</h2>
             {isApprover && <p>Your approve areas only</p>}
           </div>
-          {tab === 'results' && <button className="btn btn-secondary" onClick={() => exportRecordsCsv(config, filtered, 'assessment-results', reassessed)} disabled={!filtered.length}>↓ Download CSV</button>}
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+            <IncludeExternalToggle />
+            {tab === 'results' && <button className="btn btn-secondary" onClick={() => exportRecordsCsv(config, filtered, 'assessment-results', reassessed, includeExternal ? externalIds : null)} disabled={!filtered.length}>↓ Download CSV</button>}
+          </div>
         </div>
 
         {isAdmin && (
@@ -318,7 +333,7 @@ export default function AssessmentResultsPage({ embedded = false }) {
           </div>
         )}
 
-        {tab === 'archived' && isAdmin ? <ArchivedPanel liveRecords={records} onChanged={load} /> : (<>
+        {tab === 'archived' && isAdmin ? <ArchivedPanel liveRecords={records} onChanged={load} externalIds={externalIds} includeExternal={includeExternal} /> : (<>
 
         <div className="usage-filters">
           <label>Year
@@ -364,7 +379,7 @@ export default function AssessmentResultsPage({ embedded = false }) {
             <div className="usage-count">{new Set(filtered.map((r) => r.agentId)).size} Agent/Skill · {filtered.length} assessment</div>
             {filtered.length === 0
               ? <div className="empty-state">ยังไม่มีผล assessment ตามเงื่อนไขนี้</div>
-              : <><IssuesLegend /><RecordsTable config={config} records={filtered} groupOwner={groupOwner} notPassIds={notPassIds} reassessed={reassessed} /></>}
+              : <><IssuesLegend /><RecordsTable config={config} records={filtered} groupOwner={groupOwner} notPassIds={notPassIds} reassessed={reassessed} externalIds={includeExternal ? externalIds : null} /></>}
           </>
         )}
         </>)}

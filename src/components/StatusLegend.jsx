@@ -1,4 +1,6 @@
 import { ST_ORDER, ST_DEF, statusCounts } from '../lib/status';
+import { countable } from '../lib/external';
+import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
 
 // The legend doubles as a status filter: clicking a status chip toggles that
 // status in/out of a multi-select filter set (click an active chip to remove
@@ -7,7 +9,8 @@ import { ST_ORDER, ST_DEF, statusCounts } from '../lib/status';
 // behaviour. selectedStatus is a Set<string> of active statuses (empty Set =
 // no filter, matching the old `null` behaviour).
 export default function StatusLegend({ agents, actions, onStatusClick, selectedStatus }) {
-  const counts = statusCounts(agents);
+  const [includeExternal] = useIncludeExternal();
+  const counts = statusCounts(countable(agents, includeExternal));
   const clickable = typeof onStatusClick === 'function';
   const selected = selectedStatus instanceof Set ? selectedStatus : new Set();
   return (

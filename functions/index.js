@@ -17,6 +17,7 @@ const { setGlobalOptions } = require('firebase-functions/v2');
 const { GoogleGenAI } = require('@google/genai');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const EXT = require('./externalRules');
 const { getStorage } = require('firebase-admin/storage');
 const { createHash } = require('crypto');
 
@@ -1559,6 +1560,7 @@ exports.feedbackReport = onCall(
     requireCompanyUser(request);
     assertOrgEmail(request);
     await enforceRateLimit(request.auth.uid, 'feedbackReport');
+    const includeExternal = EXT.parseIncludeExternal(request.data, HttpsError);
     const role = ((await db.collection('users').doc(request.auth.uid).get()).data() || {}).role;
     if (role !== 'admin' && role !== 'committee') {
       throw new HttpsError('permission-denied', 'Only admin or committee can view feedback.');
@@ -1584,7 +1586,7 @@ exports.feedbackReport = onCall(
         createdAt: ms(x.createdAt), updatedAt: ms(x.updatedAt) || ms(x.createdAt),
       });
     });
-    return { items };
+    return { items: EXT.reportRows(items, agents, includeExternal) };
   },
 );
 
@@ -1595,6 +1597,7 @@ exports.usageReport = onCall(
     requireCompanyUser(request);
     assertOrgEmail(request);
     await enforceRateLimit(request.auth.uid, 'usageReport');
+    const includeExternal = EXT.parseIncludeExternal(request.data, HttpsError);
 
     const userDoc = (await db.collection('users').doc(request.auth.uid).get()).data() || {};
     const role = userDoc.role;
@@ -1701,8 +1704,9 @@ exports.usageReport = onCall(
       });
     });
 
-    rows.sort((x, y) => (y.adoptedAt || 0) - (x.adoptedAt || 0));
-    return { rows, scoped: !fullAccess };
+    const shown = EXT.reportRows(rows, agents, includeExternal);
+    shown.sort((x, y) => (y.adoptedAt || 0) - (x.adoptedAt || 0));
+    return { rows: shown, scoped: !fullAccess };
   },
 );
 
@@ -2673,6 +2677,7 @@ const bfMillis = (v) => (v?.toDate ? v.toDate().toISOString() : (v instanceof Da
 
 exports.backfillList = onCall({ cors: true, timeoutSeconds: 120 }, async (request) => {
   await bfPrep(request, 'backfillList', ['admin', 'committee']);
+  const includeExternal = EXT.parseIncludeExternal(request.data, HttpsError);
   const [config, all, camp] = await Promise.all([bfConfig(), bfAgents(), db.doc('assessmentCampaigns/current').get()]);
   const rows = all.filter((a) => BF.inBackfillScope(a, all)).map((a) => {
     const status = BF.backfillStatus(a, config);
@@ -2684,7 +2689,8 @@ exports.backfillList = onCall({ cors: true, timeoutSeconds: 120 }, async (reques
       firstAssessedAt: bfMillis(a.assessment?.firstAssessedAt), lastAssessedAt: bfMillis(a.assessment?.lastAssessedAt),
     };
   });
-  return { rows, campaign: camp.exists ? camp.data() : null };
+  const byId = new Map(all.map((a) => [a.id, a]));
+  return { rows: EXT.reportRows(rows, byId, includeExternal, 'id'), campaign: camp.exists ? camp.data() : null };
 });
 
 exports.backfillSend = onCall({ cors: true, timeoutSeconds: 3600, secrets: [TEAMS_FLOW_URL] }, async (request) => {
