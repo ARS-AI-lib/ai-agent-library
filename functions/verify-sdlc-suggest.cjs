@@ -27,6 +27,31 @@ t('3 processes -> 2 kept, confidence clamped', () => {
   assert.deepStrictEqual(r.processes.map((p) => p.id), ['2.2', '2.3']);
   assert.deepStrictEqual(r.processes.map((p) => p.confidence), [100, 0]);
 });
+// 2026-12-21: on prod, ~half of the model's answers used a 0-10 scale (9 = 90%). Normalised to percent.
+t('confidence on a 0-10 scale is read as percent (9 -> 90)', () => {
+  const r = R.validateSuggestion({ verdict: 'sdlc', processes: [{ id: '2.2', confidence: 9, reason: 'x' }, { id: '2.3', confidence: 7, reason: 'y' }] }, catalog);
+  assert.deepStrictEqual(r.processes.map((p) => p.confidence), [90, 70]);
+});
+t('confidence 10 on a 0-10 scale -> 100', () => {
+  const r = R.validateSuggestion({ verdict: 'sdlc', processes: [{ id: '2.2', confidence: 10, reason: 'x' }] }, catalog);
+  assert.strictEqual(r.processes[0].confidence, 100);
+});
+t('percent confidences are left alone (90/80 and a mixed 85/9)', () => {
+  const a = R.validateSuggestion({ verdict: 'sdlc', processes: [{ id: '2.2', confidence: 90 }, { id: '2.3', confidence: 80 }] }, catalog);
+  assert.deepStrictEqual(a.processes.map((p) => p.confidence), [90, 80]);
+  // A second process at 9% next to a first at 85% is a real percent answer, not a 0-10 scale.
+  const b = R.validateSuggestion({ verdict: 'sdlc', processes: [{ id: '2.2', confidence: 85 }, { id: '2.3', confidence: 9 }] }, catalog);
+  assert.deepStrictEqual(b.processes.map((p) => p.confidence), [85, 9]);
+});
+t('confidence 0 and no-process results are not scaled', () => {
+  const r = R.validateSuggestion({ verdict: 'sdlc', processes: [{ id: '2.2', confidence: 0 }] }, catalog);
+  assert.strictEqual(r.processes[0].confidence, 0);
+});
+t('prompt tells the model confidence is a 0-100 percent', () => {
+  const { system, schema } = require('./sdlcSuggestPrompt').buildSdlcPrompt({ items: [], cards: [{ id: '2.2', name: 'X', card: 'c' }], catalog });
+  assert.ok(/confidence.*0-100|0-100.*confidence/i.test(system), 'system text states 0-100');
+  assert.ok(/0-100/.test(JSON.stringify(schema)), 'schema description states 0-100');
+});
 t('use case outside first process dropped', () => {
   const r = R.validateSuggestion({ verdict: 'sdlc', processes: [{ id: '2.2', confidence: 80 }], useCase: 'Refine' }, catalog);
   assert.strictEqual(r.useCase, null);
