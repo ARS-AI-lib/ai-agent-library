@@ -107,6 +107,11 @@ function buildGuideFixtures({ now }) {
       description: 'สรุปบทสนทนากับลูกค้าก่อนส่งต่อเจ้าหน้าที่', input: 'ข้อความสนทนา', output: 'สรุปสั้นและประเด็นที่ลูกค้าต้องการ',
       businessValue: 'เจ้าหน้าที่รับช่วงต่อได้ทันที', devProgress: 100, endpoint: 'https://example.com/chat-summary',
     })),
+    A('tone_polisher', 'Tone Polisher', skill({
+      externalSource: true, owner: 'ทีมกระทิง', category: ['Writing & Content'], approveArea: ['Content & UX Writing'], sdlcStage: [], sdlcProcessMapping: '',
+      relatedRole: 'Content Writer', description: 'ปรับน้ำเสียงข้อความให้เป็นธรรมชาติ นำมาจากภายนอกองค์กร', input: 'ข้อความร่าง', output: 'ข้อความที่ปรับน้ำเสียงแล้ว',
+      businessValue: 'ข้อความอ่านง่ายขึ้น', devProgress: 100, endpoint: 'https://example.com/tone-polisher',
+    })),
     A('onboarding_workflow', 'Onboarding Checklist Workflow', skill({
       owner: 'ทีมกระทิง', category: ['People Development'], approveArea: ['People'], sdlcStage: [], sdlcProcessMapping: '', relatedRole: 'HR',
       description: 'ลำดับขั้นการต้อนรับพนักงานใหม่ ตั้งแต่เตรียมเอกสารจนถึงนัดพบทีม', input: 'ข้อมูลพนักงานใหม่', output: 'เช็กลิสต์ครบทุกขั้น',

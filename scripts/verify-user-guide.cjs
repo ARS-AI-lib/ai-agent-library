@@ -85,6 +85,8 @@ if (modes.includes('--page')) {
     const minJ = Number(dup.match(/MIN_JUSTIFICATION = (\d+)/)[1]);
     assert(text.includes(`${justify}% ขึ้นไป`) && text.includes(`อย่างน้อย ${minJ} ตัวอักษร`), 'overlap reason rule');
     assert(/clear_duplicate is >= (\d+)/.test(dup) && text.includes(`${dup.match(/clear_duplicate is >= (\d+)/)[1]}% ขึ้นไป`), 'hard block threshold');
+    const same = Number(dup.match(/SAME_TEAM_OVERLAP = (\d+)/)[1]);
+    assert(text.includes(`ความมั่นใจ ${same}% ขึ้นไป`) && text.includes('เวอร์ชันใหม่ของรายการเดิม'), 'same-team versioning rule');
     const ev = read('functions/assessmentBackfillRules.js');
     const files = ev.match(/EVIDENCE_MAX_FILES = (\d+)/)[1];
     const mb = Number(ev.match(/EVIDENCE_MAX_BYTES = (\d+) \* 1024 \* 1024/)[1]);
@@ -105,7 +107,7 @@ if (modes.includes('--page')) {
   });
   t('attach-file wording admits approvers/staff/admin, not only creators', () => {
     const ef = read('src/lib/endpointFiles.js');
-    assert(/role !== 'approver' && role !== 'staff'/.test(ef) && /if \(isAdmin\) return true/.test(ef), 'canAttachFileTo changed: update the guide wording');
+    assert(/!isApproverRole\(role\) && role !== 'staff'/.test(ef) && /if \(isAdmin\) return true/.test(ef), 'canAttachFileTo changed: update the guide wording');
     assert(/approver\/staff/.test(text) && /admin/.test(text.slice(text.indexOf('Manage Endpoint File'))), 'guide must mention who else sees the menu');
   });
   t('MCP section numbers match the server rules (token days, max tokens, link minutes, idle grant days)', () => {
