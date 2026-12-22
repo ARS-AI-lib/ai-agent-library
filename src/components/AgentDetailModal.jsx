@@ -610,8 +610,8 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
             )}
           </div>
           <div className="v7-mactions">
-            {mayEditDetails && (
-              <button type="button" className="v7-btn-tint" onClick={() => onEditAgent?.(agent)}>
+            {mayEditDetails && onEditAgent && (
+              <button type="button" className="v7-btn-tint" onClick={() => onEditAgent(agent)}>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />
                 </svg>

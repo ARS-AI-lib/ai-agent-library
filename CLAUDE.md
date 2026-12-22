@@ -2233,3 +2233,11 @@ Spec `docs/superpowers/specs/2026-12-22-talent-tech-coach-design.md`. Talent = d
 - Verify: `verify-talent.cjs` (10) · emulator `verify-talent-rules.cjs` · `verify-inbox.cjs` (loads talent.js).
 - Not done: removing Talent automatically when an owner moves out of a Talent team (admin/staff edit the area by hand); no UI to edit the team list (code constant).
 
+---
+
+## 62. Admin edits a pending item from the Pending queue (2026-12-22)
+
+- Pending queue → item name → detail → **Edit Details** (admin only, `approvalStatus === 'pending'`) opens `EditAgentModal` with `pendingLimited`: only **Team** (owner), **External Source** (skills), **SDLC Stage / Process / Use Case**, **HML + Human Job**. Name shown read-only; nothing else is rendered.
+- Saved in ONE `updateDoc` (`savePendingLimited`) through the blanket `isAdmin()` rules branch — no rules change. A process clears `sdlcNotApplicable`. Moving the item INTO a Talent team prepends the `Talent` area (`withTalentArea`); moving it out leaves the area (admin edits it by hand).
+- `AgentDetailModal` now shows Edit Details only when the caller passes `onEditAgent` (it used to show a no-op button in the Pending queue, Timeline, etc.).
+
