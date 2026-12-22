@@ -34,7 +34,8 @@ const APP_URL = process.env.CANONICAL_ORIGIN || 'https://wolfy-ai-library.web.ap
 // Roles that receive area-routed mail. Mirrors the approver queue: admin and
 // committee are the fullAccess safety net and see everything.
 const FULL_ACCESS_ROLES = new Set(['admin', 'committee']);
-const AREA_ROLES = new Set(['approver']);
+const AREA_ROLES = new Set(['approver', 'techCoach']);
+const { isTalentDoc, talentBlocksDecision } = require('./talentRules');
 
 const fmtDate = (ts) => {
   const d = ts?.toDate ? ts.toDate() : (ts instanceof Date ? ts : null);
@@ -72,7 +73,9 @@ function areaApprovers(agent, users) {
   const areas = Array.isArray(agent?.approveArea) ? agent.approveArea : [];
   const full = users.filter((u) => FULL_ACCESS_ROLES.has(u.role));
   if (!areas.length) return full; // no area -> only the safety net is reachable
+  // Talent items (2026-12-22): only Tech Coaches are asked to approve; approvers of the other areas are not mailed.
   const scoped = users.filter((u) => AREA_ROLES.has(u.role)
+    && !talentBlocksDecision(areas, u.role)
     && (u.approveAreas || []).some((a) => areas.includes(a)));
   return [...full, ...scoped];
 }
@@ -93,6 +96,11 @@ function emailsOf(users) {
  * Creator-side recipients are never affected.
  */
 function approverEmails(agent, users, ctx) {
+  // Talent items: /config/mail.talentApproverOverride replaces the routing; empty falls back to approverOverride, then to the Tech Coaches.
+  if (isTalentDoc(agent)) {
+    const t = Array.isArray(ctx?.talentApproverOverride) ? ctx.talentApproverOverride.filter(Boolean) : [];
+    if (t.length) return t;
+  }
   const o = Array.isArray(ctx?.approverOverride) ? ctx.approverOverride.filter(Boolean) : [];
   return o.length ? o : emailsOf(areaApprovers(agent, users));
 }
@@ -217,13 +225,13 @@ const note = (html, color = '#6b7280') => `<p style="margin:12px 0 0;color:${col
  * `html` / `cardLines` carry the {{name}} placeholder; mailer fills it per recipient.
  */
 function buildNotification({
-  type, doc, agent, users = [], subSkillCount = 0, approverOverride = [],
+  type, doc, agent, users = [], subSkillCount = 0, approverOverride = [], talentApproverOverride = [],
   actorEmail = '', now = Date.now(),
 }) {
   const def = EVENTS[type];
   if (!def) return null;
   if (!doc) return null;
-  const ctx = { agent, approverOverride, now };
+  const ctx = { agent, approverOverride, talentApproverOverride, now };
   if (!def.verify(doc, ctx)) return null;        // forged or stale -> nothing
 
   // One email per logical action: a cascaded sub-skill is never its own event.
@@ -385,7 +393,7 @@ ${note('รายการที่รออนุมัติใน Area ข้
   let link = `${APP_URL}/`;
   if (QUEUE.has(type)) link = `${APP_URL}/?view=pending`;
   else if (agentId && type !== 'user.roleChanged') link = `${APP_URL}/?agent=${encodeURIComponent(agentId)}`;
-  else if (type === 'user.roleChanged' && ['approver', 'committee', 'admin', 'staff'].includes(doc.role)) link = `${APP_URL}/?view=pending`;
+  else if (type === 'user.roleChanged' && ['approver', 'techCoach', 'committee', 'admin', 'staff'].includes(doc.role)) link = `${APP_URL}/?view=pending`;
   const endpoint = type === 'agent.ready' && /^https?:\/\//i.test(String(a.endpoint || '').trim()) ? String(a.endpoint).trim() : '';
 
   const html = frameHtml(body, { cta: { label: ctaLabel, link } });

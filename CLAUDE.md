@@ -2216,3 +2216,20 @@ Spec `docs/superpowers/specs/2026-12-21-external-skills-counting-design.md` · p
   7. Timeline popup counts are all-items by design.
   8. Workshop team scores untouched.
   9. MCP, MCP Audit, work queues and the static guide unchanged.
+
+---
+
+## 61. Talent area + Tech Coach role (2026-12-22)
+
+Spec `docs/superpowers/specs/2026-12-22-talent-tech-coach-design.md`. Talent = development staff groomed by Tech Coaches.
+
+- **Teams:** 24 names in `TALENT_TEAMS` (`src/lib/talent.js` ⇔ `functions/talentRules.js`, drift test `verify-talent.cjs`), all in `/config/schema.team`. `Talent-Capybara` was renamed `Talent - Capybara` (schema + `owner`; `agentName` untouched, §25). An item is a Talent item when its `owner` or `team` is one of them.
+- **Area `Talent`** (21st Approve Area; last in `AREA_ORDER`, but an item's `approveArea` lists it FIRST via `withTalentArea`, and `agentApproveAreas()` always sorts it first). Set at submit (PreRegModal, owner is a Talent team) and backfilled on the 44 existing items (`functions/seed-talent.cjs`, dry-run default, backup in `.superpowers/talent-backup-*.json`). The AI never suggests Talent (`getApproveAreaOptions` filters it out).
+- **Role `techCoach`** ("Tech Coach"): approver rights, `approveAreas` fixed to `['Talent']` (User Management forces it). `isApproverRole(role)` = approver | techCoach — use it, never `role === 'approver'`.
+- **Decision rule:** an item whose areas include Talent can be decided (approve/reject new, deploy decision, rename, link, re-assessment, area-based upload/mark-100%) only by `techCoach`, `committee`, `admin` (`talentBlocksDecision(areas, role)`). Approvers/staff of the item's other areas still SEE new + deploy rows (buttons replaced by "รายการของทีม Talent — Tech Coach เป็นผู้อนุมัติ") but get no badge/Inbox count; rename/link/re-assessment rows are hidden from them. Enforced client (`pendingQueue.canDecideItem`, `canDecideRename`, `canDecideLink`, `canMarkAgentReady`, `canAttachFileTo`), functions (`checkAgentActor`, `checkRenameDecider`, `checkLinkDecider`, `canDecideReview`) and `firestore.rules` (`talentBlocked()` on the approve + deploy-decision branches). Creators and admin are unaffected.
+- **Notifications:** approver-side mail for a Talent item goes to `/config/mail.talentApproverOverride` (now `bhuridech.s@arise.tech` + `tinnapat.p@arise.tech`); empty falls back to `approverOverride`, then to Tech Coaches. Non-Talent items unchanged. `areaApprovers()` never mails a non-Tech-Coach approver for a Talent item.
+- **Tech Coaches:** pallat.a@infinitaskt.com, surasuk.o@infinitaskt.com, anuchit.p@arise.tech, bhuridech.s@arise.tech (were `staff`; they lose staff-only rights).
+- ⚠️ **Release order matters:** publish `firestore.rules` (Console, named DB `ai-agent-lib`) BEFORE moving any user to `techCoach` — without the new `isKnownUser()` list that user is locked out of every read.
+- Verify: `verify-talent.cjs` (10) · emulator `verify-talent-rules.cjs` · `verify-inbox.cjs` (loads talent.js).
+- Not done: removing Talent automatically when an owner moves out of a Talent team (admin/staff edit the area by hand); no UI to edit the team list (code constant).
+

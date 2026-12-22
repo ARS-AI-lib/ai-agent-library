@@ -238,7 +238,7 @@ export default function Nav({
                   <span className="v7-avatar lg">{initials(user)}</span>
                   <div>
                     <strong>{user.displayName || user.email}</strong>
-                    <span>{user.email}{role ? ` · ${role.charAt(0).toUpperCase()}${role.slice(1)}` : ''}</span>
+                    <span>{user.email}{role ? ` · ${role === 'techCoach' ? 'Tech Coach' : `${role.charAt(0).toUpperCase()}${role.slice(1)}`}` : ''}</span>
                   </div>
                 </div>
               )}

@@ -1,6 +1,7 @@
 import { getFunctions, httpsCallable } from './callable';
 import { isMyAgent, workflowOf } from './agentUtils';
 import { allowedExtFor } from './endpointFileName';
+import { isApproverRole, talentBlocksDecision } from './talent';
 
 // Endpoint file attachments + SSO-gated download (2026-08-18).
 //
@@ -88,7 +89,8 @@ export function canAttachFileTo(agent, { isAdmin, role, approveAreas, user } = {
   if (isAdmin) return true;
   if (isMyAgent(agent, user)) return true;
   if (agent.createdBy && agent.createdBy === user.uid) return true;
-  if (role !== 'approver' && role !== 'staff') return false;
+  if (!isApproverRole(role) && role !== 'staff') return false;
+  if (talentBlocksDecision(agent.approveArea, role)) return false;
   const mine = new Set(approveAreas || []);
   return Array.isArray(agent.approveArea) && agent.approveArea.some((x) => mine.has(x));
 }

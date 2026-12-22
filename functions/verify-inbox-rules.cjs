@@ -7,13 +7,15 @@
 const fs = require('fs');
 const path = require('path');
 
-function loadEsm(file) {
+function loadEsm(file, injected = {}) {
   const code = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', file), 'utf8')
     .replace(/^\s*import\s[^;]*;\s*$/gm, '').replace(/^export\s+/gm, '');
   const decls = [...code.matchAll(/^(?:function|const|let)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
-  return new Function(`${code}\n;return { ${[...new Set(decls)].join(', ')} };`)();
+  const names = Object.keys(injected);
+  return new Function(...names, `${code}\n;return { ${[...new Set(decls)].join(', ')} };`)(...names.map((n) => injected[n]));
 }
-const { allowedAudiences } = loadEsm('inbox.js');
+const { isApproverRole } = loadEsm('talent.js');
+const { allowedAudiences } = loadEsm('inbox.js', { isApproverRole });
 
 const { initializeApp } = require('firebase/app');
 const { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } = require('firebase/auth');

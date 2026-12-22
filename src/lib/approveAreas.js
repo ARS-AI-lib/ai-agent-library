@@ -1,5 +1,6 @@
 import { agentProcessIds, splitRoles, agentCategories } from './agentUtils';
 import { isInternalOrExternal } from './tier';
+import { isTalentItem, hasTalentArea, withTalentArea } from './talent';
 
 // ── Approver Areas (2026-08-10) ──────────────────────────────────────
 // Replaces the old "approve area = SDLC stage (+ 'Business')" scheme, which
@@ -89,6 +90,7 @@ export const AREA_ORDER = [
   'SRE & Reliability',
   'Incident & Problem Management',
   'Data & Analytics',
+  'Talent',                 // added 2026-12-22 (Talent teams → Tech Coach only; src/lib/talent.js). Items list it FIRST via withTalentArea
 ];
 
 // ── Layer 1: process id → area (most authoritative) ──────────────────
@@ -532,6 +534,15 @@ export function isKnownArea(a) {
 // semantic, not a new one.
 
 export function agentApproveAreas(agent, categoryAreaOverrides) {
+  const base = resolveApproveAreas(agent, categoryAreaOverrides);
+  // Talent (2026-12-22): a Talent-team item without a stored area still routes to Talent first; the Talent area
+  // always sorts first. A stored value without Talent (an admin removed it) is respected as stored.
+  const hasStored = !!agent && Array.isArray(agent.approveArea) && agent.approveArea.some(isKnownArea);
+  if (!hasStored && isTalentItem(agent)) return withTalentArea(base);
+  return hasTalentArea(base) ? withTalentArea(base) : base;
+}
+
+function resolveApproveAreas(agent, categoryAreaOverrides) {
   if (!agent) return [];
 
   // 1. Stored decision. Filtered against AREA_ORDER so a stale value left

@@ -17,7 +17,7 @@ const ALLOWED_EXT = new Set(['zip', 'md', 'txt', 'pdf', 'csv']);
 // Retained for the client-side menu gate only. The authoritative actor test is
 // checkAgentActor() — see checkUploadPermission below for why this set alone
 // is no longer sufficient.
-const UPLOAD_ROLES = new Set(['admin', 'staff', 'approver']);
+const UPLOAD_ROLES = new Set(['admin', 'staff', 'approver', 'techCoach']);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_DOMAINS = ['arise.tech', 'infinitaskt.com', 'krungthai.com'];
 

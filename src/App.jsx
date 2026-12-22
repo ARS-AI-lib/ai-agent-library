@@ -53,6 +53,7 @@ import UploadEndpointFileModal from './components/UploadEndpointFileModal';
 import EditAgentModal from './components/EditAgentModal';
 import SDLCTab from './components/SDLCTab';
 import DashboardTab from './components/DashboardTab';
+import { isApproverRole } from './lib/talent.js';
 
 export default function App() {
   const { user, role, approveAreas, loading, roleReady, domainError, canSubmitIdea, isAdmin, isCommittee, canManageUsers, signIn, signOut } = useAuth();
@@ -101,7 +102,7 @@ export default function App() {
     return unsub;
   }, [role]);
   const canSeeDashboard = !!user && (
-    ['staff', 'approver', 'committee', 'admin'].includes(role)
+    ['staff', 'approver', 'techCoach', 'committee', 'admin'].includes(role)
     || dashboardViewers.map((e) => (e || '').toLowerCase()).includes((user.email || '').toLowerCase())
   );
 
@@ -134,7 +135,7 @@ export default function App() {
   // exactly, so unlike Timeline/Dashboard there is no /config allowlist. The
   // callable re-checks this and additionally scopes staff/approver to their
   // own Approve Areas; hiding the menu is presentation, never enforcement.
-  const canSeeUsage = !!user && ['admin', 'committee', 'staff', 'approver'].includes(role);
+  const canSeeUsage = !!user && ['admin', 'committee', 'staff', 'approver', 'techCoach'].includes(role);
 
   // Workshop board (2026-09) — a dedicated 'workshop' role (participants) plus
   // staff+ (facilitators). 'workshop' otherwise behaves exactly like 'user'
@@ -339,7 +340,7 @@ export default function App() {
   // nobody else gets a permission-denied listener.
   const [assessmentReviews, setAssessmentReviews] = useState([]);
   useEffect(() => {
-    if (!['approver', 'committee', 'admin'].includes(role)) { setAssessmentReviews([]); return undefined; }
+    if (!['approver', 'techCoach', 'committee', 'admin'].includes(role)) { setAssessmentReviews([]); return undefined; }
     const q = query(collection(db, 'assessmentReviews'), where('status', '==', 'pending'));
     return onSnapshot(
       q,
@@ -601,7 +602,7 @@ export default function App() {
         onOpenAssessment={() => setShowAssessmentMenu(true)}
         onOpenUsage={() => setShowUsage(true)}
         onOpenConnect={() => setShowConnect(true)}
-        canSeeAssessment={isAdmin || isCommittee || role === 'approver'}
+        canSeeAssessment={isAdmin || isCommittee || isApproverRole(role)}
         canManageRoleGroups={isAdmin || isCommittee}
         canPostAnnouncement={canPostAnnouncements(role)}
         onNewAnnouncement={() => setComposer({})}
@@ -816,7 +817,7 @@ export default function App() {
         <CategoryApprovalPanel onClose={() => setShowCategoryProposals(false)} user={user} schema={schema} />
       )}
 
-      {showAssessmentMenu && (isAdmin || isCommittee || role === 'approver') && (
+      {showAssessmentMenu && (isAdmin || isCommittee || isApproverRole(role)) && (
         <AssessmentMenuModal
           onClose={() => setShowAssessmentMenu(false)}
           canSettings={isAdmin || isCommittee}

@@ -1,5 +1,6 @@
 import { getType, getTier } from './tier';
 import { compareByRating } from './agentStats';
+import { isApproverRole, talentBlocksDecision } from './talent';
 
 export function uniq(arr) {
   return [...new Set(arr.filter(Boolean))];
@@ -54,7 +55,7 @@ export function canEditSDLC(agent, user, userRole, isAdmin) {
   if (!user) return false;
   const ds = agent?.deploymentStatus || 'none';
   if (ds === 'requested' || ds === 'approved') return false;
-  if (isAdmin || userRole === 'staff' || userRole === 'approver') return true;
+  if (isAdmin || userRole === 'staff' || isApproverRole(userRole)) return true;
   return !!(agent?.createdBy && agent.createdBy === user.uid);
 }
 
@@ -146,7 +147,8 @@ export function canMarkAgentReady(agent, user, userRole, isAdmin, approveAreas, 
   if (isAdmin) return true;
   if (isMyAgent(agent, user)) return true;
   if (agent.createdBy && agent.createdBy === user.uid) return true;
-  if (userRole !== 'approver' && userRole !== 'staff') return false;
+  if (!isApproverRole(userRole) && userRole !== 'staff') return false;
+  if (talentBlocksDecision(agentAreas, userRole)) return false;   // Talent items: Tech Coach only (2026-12-22)
   const mine = Array.isArray(approveAreas) ? approveAreas : [];
   if (!mine.length) return false;
   return (agentAreas || []).some((ar) => mine.includes(ar));
@@ -158,7 +160,8 @@ export function canMarkAgentReady(agent, user, userRole, isAdmin, approveAreas, 
 // who decides deployment requests. Mirrors checkRenameDecider() server-side.
 export function canDecideRename(userRole, isAdmin, approveAreas, agentAreas) {
   if (isAdmin) return true;
-  if (userRole !== 'approver') return false;
+  if (!isApproverRole(userRole)) return false;
+  if (talentBlocksDecision(agentAreas, userRole)) return false;
   const mine = Array.isArray(approveAreas) ? approveAreas : [];
   if (!mine.length) return false;
   return (agentAreas || []).some((ar) => mine.includes(ar));

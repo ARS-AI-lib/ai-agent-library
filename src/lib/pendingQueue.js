@@ -12,6 +12,7 @@
 // anti-drift discipline as normalizeProgress / agentApproveAreas /
 // isInternalToolName.
 import { agentApproveAreas } from './approveAreas';
+import { isApproverRole, talentBlocksDecision } from './talent';
 import { isPairedSubSkill, canDecideRename, isWorkflow, childSkillIdList, matchingAgentNames } from './agentUtils';
 
 /**
@@ -38,6 +39,16 @@ export function queueViewer({ isAdmin, isCommittee, role, approveAreas = [], uid
     isAdmin: !!isAdmin,
     areaList: Array.isArray(approveAreas) ? approveAreas : [],
   };
+}
+
+/**
+ * May this viewer make an approval decision on `agent`? Talent items (2026-12-22): only a Tech Coach, committee or
+ * admin; approvers of the item's other areas still SEE it (visible lists) but cannot decide and get no badge.
+ */
+export function canDecideItem(agent, v) {
+  if (v.fullAccess || v.isAdmin) return true;
+  if (!isApproverRole(v.role) && v.role !== 'staff') return true;   // base users only ever see/withdraw their own
+  return !talentBlocksDecision(agentApproveAreas(agent, v.categoryAreaMap), v.role);
 }
 
 function inMyAreas(agent, v) {
@@ -147,11 +158,13 @@ export function visibleRenameRequests(renameReqs, agents, v) {
  * Returns [{ skill, target }].
  */
 export function canDecideLink(v, skill, target) {
-  if (v.isAdmin || v.role === 'admin' || v.role === 'staff') return true;
+  if (v.isAdmin || v.role === 'admin') return true;
   const mine = (d) => (Array.isArray(d?.creatorEmails) ? d.creatorEmails : []).some((e) => String(e || '').toLowerCase() === v.email);
   if (v.email && (mine(skill) || mine(target))) return true;
   const areas = Array.isArray(target?.approveArea) ? target.approveArea : [];
-  return v.role === 'approver' && areas.some((a) => v.areaList.includes(a));
+  if (talentBlocksDecision(areas, v.role)) return false;   // Talent targets: Tech Coach only
+  if (v.role === 'staff') return true;
+  return isApproverRole(v.role) && areas.some((a) => v.areaList.includes(a));
 }
 export function visibleLinkRequests(pool, v) {
   const list = pool || [];
@@ -177,16 +190,17 @@ export function visibleAssessmentReviews(reviews, agents, v) {
     .filter(({ r }) => (v.isAdmin || v.role === 'admin') || !(v.uid && r.requestedByUid && r.requestedByUid === v.uid))
     .filter(({ r }) => {
       if (v.isAdmin || v.role === 'admin') return true;
-      if (v.role !== 'approver') return false;
+      if (!isApproverRole(v.role)) return false;
       const areas = Array.isArray(r.approveArea) ? r.approveArea : [r.approveArea];
+      if (talentBlocksDecision(areas, v.role)) return false;
       return areas.some((a) => v.areaList.includes(a));
     });
 }
 
 /** The number the Pending badge shows — exactly what the modal will list. */
 export function pendingBadgeCount(pending, deployRequests, renameReqs, agents, v, reviews = []) {
-  return visiblePending(pending, v).length
-    + visibleDeployRequests(deployRequests, agents, v).length
+  return visiblePending(pending, v).filter((a) => canDecideItem(a, v)).length
+    + visibleDeployRequests(deployRequests, agents, v).filter((a) => canDecideItem(a, v)).length
     + visibleRenameRequests(renameReqs, agents, v).length
     + visibleLinkRequests([...(agents || []), ...(pending || [])], v).length
     + visibleAssessmentReviews(reviews, agents, v).length;

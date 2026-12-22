@@ -5,6 +5,7 @@ const {
 } = require('./delayAlertRules');
 const { frameHtml, esc, salutation } = require('./messageFrame');
 const { isAgentCreator } = require('./agentReadyRules');
+const { isApproverRole, talentBlocksDecision } = require('./talentRules');
 
 const DECL_KEYS = ['description', 'permittedDomains', 'prohibitedUses', 'tool', 'requiredSkills', 'llm'];
 const lc = (e) => String(e || '').trim().toLowerCase();
@@ -70,7 +71,7 @@ const canSubmit = (agent, user) => (isCreator(agent, user) ? null : 'เฉพ�
 function canDecideReview(agent, user) {
   if (user?.role === 'admin') return null;
   const areas = Array.isArray(agent?.approveArea) ? agent.approveArea : [];
-  if (user?.role === 'approver' && (user.approveAreas || []).some((a) => areas.includes(a))) return null;
+  if (isApproverRole(user?.role) && !talentBlocksDecision(areas, user.role) && (user.approveAreas || []).some((a) => areas.includes(a))) return null;
   return 'เฉพาะ Admin หรือ Approver ประจำ Area นี้เท่านั้น';
 }
 
@@ -78,7 +79,7 @@ function notPassRecipients(agent, users, cfg) {
   const o = (Array.isArray(cfg?.assessmentApproverOverride) ? cfg.assessmentApproverOverride : []).filter(Boolean);
   const areas = Array.isArray(agent?.approveArea) ? agent.approveArea : [];
   const fixed = users.filter((u) => u.role === 'admin' || u.role === 'committee').map((u) => u.email);
-  const appr = o.length ? o : users.filter((u) => u.role === 'approver' && (u.approveAreas || []).some((a) => areas.includes(a))).map((u) => u.email);
+  const appr = o.length ? o : users.filter((u) => isApproverRole(u.role) && !talentBlocksDecision(areas, u.role) && (u.approveAreas || []).some((a) => areas.includes(a))).map((u) => u.email);
   const creators = Array.isArray(agent?.creatorEmails) ? agent.creatorEmails : [];
   return [...new Set([...fixed, ...appr, ...creators].map(lc).filter(Boolean))];
 }
@@ -302,7 +303,7 @@ function canViewHistory(agent, user) {
   if (user?.role === 'admin' || user?.role === 'committee') return null;
   if (isCreator(agent, user)) return null;
   const areas = Array.isArray(agent?.approveArea) ? agent.approveArea : [];
-  if (user?.role === 'approver' && (user.approveAreas || []).some((a) => areas.includes(a))) return null;
+  if (isApproverRole(user?.role) && (user.approveAreas || []).some((a) => areas.includes(a))) return null;
   return 'ไม่มีสิทธิ์ดูประวัติการประเมินใหม่ของรายการนี้';
 }
 

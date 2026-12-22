@@ -16,6 +16,7 @@ import IncludeExternalToggle from './IncludeExternalToggle';
 import ExternalPill from './ExternalPill';
 import '../styles/UsageReport.css';
 import '../styles/Screening.css';
+import { isApproverRole } from '../lib/talent';
 
 /**
  * Assessment Results (2026-11-26) — one row per registration / deploy request, newest first,
@@ -25,7 +26,7 @@ import '../styles/Screening.css';
  * is UI-side (rules let approver-or-above read, see firestore.rules).
  * Same shape and classes as /usage so the two reports look alike.
  */
-const VIEW_ROLES = ['admin', 'committee', 'approver'];
+const VIEW_ROLES = ['admin', 'committee', 'approver', 'techCoach'];
 
 // externalIds (Set of External agent ids) is passed only when the switch is ON → adds the Source column.
 export function exportRecordsCsv(config, records, name, reassessed = {}, externalIds = null) {
@@ -272,7 +273,7 @@ export default function AssessmentResultsPage({ embedded = false }) {
   const [reassessed, setReassessed] = useState({});   // { [agentId]: { count, reasons, lastAt } }
   const [tab, setTab] = useState('results');
   const canView = !!user && VIEW_ROLES.includes(role);
-  const isApprover = role === 'approver';
+  const isApprover = isApproverRole(role);
   const isAdmin = role === 'admin';
 
   const load = async () => {

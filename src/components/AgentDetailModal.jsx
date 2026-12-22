@@ -31,6 +31,7 @@ import { failMsg } from '../lib/copy';
 import Hint from './Hint';
 import ExternalPill from './ExternalPill';
 import { isExternal } from '../lib/external';
+import { isApproverRole } from '../lib/talent';
 
 // Firestore Timestamp / Date / string → "YYYY-MM-DD" for <input type="date">.
 function toDateInputValue(d) {
@@ -254,7 +255,7 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
   const mayRequestRename = deploymentStatus === 'approved'
     && !isAdmin
     && (isMyAgent(agent, user) || !!(agent.createdBy && agent.createdBy === user?.uid));
-  const mayArchive = isAdmin || userRole === 'approver' || userRole === 'committee' || staffAreaMatch;
+  const mayArchive = isAdmin || isApproverRole(userRole) || userRole === 'committee' || staffAreaMatch;
   const isArchived = agent.archived === true;
   // Paired sub-skills that would be dragged along by archiving this Agent —
   // the user gets to tick any worth keeping (e.g. a genuinely reusable skill).

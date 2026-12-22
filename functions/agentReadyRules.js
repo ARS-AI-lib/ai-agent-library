@@ -1,3 +1,4 @@
+const { isApproverRole, talentBlocksDecision, isTalentDoc, canDecideTalent } = require('./talentRules');
 /**
  * Who may act on an agent, and what "ready for 100%" requires (2026-08-19).
  *
@@ -22,9 +23,9 @@
 
 // Roles that get area-scoped rights. `committee` is deliberately absent — it
 // is a read/oversight tier, and no request has ever asked for it here.
-const AREA_ROLES = new Set(['approver', 'staff']);
+const AREA_ROLES = new Set(['approver', 'techCoach', 'staff']);
 // Renames are narrower than the ready-transition: staff are not approvers.
-const RENAME_DECIDER_ROLES = new Set(['approver']);
+const RENAME_DECIDER_ROLES = new Set(['approver', 'techCoach']);
 
 /**
  * Is this user the creator of this agent?
@@ -66,7 +67,8 @@ function checkAgentActor({ agent, role, userEmail, userUid, userApproveAreas }) 
   if (!agent) return { code: 'not-found', message: 'Agent not found.' };
   if (role === 'admin') return null;
   if (isAgentCreator(agent, { userEmail, userUid })) return null;
-  if (AREA_ROLES.has(role) && sharesApproveArea(agent, userApproveAreas)) return null;
+  // Talent items (2026-12-22): the area-based right belongs to a Tech Coach only (creator/admin above are unaffected).
+  if (AREA_ROLES.has(role) && !talentBlocksDecision(agent && agent.approveArea, role) && sharesApproveArea(agent, userApproveAreas)) return null;
   return {
     code: 'permission-denied',
     message: 'Only the creator, an approver/staff of this agent\'s Approve Area, or an admin can do this.',
@@ -173,7 +175,7 @@ function checkMarkReady({ agent, endpointUrl }) {
 function checkRenameDecider({ agent, role, userApproveAreas }) {
   if (!agent) return { code: 'not-found', message: 'Agent not found.' };
   if (role === 'admin') return null;
-  if (RENAME_DECIDER_ROLES.has(role) && sharesApproveArea(agent, userApproveAreas)) return null;
+  if (RENAME_DECIDER_ROLES.has(role) && !talentBlocksDecision(agent && agent.approveArea, role) && sharesApproveArea(agent, userApproveAreas)) return null;
   return {
     code: 'permission-denied',
     message: 'Only an approver of this agent\'s Approve Area, or an admin, can decide a rename.',

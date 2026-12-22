@@ -455,6 +455,7 @@ body.v7 .mbox:has(.v7-inbox-filter) { max-width: 900px; padding: 20px 26px 22px;
 .v7-sdlc-sug { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; padding-top: 8px; border-top: 1px dashed var(--bd-soft); }
 .v7-sdlc-use { align-self: flex-start; font: inherit; font-size: 11px; font-weight: 600; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--accent); background: var(--tint); color: var(--accent); cursor: pointer; }
 .v7-sdlc-use:disabled { opacity: .5; cursor: default; }
+.v7-talent-lock { font-size: 11px; color: var(--mu); margin-right: 8px; align-self: center; }
 .v7-sdlc-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .v7-sdlc-pop { position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; min-width: 240px; max-width: 360px; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--sf); border: 1px solid var(--bd-soft); border-radius: 10px; box-shadow: 0 6px 20px rgba(15,23,42,.14); font-size: 11.5px; font-weight: 400; color: var(--tx2); text-align: left; white-space: normal; }
 .v7-sdlc-row { display: flex; gap: 8px; line-height: 1.45; }
