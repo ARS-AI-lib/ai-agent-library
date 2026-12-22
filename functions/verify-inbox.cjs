@@ -18,12 +18,14 @@ function loadEsm(file, injected = {}) {
 }
 
 const tier = loadEsm('tier.js');
-const utils = loadEsm('agentUtils.js', { getType: tier.getType, getTier: tier.getTier });
+const tal = loadEsm('talent.js');
+const TALENT = { isApproverRole: tal.isApproverRole, talentBlocksDecision: tal.talentBlocksDecision, isTalentItem: tal.isTalentItem, hasTalentArea: tal.hasTalentArea, withTalentArea: tal.withTalentArea };
+const utils = loadEsm('agentUtils.js', { getType: tier.getType, getTier: tier.getTier, ...TALENT });
 const areas = loadEsm('approveAreas.js', {
   agentProcessIds: utils.agentProcessIds,
   splitRoles: utils.splitRoles,
   agentCategories: utils.agentCategories,
-  isInternalOrExternal: tier.isInternalOrExternal,
+  isInternalOrExternal: tier.isInternalOrExternal, ...TALENT,
 });
 const mine = loadEsm('mySubmissions.js', {
   normalizeProgress: utils.normalizeProgress, toJsDate: utils.toJsDate, fmtDate: utils.fmtDate,
@@ -31,14 +33,14 @@ const mine = loadEsm('mySubmissions.js', {
 const pq = loadEsm('pendingQueue.js', {
   agentApproveAreas: areas.agentApproveAreas,
   isPairedSubSkill: utils.isPairedSubSkill,
-  canDecideRename: utils.canDecideRename,
+  canDecideRename: utils.canDecideRename, ...TALENT,
 });
 const I = loadEsm('inbox.js', {
   toJsDate: utils.toJsDate, isMyAgent: utils.isMyAgent, isPairedSubSkill: utils.isPairedSubSkill,
   nextStep: mine.nextStep,
   visiblePending: pq.visiblePending, visibleDeployRequests: pq.visibleDeployRequests,
   visibleRenameRequests: pq.visibleRenameRequests, visibleLinkRequests: pq.visibleLinkRequests, visibleAssessmentReviews: pq.visibleAssessmentReviews,
-  queueAreaEmptyForApprover: pq.queueAreaEmptyForApprover,
+  queueAreaEmptyForApprover: pq.queueAreaEmptyForApprover, canDecideItem: pq.canDecideItem, ...TALENT,
 });
 
 let fails = 0;

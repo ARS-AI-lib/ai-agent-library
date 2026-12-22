@@ -2,7 +2,7 @@
 'use strict';
 const rules = require('./sdlcSuggestRules');
 const { buildSdlcPrompt } = require('./sdlcSuggestPrompt');
-const REVIEW_ROLES = ['admin', 'committee', 'approver', 'staff'];
+const REVIEW_ROLES = ['admin', 'committee', 'approver', 'techCoach', 'staff'];
 const BATCH = 8;
 
 const toItem = (key, a) => ({

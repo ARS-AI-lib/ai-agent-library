@@ -27,7 +27,7 @@ import Hint from './Hint';
  * A standalone page rather than a modal, matching /timeline: six columns plus
  * three filters plus grouping needs the width.
  */
-const USAGE_ROLES = ['admin', 'committee', 'staff', 'approver'];
+const USAGE_ROLES = ['admin', 'committee', 'staff', 'approver', 'techCoach'];
 
 export default function UsageReportPage({ embedded = false }) {
   const { user, role, loading, roleReady } = useAuth();

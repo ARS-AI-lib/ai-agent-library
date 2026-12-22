@@ -94,7 +94,7 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 function canReviewSdlc(user, agent) {
   const u = user || {}; const a = agent || {};
   if (u.role === 'admin' || u.role === 'committee') return true;
-  if (u.role === 'approver' || u.role === 'staff') {
+  if (u.role === 'approver' || u.role === 'techCoach' || u.role === 'staff') {
     const mine = new Set(arr(u.approveAreas));
     if (arr(a.approveArea).some((x) => mine.has(x))) return true;
   }

@@ -1,6 +1,7 @@
 import { toJsDate, isMyAgent, isPairedSubSkill } from './agentUtils';
 import { nextStep } from './mySubmissions';
-import { visiblePending, visibleDeployRequests, visibleRenameRequests, visibleLinkRequests, visibleAssessmentReviews, queueAreaEmptyForApprover } from './pendingQueue';
+import { canDecideItem, visiblePending, visibleDeployRequests, visibleRenameRequests, visibleLinkRequests, visibleAssessmentReviews, queueAreaEmptyForApprover } from './pendingQueue';
+import { isApproverRole } from './talent';
 
 // Inbox (announcements + "my requests") — pure logic, no Firebase, no React.
 //
@@ -24,7 +25,7 @@ export const isValidAnnouncementImage = (v) => typeof v === 'string' && v.length
 
 export function allowedAudiences(role) {
   if (role === 'user' || role === 'workshop') return ['all'];
-  if (role === 'staff' || role === 'approver') return ['all', 'approvers'];
+  if (role === 'staff' || isApproverRole(role)) return ['all', 'approvers'];
   if (role === 'committee' || role === 'admin') return ['all', 'approvers', 'leads'];
   return [];
 }
@@ -147,8 +148,8 @@ export function myRequestItems({ pending, allAgents, rejected, user, now = Date.
 // visiblePending applies — an inbox badge must not count a user's own items.
 export function inboxQueueCount(pending, deployRequests, renameReqs, agents, v, reviews = []) {
   const hasAreaMatch = v.fullAccess || (v.areas.size > 0 && !queueAreaEmptyForApprover(pending, v));
-  return (hasAreaMatch ? visiblePending(pending, v).length : 0)
-    + visibleDeployRequests(deployRequests, agents, v).length
+  return (hasAreaMatch ? visiblePending(pending, v).filter((a) => canDecideItem(a, v)).length : 0)
+    + visibleDeployRequests(deployRequests, agents, v).filter((a) => canDecideItem(a, v)).length
     + visibleRenameRequests(renameReqs, agents, v).length
     + visibleLinkRequests([...(agents || []), ...(pending || [])], v).length
     + visibleAssessmentReviews(reviews, agents, v).length;
@@ -161,11 +162,11 @@ export function inboxQueueItems(pending, deployRequests, renameReqs, agents, v, 
   const firstName = (a) => String(a?.creator || '').split(',')[0].trim() || a?.owner || '';
   const items = [];
   if (hasAreaMatch) {
-    for (const a of visiblePending(pending, v)) {
+    for (const a of visiblePending(pending, v).filter((x) => canDecideItem(x, v))) {
       items.push({ key: `new:${a.id}`, kind: 'new', title: a.agentName || '(untitled)', by: firstName(a), at: a.createdAt || null });
     }
   }
-  for (const a of visibleDeployRequests(deployRequests, agents, v)) {
+  for (const a of visibleDeployRequests(deployRequests, agents, v).filter((x) => canDecideItem(x, v))) {
     items.push({ key: `deploy:${a.id}`, kind: 'deploy', title: a.agentName || '(untitled)', by: firstName(a), at: a.deployRequestedAt || a.updatedAt || null });
   }
   for (const { r, agent } of visibleRenameRequests(renameReqs, agents, v)) {

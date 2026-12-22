@@ -7,7 +7,7 @@ item's other areas still see it but cannot decide on it and are not notified abo
 special attention, so the approval decisions must sit with them.
 
 ## Goals
-- G1 **Teams.** `/config/schema.team` contains these 25 names (reuse an existing entry, never duplicate):
+- G1 **Teams.** `/config/schema.team` contains these 24 names (reuse an existing entry, never duplicate):
   `Talent Team`, `Talent - On3รh0t(1Shot)`, `Talent - Next Level`, `Talent - Alpha`, `Talent - Gang Rocket`,
   `Talent - MiniVanz`, `Talent - Capybara`, `Talent - Isekai`, `Talent - 925`, `Talent - Coruscant`, `Talent - หมีพูห์`,
   `Talent - Cosmic`, `Talent - CHA-CHA-CHA`, `Talent - Coffee Mate`, `Talent - Elza`, `Talent - SARAHPAKJAI`,

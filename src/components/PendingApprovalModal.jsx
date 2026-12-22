@@ -21,6 +21,7 @@ import { goToField } from '../lib/formFocus';
 import { topOverlaps, mergeUseExisting } from '../lib/dupBlock';
 import { shareUrl } from '../lib/deepLink';
 import '../styles/DupSameTeam.css';
+import { isApproverRole, talentBlocksDecision } from '../lib/talent';
 
 function UseExisting({ overlaps, onPick }) {
   return (
@@ -182,7 +183,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
   const [sdlcBusy, setSdlcBusy] = useState(false);
   const canApplySdlc = (a) => canEditSDLC(a, user, userRole, isAdmin) && userRole !== 'committee';
   useEffect(() => {
-    if (!(isAdmin || userRole === 'staff' || userRole === 'approver')) return undefined;
+    if (!(isAdmin || userRole === 'staff' || isApproverRole(userRole))) return undefined;
     let alive = true;
     getDocs(collection(db, 'sdlcProcesses')).then((snap) => {
       if (!alive) return;
@@ -386,8 +387,12 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
 
   const areaEmptyForApprover = queueAreaEmptyForApprover(pending, viewer);
 
+  // Talent items (2026-12-22): visible to every approver of the item's areas, decided only by a Tech Coach
+  // (committee/admin = fullAccess above). talentLocked drives the disabled-state note.
+  const talentLocked = (agent) => !fullAccess && talentBlocksDecision(resolveAreas(agent), userRole);
   function canApprove(agent) {
     if (fullAccess) return true;
+    if (talentLocked(agent)) return false;
     return mine.size > 0 && resolveAreas(agent).some((area) => mine.has(area));
   }
   // V7 "Why you" chip — explains which existing rule put this row in YOUR
@@ -723,6 +728,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                     {canApprove(agent) ? 'Reject' : 'Withdraw'}
                   </button>
                 )}
+                {talentLocked(agent) && <span className="v7-talent-lock">รายการของทีม Talent — Tech Coach เป็นผู้อนุมัติ</span>}
                 {canApprove(agent) && (
                   <button className="btn-sm appr" disabled={busyId === agent.id} onClick={() => handleApprove(agent)}>
                     Approve
@@ -769,7 +775,8 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                   )}
                 </div>
                 <div className="queue-actions">
-                  {(fullAccess || (mine.size > 0 && resolveAreas(agent).some((area) => mine.has(area)))) && (
+                  {talentLocked(agent) && <span className="v7-talent-lock">รายการของทีม Talent — Tech Coach เป็นผู้อนุมัติ</span>}
+                  {canApprove(agent) && (
                     <>
                       <button className="btn-sm rej" disabled={busyId === agent.id} onClick={() => handleRejectDeploy(agent)}>
                         Reject

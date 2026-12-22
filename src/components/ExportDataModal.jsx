@@ -13,6 +13,7 @@ import Hint from './Hint';
 import IncludeExternalToggle from './IncludeExternalToggle';
 import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
 import { countable, isExternal, exportRows } from '../lib/external';
+import { isApproverRole } from '../lib/talent';
 
 // ratingScore is a CSV-only exception to agentStats.js's "never render a
 // computed average" rule. That rule protects a casual card/modal viewer from
@@ -240,7 +241,7 @@ export default function ExportDataModal({ onClose, approvedAgents, user, role, i
   // role === 'approver') was wrong because admin/committee can now assign
   // areas to themselves too (2026-07-04 rule change) and still need the
   // button to show.
-  const showArea = (isAdmin || isCommittee || role === 'approver') && (approveAreas || []).length > 0;
+  const showArea = (isAdmin || isCommittee || isApproverRole(role)) && (approveAreas || []).length > 0;
   // 'staff' gets All Data too (2026-07-06) — export-only, no approve/edit rights.
   const showAll = isAdmin || isCommittee || role === 'staff';
 

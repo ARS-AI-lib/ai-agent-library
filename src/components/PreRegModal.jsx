@@ -20,6 +20,7 @@ import { uniq, splitRoles, extractProcessId, processLabel, agentUseCaseNames, is
 import { notifyEvent } from '../lib/notify';
 import { isInternalToolName } from '../lib/internalTool';
 import { categoryAreas, isMultiAreaCategory } from '../lib/approveAreas';
+import { isTalentTeamName, withTalentArea } from '../lib/talent';
 import useCloseGuard from '../hooks/useCloseGuard';
 import ComboInput from './ComboInput';
 import MultiSelect from './MultiSelect';
@@ -595,12 +596,13 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
         // 2026-10-01: a category that routes to several areas (Resource
         // Planning → Resource Management + Delivery Management) gets all of
         // them — the AI picks one, and the stored value is final (layer 1).
-        approveArea: [...new Set([
+        // 2026-12-22: an item whose owner is a Talent team always carries Talent FIRST (only a Tech Coach decides it).
+        approveArea: ((list) => (isTalentTeamName(form.owner) ? withTalentArea(list) : list))([...new Set([
           ...(Array.isArray(aiResult?.suggested_approve_area) ? aiResult.suggested_approve_area : []),
           ...[].concat(aiResult?.suggested_category || [])
             .filter(isMultiAreaCategory)
             .flatMap((c) => categoryAreas(c, schema?.categoryAreaMap)),
-        ])],
+        ])]),
       };
 
       // Resolve the AI suggestion to a real approved Agent (by exact name)

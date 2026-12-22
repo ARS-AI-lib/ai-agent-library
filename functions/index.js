@@ -139,6 +139,8 @@ async function getApproveAreaOptions() {
     const snap = await db.collection('config').doc('schema').get();
     const opts = snap.data()?.approveArea;
     approveAreaCache = Array.isArray(opts) && opts.length ? opts : FALLBACK_APPROVE_AREA;
+    // Talent is rule-driven (owner = a Talent team → Tech Coach), never an AI suggestion (2026-12-22).
+    approveAreaCache = approveAreaCache.filter((a) => a !== 'Talent');
   } catch {
     approveAreaCache = FALLBACK_APPROVE_AREA;
   }
@@ -936,7 +938,7 @@ const { isProtectedAdminEmail } = require('./protectedAdmins');
 
 // Who may open the Agent/Skill Usage report. Deliberately its own set: it is
 // broader than checkAgentActor (committee included) and unrelated to upload.
-const USAGE_REPORT_ROLES = new Set(['admin', 'committee', 'staff', 'approver']);
+const USAGE_REPORT_ROLES = new Set(['admin', 'committee', 'staff', 'approver', 'techCoach']);
 
 const BUCKET = 'wolfy-481609.appspot.com';
 const ENDPOINT_FILE_PREFIX = IS_TEST ? 'test-endpointFiles' : 'endpointFiles';
@@ -2041,11 +2043,11 @@ exports.notifyEvent = onCall(
     }
 
     // approverOverride: approver-side routing replaced by a fixed list (rollout).
-    const { approverOverride } = await loadConfig(db);
+    const { approverOverride, talentApproverOverride } = await loadConfig(db);
     // actorEmail comes from the auth token, never the client payload: events
     // flagged excludeActor (file.updated) drop the person who did the action.
     const note = buildNotification({
-      type, doc, agent, users, subSkillCount, approverOverride,
+      type, doc, agent, users, subSkillCount, approverOverride, talentApproverOverride,
       actorEmail: request.auth.token?.email || '',
     });
     if (!note) return { ok: false, reason: 'no-recipients-or-unverified' };
@@ -2247,7 +2249,7 @@ exports.decideLinkSuggestion = onCall(
 // Admin SDK writes, so no firestore.rules change is needed.
 const { loadRoleGroups, keysOf, needsRoleGroup, classifyWithAi, ROLE_GROUP_DOC } = require('./roleGroupRules');
 const { applyAction, reclassifyTargets } = require('./roleGroupAdminRules');
-const ROLE_GROUP_CALLER_ROLES = ['approver', 'committee', 'admin'];
+const ROLE_GROUP_CALLER_ROLES = ['approver', 'techCoach', 'committee', 'admin'];
 const ROLE_GROUP_MANAGER_ROLES = ['committee', 'admin'];
 
 async function roleGroupCaller(request, allowed) {
@@ -2892,7 +2894,7 @@ exports.backfillSubmit = onCall({ cors: true, timeoutSeconds: 120, secrets: [TEA
 });
 
 exports.decideReassessment = onCall({ cors: true, timeoutSeconds: 60, secrets: [TEAMS_FLOW_URL] }, async (request) => {
-  const { user } = await bfPrep(request, 'decideReassessment', ['admin', 'approver']);
+  const { user } = await bfPrep(request, 'decideReassessment', ['admin', 'approver', 'techCoach']);
   const { reviewId, decision, reason } = request.data || {};
   if (!reviewId || typeof reviewId !== 'string') throw new HttpsError('invalid-argument', 'reviewId required');
   const rref = db.collection('assessmentReviews').doc(reviewId);
@@ -2961,7 +2963,7 @@ exports.getAssessmentEvidence = onCall({ cors: true, timeoutSeconds: 60 }, async
 // re-assessment, how many times, the reasons their PREVIOUS result failed for, and when the latest
 // one happened. Powers the "Ever re-assessed" filter and the CSV export — one call, not N.
 exports.listReassessedAgentIds = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
-  const { user } = await bfPrep(request, 'listReassessedAgentIds', ['admin', 'committee', 'approver']);
+  const { user } = await bfPrep(request, 'listReassessedAgentIds', ['admin', 'committee', 'approver', 'techCoach']);
   const snap = await db.collection('assessmentHistory').get();
   const byAgent = new Map();
   snap.docs.forEach((d) => {
@@ -2975,7 +2977,7 @@ exports.listReassessedAgentIds = onCall({ cors: true, timeoutSeconds: 60 }, asyn
     byAgent.set(h.agentId, cur);
   });
   let items = [...byAgent.values()].map((x) => ({ ...x, reasons: [...x.reasons] }));
-  if (user.role === 'approver') {
+  if (user.role === 'approver' || user.role === 'techCoach') {
     const mine = new Set(user.approveAreas || []);
     const agents = await bfAgents();
     const allowed = new Set(agents.filter((a) => (a.approveArea || []).some((ar) => mine.has(ar))).map((a) => a.id));

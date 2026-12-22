@@ -1,3 +1,4 @@
+const { isApproverRole, talentBlocksDecision } = require('./talentRules');
 // Skill → Agent link requests (2026-09-30).
 //
 // Why: PreRegModal used to write the AI's `suggested_matching_agent` straight
@@ -21,10 +22,12 @@ function checkLinkDecider({ role, isAdmin, email, userAreas = [], skill, target 
   if (skill.linkSuggestion?.status !== 'pending') return { ok: false, code: 'failed-precondition', message: 'This link request has already been decided.' };
   if (skill.linkSuggestion.agentId !== target.id) return { ok: false, code: 'failed-precondition', message: 'Target mismatch.' };
   const me = lower(email);
-  if (isAdmin || role === 'admin' || role === 'staff') return { ok: true };
+  if (isAdmin || role === 'admin') return { ok: true };
   if (isCreator(skill, me) || isCreator(target, me)) return { ok: true };
   const areas = Array.isArray(target.approveArea) ? target.approveArea : [];
-  if (role === 'approver' && areas.some((a) => userAreas.includes(a))) return { ok: true };
+  if (talentBlocksDecision(areas, role)) return { ok: false, code: 'permission-denied', message: 'Talent items: only a Tech Coach, a creator of either side or admin can decide this link.' };
+  if (role === 'staff') return { ok: true };
+  if (isApproverRole(role) && areas.some((a) => userAreas.includes(a))) return { ok: true };
   return { ok: false, code: 'permission-denied', message: 'Only a creator of either side, an approver of the agent\'s area, staff or admin can decide this link.' };
 }
 

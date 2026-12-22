@@ -6,7 +6,7 @@
 // added ad-hoc in the Console), re-add them; this is a full overwrite, not
 // a patch (per project convention: always replace the whole ruleset).
 //
-// Roles (on /users/{uid}.role): 'user' | 'staff' | 'approver' | 'committee' | 'admin'
+// Roles (on /users/{uid}.role): 'user' | 'staff' | 'approver' | 'techCoach' | 'committee' | 'admin'
 //   admin     — everything, incl. user management.
 //   committee — everything admin can do on /agents, NOT /users.
 //   approver  — approve/reject + progress-update scoped to own approveAreas
@@ -52,13 +52,20 @@ service cloud.firestore {
       return isSignedIn() && (userRole() == 'committee' || isAdmin());
     }
     function isApproverOrAbove() {
-      return isSignedIn() && userRole() in ['approver', 'committee', 'admin'];
+      return isSignedIn() && userRole() in ['approver', 'techCoach', 'committee', 'admin'];
+    }
+    // Talent items (2026-12-22): once an item carries the Talent area, only a Tech Coach (or committee/admin) may
+    // make an approval decision on it; approvers of its other areas can read it but not decide.
+    function talentBlocked() {
+      return resource.data.get('approveArea', []) is list
+        && 'Talent' in resource.data.get('approveArea', [])
+        && !(userRole() in ['techCoach', 'committee', 'admin']);
     }
     function isWorkshopOrAbove() {
       return isSignedIn() && userRole() in ['workshop', 'staff', 'committee', 'admin'];
     }
     function isKnownUser() {
-      return isSignedIn() && userRole() in ['user', 'workshop', 'staff', 'approver', 'committee', 'admin'];
+      return isSignedIn() && userRole() in ['user', 'workshop', 'staff', 'approver', 'techCoach', 'committee', 'admin'];
     }
     function isStaffOrAbove() {
       return isSignedIn() && userRole() in ['staff', 'committee', 'admin'];
@@ -71,7 +78,7 @@ service cloud.firestore {
     // 'leads' = committee/admin.
     function audienceOk(a) {
       return (a == 'all' && isKnownUser())
-        || (a == 'approvers' && isSignedIn() && userRole() in ['approver', 'staff', 'committee', 'admin'])
+        || (a == 'approvers' && isSignedIn() && userRole() in ['approver', 'techCoach', 'staff', 'committee', 'admin'])
         || (a == 'leads' && isSignedIn() && userRole() in ['committee', 'admin']);
     }
     function validAnnouncement() {
@@ -145,7 +152,7 @@ service cloud.firestore {
         // Approver: approve/reject action only (area scoping is UI-side).
         // Reject may additionally stamp a reason (rejectionReason/rejectedBy/
         // rejectedAt) so the creator knows why — approve simply omits them.
-        || (isApproverOrAbove()
+        || (isApproverOrAbove() && !talentBlocked()
             && affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'updatedAt', 'rejectionReason', 'rejectedBy', 'rejectedAt']))
         // Self-withdraw: creator can reject (never approve) their OWN
         // still-pending idea — covers the base "user" tier's "reject idea
@@ -237,7 +244,7 @@ service cloud.firestore {
         // update by EditAgentModal so this branch matches exactly. Frozen once a
         // deployment request is filed, same as the detail edits.
         || (affectedKeys().hasOnly(['sdlcStage', 'sdlcProcessMapping', 'useCase', 'sdlcNotApplicable', 'updatedAt'])
-            && (userRole() in ['staff', 'approver', 'admin'] || resource.data.createdBy == request.auth.uid)
+            && (userRole() in ['staff', 'approver', 'techCoach', 'admin'] || resource.data.createdBy == request.auth.uid)
             && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved']))
         // approveArea (2026-08-10, narrowed 2026-08-11): split into its OWN
         // branch — it decides who gets to approve/deploy THIS agent, so unlike
@@ -263,7 +270,7 @@ service cloud.firestore {
         // Deployment decision: approver-or-above approves/rejects a pending
         // deployment request (area scoping is UI-side, same pattern as the
         // new-entry approve/reject action above).
-        || (isApproverOrAbove()
+        || (isApproverOrAbove() && !talentBlocked()
             && affectedKeys().hasOnly(['deploymentStatus', 'deployDecidedBy', 'deployDecidedAt', 'updatedAt'])
             && resource.data.get('deploymentStatus', 'none') == 'requested'
             && request.resource.data.deploymentStatus in ['approved', 'rejected']

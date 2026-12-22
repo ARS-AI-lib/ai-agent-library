@@ -22,7 +22,8 @@ function fmtSyncTime(ts) {
   }
 }
 
-const ROLES = ['user', 'workshop', 'staff', 'approver', 'committee', 'admin'];
+const ROLES = ['user', 'workshop', 'staff', 'approver', 'techCoach', 'committee', 'admin'];
+const ROLE_LABEL = { techCoach: 'Tech Coach' };   // a Tech Coach is an approver whose only area is Talent
 
 // This account can never be demoted from admin (firestore.rules enforces
 // this as the real boundary — see the /users/{uid} update rule; this is
@@ -105,7 +106,7 @@ export default function UserManagementModal({ onClose, schema, currentUid }) {
     try {
       await updateDoc(doc(db, 'users', u.uid), {
         role: d.role,
-        approveAreas: [...d.approveAreas],
+        approveAreas: d.role === 'techCoach' ? ['Talent'] : [...d.approveAreas],
         updatedAt: serverTimestamp(),
         updatedBy: auth.currentUser?.uid || null, // read by the userRoleAudit trigger
       });
@@ -159,7 +160,7 @@ export default function UserManagementModal({ onClose, schema, currentUid }) {
             aria-label="Filter by role"
           >
             <option value="all">All roles ({users.length})</option>
-            {ROLES.map((r) => <option key={r} value={r}>{r} ({roleCounts[r] || 0})</option>)}
+            {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] || r} ({roleCounts[r] || 0})</option>)}
           </select>
           <button className="btn btn-secondary" disabled={dirSyncing} onClick={handleSyncDirectory}>
             {dirSyncing ? 'Syncing…' : 'Sync directory now'}
@@ -190,9 +191,9 @@ export default function UserManagementModal({ onClose, schema, currentUid }) {
                 <div className="v7-um-ctl">
                   <Dropdown
                     pill="Role"
-                    options={ROLES.map((r) => [r, r])}
+                    options={ROLES.map((r) => [r, ROLE_LABEL[r] || r])}
                     value={d.role}
-                    onChange={(r) => setDraft(u.uid, { role: r })}
+                    onChange={(r) => setDraft(u.uid, r === 'techCoach' ? { role: r, approveAreas: new Set(['Talent']) } : { role: r })}
                     ariaLabel={`Role ของ ${u.displayName || u.email || u.uid}`}
                     disabled={isProtected}
                     activeWhen={(r) => r !== 'user'}

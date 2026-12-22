@@ -50,6 +50,9 @@ async function loadConfig(db) {
       allowRecipients: Array.isArray(d.allowRecipients)
         ? d.allowRecipients.map((e) => String(e || '').toLowerCase()).filter(Boolean)
         : [],
+      talentApproverOverride: Array.isArray(d.talentApproverOverride)
+        ? d.talentApproverOverride.map((e) => String(e || '').toLowerCase()).filter(Boolean)
+        : [],
       approverOverride: Array.isArray(d.approverOverride)
         ? d.approverOverride.map((e) => String(e || '').toLowerCase()).filter(Boolean)
         : [],

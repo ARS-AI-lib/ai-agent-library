@@ -8,7 +8,7 @@ export const WORK_TYPES = [
   'Other',
 ];
 
-const REVIEW_ROLES = ['admin', 'committee', 'approver', 'staff'];
+const REVIEW_ROLES = ['admin', 'committee', 'approver', 'techCoach', 'staff'];
 export const canSeeSdlcReview = (role) => REVIEW_ROLES.includes(role);
 
 export const STATUS_LABELS = { no_process: 'No process', maybe_wrong: 'Maybe wrong', not_sdlc: 'Not SDLC', reviewed: 'Reviewed' };
