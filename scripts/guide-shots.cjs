@@ -336,6 +336,20 @@ const sections = {
     await s.sleep(1500);
     await s.ev(`document.querySelector('.mbox').scrollTop = 0`);
     await s.sleep(400);
+    // AI SDLC suggestion panel — real Vertex AI call, give it time to leave 'loading'.
+    for (let i = 0; i < 40 && await s.ev(`!!document.querySelector('.mbox .sgs-loading')`); i += 1) await s.sleep(1500);
+    await s.sleep(500);
+    if (await s.ev(`!!document.querySelector('.mbox .sgs-panel')`)) {
+      await s.shot('reg_sdlc', 6, 'AI แนะนำ SDLC process ก่อนตอบแบบประเมิน', {
+        clip: { js: `(() => { const e = document.querySelector('.mbox .sgs-panel'); e.scrollIntoView({block:'center'}); const r = e.getBoundingClientRect(); const pad=14; return {x:r.x-pad,y:r.y-pad,w:r.width+pad*2,h:r.height+pad*2}; })()` },
+        callouts: [
+          { n: 1, text: 'AI แนะนำ Process และ Use case พร้อม % ความมั่นใจ หรือบอกว่าไม่อยู่ใน SDLC', at: ['.mbox .sgs-list,.mbox .sgs-type'] },
+          { n: 2, text: 'Use suggestion ใช้ตามที่แนะนำ หรือ Keep mine เก็บค่าที่เลือกไว้เอง — ไม่บังคับเลือก', at: ['.mbox .sgs-actions'] },
+        ],
+      });
+    } else {
+      console.log('no sgs-panel (unsure/error/idle) — reg_sdlc shot skipped');
+    }
     await s.shot('reg_assess_1', 6, 'ขั้นที่ 2 Assessment: ตอบคำถามคัดกรอง C1 ถึง C9', {
       clip: ['.mbox', null],
       callouts: [

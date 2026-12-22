@@ -1,6 +1,6 @@
 # User guide: how to retake the screenshots
 
-App code version photographed: `e7f04a9` (2026-12-22: `home`, `menu`, `controls` retaken for the Include External skills switch, the separate theme button and Connect AI Tools; section 4 detail shots were retaken 2026-12-17; the rest were taken at `56d6606` and their screens are unchanged).
+App code version photographed: `b038b83` (2026-12-22: `home`, `menu`, `controls` retaken for the Include External skills switch, the separate theme button and Connect AI Tools; the SDLC suggestion panel (reg_sdlc) was added 2026-12-22 and the registration/assessment shots refreshed alongside it; section 4 detail shots were retaken 2026-12-17; the rest were taken at `56d6606` and their screens are unchanged).
 Everything runs on the local emulator with fictional data. Nothing here touches production.
 
 1. Start the emulators (Firestore 8080, Auth 9099, Functions 5001) and the app (5173):
