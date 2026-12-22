@@ -15,6 +15,8 @@ import { notifyEvent } from '../lib/notify';
 import { classifyRoleGroups } from '../lib/roleGroupClassify';
 import AgentDetailModal from './AgentDetailModal';
 import EditAgentModal from './EditAgentModal';
+import ExternalPill from './ExternalPill';
+import { isExternal } from '../lib/external';
 import useEscapeKey from '../hooks/useEscapeKey';
 import { failMsg } from '../lib/copy';
 import Hint from './Hint';
@@ -616,7 +618,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
             return (
             <div className="queue-row v7-qrow" key={agent.id}>
               <div className="queue-content">
-                <div className="dup-name"><span className="v7-kind new">New</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)}>{agent.agentName}</span><SdlcButton agent={agent} sug={pendingSuggestion(agent)} procName={sdlcCat.names} onApply={canApplySdlc(agent) ? applySdlcSuggestion : null} busy={sdlcBusy} /></div>
+                <div className="dup-name"><span className="v7-kind new">New</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)}>{agent.agentName}</span>{isExternal(agent) && <ExternalPill />}<SdlcButton agent={agent} sug={pendingSuggestion(agent)} procName={sdlcCat.names} onApply={canApplySdlc(agent) ? applySdlcSuggestion : null} busy={sdlcBusy} /></div>
                 <div className="queue-meta">
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 10px' }}>
                     <span>{agentTypeLabel(agent, agents)}</span>
@@ -753,7 +755,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
             return (
               <div className="queue-row v7-qrow" key={agent.id}>
                 <div className="queue-content">
-                  <div className="dup-name"><span className="v7-kind deploy">Deploy</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)} title="คลิกเพื่อดูรายละเอียด">{agent.agentName}</span><SdlcButton agent={agent} /></div>
+                  <div className="dup-name"><span className="v7-kind deploy">Deploy</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)} title="คลิกเพื่อดูรายละเอียด">{agent.agentName}</span>{isExternal(agent) && <ExternalPill />}<SdlcButton agent={agent} /></div>
                   <div className="queue-meta">
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 10px' }}>
                       <span>Owner: <strong style={{ color: 'var(--tx2)', fontWeight: 600 }}>{agent.owner || '—'}</strong></span>
@@ -861,7 +863,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
               <div className="queue-content">
                 <div className="dup-name">
                   <span className="v7-kind link">Link</span>
-                  <span style={{ cursor: 'pointer', textDecoration: 'underline', textDecorationStyle: 'dotted' }} onClick={() => setDetailAgent(skill)} title="คลิกเพื่อดูรายละเอียด">{skill.agentName}</span>
+                  <span style={{ cursor: 'pointer', textDecoration: 'underline', textDecorationStyle: 'dotted' }} onClick={() => setDetailAgent(skill)} title="คลิกเพื่อดูรายละเอียด">{skill.agentName}</span>{isExternal(skill) && <ExternalPill />}
                   {' → '}
                   <span style={{ cursor: 'pointer', textDecoration: 'underline', textDecorationStyle: 'dotted' }} onClick={() => setDetailAgent(target)} title="คลิกเพื่อดูรายละเอียด">{target.agentName}</span>
                 </div>
@@ -893,6 +895,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
               <div className="dup-name">
                 <span className="v7-kind">Assessment</span>
                 <span style={{ cursor: 'pointer', textDecoration: 'underline', textDecorationStyle: 'dotted' }} onClick={() => setDetailAgent(agent)} title="คลิกเพื่อดูรายละเอียด">{agent.agentName}</span>
+                {isExternal(agent) && <ExternalPill />}
               </div>
               <div className="queue-meta">
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 10px' }}>
