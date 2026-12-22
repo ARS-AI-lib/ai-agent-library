@@ -20,6 +20,7 @@ import { failMsg } from '../lib/copy';
 import Hint from './Hint';
 import DeclField from './DeclField';
 import { DECL_FIELDS } from '../lib/declaration';
+import { isTalentTeamName, withTalentArea } from '../lib/talent';
 
 const REUSABLE_OPTIONS = ['Reusable', 'Reusable with Conditions', 'Non-reusable'];
 // <fieldset disabled> natively disables every form control inside it — used to
@@ -50,7 +51,7 @@ function toDateInputValue(d) {
  * matches exactly one firestore.rules branch. All groups also freeze once a
  * deployment request is filed. Type (Agent/Skill) is never editable here.
  */
-export default function EditAgentModal({ agent, onClose, onSaved, user, userRole, isAdmin = false, schema = {}, abilityOptions, roleOptions, onAddRelatedRole, lockProgress = false, allAgents = [] }) {
+export default function EditAgentModal({ agent, onClose, onSaved, user, userRole, isAdmin = false, schema = {}, abilityOptions, roleOptions, onAddRelatedRole, lockProgress = false, allAgents = [], pendingLimited = false }) {
   const canEditTierA = canEditDetails(agent, user, userRole, isAdmin);
   const canEditSensitive = canUpdateProgress(agent, user, isAdmin);
   const canEditSDLCFlag = canEditSDLC(agent, user, userRole, isAdmin);
@@ -297,7 +298,45 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
     setError(unmapped[0] || '');
   }
 
+  // Pending-queue edit by an admin (2026-12-22): only Team, External Source, SDLC, Use Case and HML are editable,
+  // written in ONE update (admin passes the blanket isAdmin() rules branch). Moving the item into a Talent team adds
+  // the Talent area first (only a Tech Coach decides it); moving it out does not remove the area (admin edits it).
+  async function savePendingLimited() {
+    const ownerNext = form.owner.trim();
+    if (ownerNext !== (agent.owner || '') && !isValidTeamName(ownerNext)) { fail('ชื่อ Team ต้องมีอย่างน้อย 2 ตัวอักษร'); return; }
+    if (form.hml && !form.humanJob.trim()) { fail('ใส่ Human Job'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      const out = {
+        hml: form.hml,
+        humanJob: form.hml ? form.humanJob.trim() : '',
+        sdlcStage: [...form.sdlcStage],
+        sdlcProcessMapping: [...form.sdlcProcessMapping],
+        useCase: [...form.useCase],
+        ...(form.sdlcProcessMapping.size > 0 ? { sdlcNotApplicable: deleteField() } : {}),
+        ...(isSkill(agent) ? { externalSource: !!form.externalSource } : {}),
+        updatedAt: serverTimestamp(),
+      };
+      if (ownerNext !== (agent.owner || '')) {
+        out.owner = ownerNext;
+        const cur = Array.isArray(agent.approveArea) ? agent.approveArea : [];
+        if (isTalentTeamName(ownerNext) && cur[0] !== 'Talent') out.approveArea = withTalentArea(cur);
+      }
+      await updateDoc(doc(db, 'agents', agent.id), out);
+      reindexAgent(agent.id);
+      onSaved?.();
+      toast(`Saved · ${agent.agentName}`);
+      onClose();
+    } catch (e) {
+      setError(failMsg('บันทึก', e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleSave() {
+    if (pendingLimited) { await savePendingLimited(); return; }
     if (canSeeOwner && form.owner.trim() !== (agent.owner || '') && !isValidTeamName(form.owner)) {
       fail('ชื่อ Owner team ต้องมีอย่างน้อย 2 ตัวอักษร');
       return;
@@ -541,6 +580,33 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
   // anything changed (2026-09-30) — a stray backdrop click used to wipe it.
   const { requestClose, arm, confirmDialog } = useCloseGuard([form, skillRows, typePick], onClose);
 
+  const sdlcBlock = (
+        <fieldset disabled={!pendingLimited && !canEditSDLCFlag} style={{ ...FS, opacity: !pendingLimited && !canEditSDLCFlag ? 0.6 : 1 }}>
+            <div className="grid2">
+              <div className="fg">
+                <label>SDLC Stage</label>
+                <MultiSelect label="Select SDLC stage…" options={stageOptions} selected={form.sdlcStage} onChange={(s) => { stageTouched.current = true; setField('sdlcStage', s); }} />
+              </div>
+              <div className="fg">
+                <label>SDLC Process Mapping</label>
+                {form.sdlcStage.size === 0 ? (
+                  <div style={{ fontSize: 11, color: 'var(--mu)', padding: '8px 0' }}>เลือก SDLC Stage ก่อน เพื่อดูรายการ Process ที่ผูกกับ Stage นั้น</div>
+                ) : (
+                  <MultiSelect label="Select process…" options={processOptions} selected={form.sdlcProcessMapping} onChange={(s) => { processTouched.current = true; setField('sdlcProcessMapping', s); }} />
+                )}
+              </div>
+            </div>
+            <div className="fg">
+              <label>Use Case</label>
+              {form.sdlcProcessMapping.size === 0 ? (
+                <div style={{ fontSize: 11, color: 'var(--mu)', padding: '8px 0' }}>เลือก SDLC Process Mapping ก่อน เพื่อดูรายการ Use Case ที่ผูกกับ Process นั้น</div>
+              ) : (
+                <MultiSelect label="Select use case…" options={useCaseOptions} selected={form.useCase} onChange={(s) => setField('useCase', s)} />
+              )}
+            </div>
+          </fieldset>
+  );
+
   return (
     <div className="mov open">
       {/* .grid2 (Input/Output side by side) needs real width — the plain
@@ -572,9 +638,44 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
              to Use" and "no Tier A rights at all" without a separate check. */}
         <div className="fg">
           <label>Agent / Skill Name <span className="req">*</span></label>
-          <input disabled={lockTierA} value={form.agentName} onChange={(e) => setField('agentName', e.target.value)} />
+          <input disabled={lockTierA || pendingLimited} value={form.agentName} onChange={(e) => setField('agentName', e.target.value)} />
         </div>
 
+        {pendingLimited && (
+          <>
+            <div className="msg info" style={{ fontSize: 11 }}>
+              <span className="dot" style={{ background: '#4a6fa5' }} />
+              รายการนี้รออนุมัติ — แก้ได้เฉพาะ Team, External Source, SDLC, Use Case และ HML
+            </div>
+            <div className="fg">
+              <label>Team</label>
+              <ComboInput value={form.owner} onChange={(v) => setField('owner', v)} options={ownerOptions} placeholder="ชื่อทีมที่ดูแล…" />
+            </div>
+            {isSkill(agent) && (
+              <div className="fg">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                  <input type="checkbox" checked={form.externalSource} onChange={(e) => setField('externalSource', e.target.checked)} />
+                  External Source
+                </label>
+                <div style={{ fontSize: 11.5, color: 'var(--mu)', marginTop: 2 }}>Skill ที่นำมาจากภายนอกองค์กร (ไม่ได้พัฒนาเอง)</div>
+              </div>
+            )}
+            {sdlcBlock}
+            <div className="fg">
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                <input type="checkbox" checked={form.hml} onChange={(e) => setField('hml', e.target.checked)} />
+                HML (Human-in-the-Loop)
+              </label>
+            </div>
+            {form.hml && (
+              <div className="fg">
+                <label>Human Job <span className="req">*</span></label>
+                <input value={form.humanJob} onChange={(e) => setField('humanJob', e.target.value)} placeholder="หน้าที่ของ Human ใน loop" />
+              </div>
+            )}
+          </>
+        )}
+        {!pendingLimited && (<>
         {/* ── Type (2026-08-20): Agent+Skill means "an Agent that calls skills",
              i.e. parent + linked child skill docs. It is derived from those
              links, so switching here never touches aiAgent/skillMd and never
@@ -771,30 +872,7 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
              External meant its owner could neither see nor repair those
              fields, while handleSave silently blanked them on the next save —
              see the isExternal note in Write 2. */}
-        <fieldset disabled={!canEditSDLCFlag} style={{ ...FS, opacity: !canEditSDLCFlag ? 0.6 : 1 }}>
-            <div className="grid2">
-              <div className="fg">
-                <label>SDLC Stage</label>
-                <MultiSelect label="Select SDLC stage…" options={stageOptions} selected={form.sdlcStage} onChange={(s) => { stageTouched.current = true; setField('sdlcStage', s); }} />
-              </div>
-              <div className="fg">
-                <label>SDLC Process Mapping</label>
-                {form.sdlcStage.size === 0 ? (
-                  <div style={{ fontSize: 11, color: 'var(--mu)', padding: '8px 0' }}>เลือก SDLC Stage ก่อน เพื่อดูรายการ Process ที่ผูกกับ Stage นั้น</div>
-                ) : (
-                  <MultiSelect label="Select process…" options={processOptions} selected={form.sdlcProcessMapping} onChange={(s) => { processTouched.current = true; setField('sdlcProcessMapping', s); }} />
-                )}
-              </div>
-            </div>
-            <div className="fg">
-              <label>Use Case</label>
-              {form.sdlcProcessMapping.size === 0 ? (
-                <div style={{ fontSize: 11, color: 'var(--mu)', padding: '8px 0' }}>เลือก SDLC Process Mapping ก่อน เพื่อดูรายการ Use Case ที่ผูกกับ Process นั้น</div>
-              ) : (
-                <MultiSelect label="Select use case…" options={useCaseOptions} selected={form.useCase} onChange={(s) => setField('useCase', s)} />
-              )}
-            </div>
-          </fieldset>
+        {sdlcBlock}
 
         {/* ── Approver area ──
             External agents need a routable area too (they used to get the
@@ -909,6 +987,7 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
         )}
         </>
         )}
+        </>)}
 
         <div className="fsticky">
           <span className="fmeta" />

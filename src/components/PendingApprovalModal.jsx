@@ -14,6 +14,7 @@ import { decideRenameRequest } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
 import { classifyRoleGroups } from '../lib/roleGroupClassify';
 import AgentDetailModal from './AgentDetailModal';
+import EditAgentModal from './EditAgentModal';
 import useEscapeKey from '../hooks/useEscapeKey';
 import { failMsg } from '../lib/copy';
 import Hint from './Hint';
@@ -238,6 +239,8 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
   const [overlapFor, setOverlapFor] = useState(null);   // the pending agent whose popup is open
   const [overlapCandidates, setOverlapCandidates] = useState(null); // null=loading, []=none/not-found
   const [detailAgent, setDetailAgent] = useState(null); // nested click-through (own AgentDetailModal — see z-index note below)
+  // Admin edits a PENDING item from here with a limited field set (2026-12-22, EditAgentModal pendingLimited).
+  const [editingPending, setEditingPending] = useState(null);
   const agentByName = (name) => agents.find((a) => a.agentName === name) || null;
 
   // Loads EVERY candidate the AI compared against, not just the overlapping
@@ -1003,6 +1006,19 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
           isAdmin={fullAccess}
           approveAreas={approveAreas}
           schema={schema}
+          onEditAgent={isAdmin && detailAgent.approvalStatus === 'pending' ? (a) => { setDetailAgent(null); setEditingPending(a); } : undefined}
+        />
+      )}
+      {editingPending && (
+        <EditAgentModal
+          agent={editingPending}
+          onClose={() => setEditingPending(null)}
+          user={user}
+          userRole={userRole}
+          isAdmin={isAdmin}
+          schema={schema}
+          allAgents={agents}
+          pendingLimited
         />
       )}
     </div>
