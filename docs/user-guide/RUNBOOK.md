@@ -1,6 +1,6 @@
 # User guide: how to retake the screenshots
 
-App code version photographed: `1d2dda6` (section 4 detail shots retaken 2026-12-17 for the Share icon and the average rating; the other shots were taken at `56d6606` and their screens are unchanged).
+App code version photographed: `e7f04a9` (2026-12-22: `home`, `menu`, `controls` retaken for the Include External skills switch, the separate theme button and Connect AI Tools; section 4 detail shots were retaken 2026-12-17; the rest were taken at `56d6606` and their screens are unchanged).
 Everything runs on the local emulator with fictional data. Nothing here touches production.
 
 1. Start the emulators (Firestore 8080, Auth 9099, Functions 5001) and the app (5173):
@@ -17,7 +17,7 @@ Everything runs on the local emulator with fictional data. Nothing here touches 
    FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node functions/seed-guide.cjs --uid <localId of emu.user>
    ```
    Re-running overwrites the same documents. The seed refuses to run unless `FIRESTORE_EMULATOR_HOST` is localhost.
-4. Reload. The library shows 20 items; My Submissions shows 9. ALPHA and the duplicate check call real Vertex AI through the Functions emulator (user approved, 2026-12-01, sample data only).
+4. Reload. The library shows 20 counted items plus 1 External skill (Tone Polisher, hidden from the counts until the switch is on); My Submissions shows 9. ALPHA and the duplicate check call real Vertex AI through the Functions emulator (user approved, 2026-12-01, sample data only).
 5. Capture at 1440 wide, light theme. Crop out anything that shows an account other than `emu.*`: the login page lists a real address in its emulator-only button panel, so the login shot stops above that panel.
 6. Check: `node scripts/verify-user-guide.cjs --manifest`
 7. Build the page and ship it (the guide is served by the app itself at `/guide`):

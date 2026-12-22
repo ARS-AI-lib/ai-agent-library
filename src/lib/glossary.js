@@ -12,6 +12,8 @@ export const GLOSSARY = [
   { k: 'Internal / Customer Facing', v: 'Customer Facing = ลูกค้าโต้ตอบกับ agent เองตอนใช้งาน โดยไม่มีคนในองค์กรรีวิวก่อน' },
   { k: 'Reusable', v: 'ทีมอื่นนำไปใช้ต่อได้ทันที · with Conditions = ใช้ได้ถ้าตรงเงื่อนไข · Non-reusable = ทำมาใช้เฉพาะทีม' },
   { k: 'Human in the loop', v: 'มีคนตรวจหรือยืนยันผลก่อนนำไปใช้จริง' },
+  { k: 'External', v: 'Skill ที่นำมาจากภายนอกองค์กร (ไม่ได้พัฒนาเอง) มีป้ายกำกับ และไม่ถูกนับในตัวเลขตามค่าเริ่มต้น เว้นแต่เปิด Include External skills' },
+  { k: 'Tech Coach', v: 'ผู้อนุมัติงานของทีม Talent (Area Talent) ดูแลและให้คำปรึกษาพนักงานสาย Development' },
   { k: 'Approve Area', v: 'สายงานที่รับผิดชอบอนุมัติ เช่น Security, QA, Financial — ตัดสินว่าใครเป็นผู้อนุมัติรายการนี้' },
   { k: 'To Do', v: 'ยังไม่เริ่มพัฒนา (0%)' },
   { k: 'In Progress', v: 'กำลังพัฒนา' },

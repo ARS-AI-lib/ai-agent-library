@@ -152,24 +152,25 @@ const sections = {
         { n: 3, text: 'แถบตัวกรอง: VIEW จัดกลุ่ม, SORT เรียงลำดับ, OWNER / ROLE / TIER / REUSABLE / TYPE กรองรายการ', at: ['button', 'VIEW'], corner: 'tl' },
         { n: 4, text: 'Sidebar เลือกหมวด (Category) ที่สนใจ แบ่งเป็นกลุ่มที่กดยุบ/ขยายได้', at: ['.v7-sb-group'], corner: 'tl' },
         { n: 5, text: 'งานที่คุณส่งไว้ (My Submissions) ตัวเลขแดงคือรายการที่รอคุณทำบางอย่าง', at: ['button[aria-label^="My submissions"]'] },
-        { n: 6, text: 'เมนู ☰ รวม Export Data, User Guide, สลับธีมสว่าง/มืด และ Sign out', at: ['button[aria-label="Menu"]'] },
-        { n: 7, text: 'Inbox รวมประกาศและสถานะคำขอของคุณ', at: ['button', 'Inbox'] },
-        { n: 8, text: 'New ลงทะเบียน Agent หรือ Skill ใหม่', at: ['button', 'New'] },
-        { n: 9, text: 'Ask ALPHA ผู้ช่วยแชทถามหาเครื่องมือที่เหมาะกับงาน', at: ['button', 'Ask ALPHA'] },
+        { n: 6, text: 'สลับธีมสว่าง/มืด (ไอคอนพระอาทิตย์/พระจันทร์ แยกออกมาจากเมนู ☰)', at: ['button[aria-label^="Switch to"]'] },
+        { n: 7, text: 'เมนู ☰ รวม Export Data, Connect AI Tools, User Guide และ Sign out', at: ['button[aria-label="Menu"]'] },
+        { n: 8, text: 'Inbox รวมประกาศและสถานะคำขอของคุณ', at: ['button', 'Inbox'] },
+        { n: 9, text: 'New ลงทะเบียน Agent หรือ Skill ใหม่', at: ['button', 'New'] },
+        { n: 10, text: 'Ask ALPHA ผู้ช่วยแชทถามหาเครื่องมือที่เหมาะกับงาน', at: ['button', 'Ask ALPHA'] },
       ],
     });
     await s.click('button[aria-label="Menu"]', null);
     await s.waitFor('[role="menu"]');
     await s.sleep(600);
-    await s.shot('menu', 2, 'เมนู ☰: My Submissions, Export Data, Manage Endpoint File, User Guide, ธีม และ Sign out', {
+    await s.shot('menu', 2, 'เมนู ☰: My Submissions, Export Data, Manage Endpoint File, Connect AI Tools, User Guide และ Sign out', {
       clip: { js: `(() => { const r = document.querySelector('[role="menu"]').getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height}; })()` },
       callouts: [
         { n: 1, text: 'My Submissions: งานที่คุณส่งไว้ (ทางลัดเดียวกับปุ่มบนแถบ)', at: ['[role="menu"] button', 'My Submissions'] },
         { n: 2, text: 'Export Data: ดาวน์โหลดรายการเป็นไฟล์ CSV', at: ['[role="menu"] button', 'Export Data'] },
         { n: 3, text: 'Manage Endpoint File: อัปโหลดไฟล์เวอร์ชันใหม่ หรือเปลี่ยนเป็น URL (ขึ้นเมื่อคุณมีงานที่ Deploy อนุมัติแล้ว)', at: ['[role="menu"] button', 'Manage Endpoint File'] },
         { n: 4, text: 'AI Governance: แอปที่เกี่ยวข้อง เปิดในแท็บใหม่', at: ['[role="menu"] button', 'AI Governance'] },
-        { n: 5, text: 'User Guide: คู่มือนี้ เปิดในแท็บใหม่ รวมคำอธิบายศัพท์ (Glossary) ไว้ท้ายคู่มือ', at: ['[role="menu"] button', 'User Guide'] },
-        { n: 6, text: 'สลับธีมสว่างหรือมืด', at: ['[role="menu"] button', 'Dark mode'] },
+        { n: 5, text: 'Connect AI Tools: เชื่อม Claude Code, Codex ฯลฯ กับ Library เพื่อค้นหาและติดตั้ง Skill ผ่าน MCP', at: ['[role="menu"] button', 'Connect AI Tools'] },
+        { n: 6, text: 'User Guide: คู่มือนี้ เปิดในแท็บใหม่ รวมคำอธิบายศัพท์ (Glossary) ไว้ท้ายคู่มือ', at: ['[role="menu"] button', 'User Guide'] },
         { n: 7, text: 'Sign out ออกจากระบบ', at: ['[role="menu"] button', 'Sign out'] },
       ],
     });
@@ -198,6 +199,7 @@ const sections = {
         { n: 3, text: 'TIER: กรองเฉพาะ T1–T4', at: ['button', 'TIER'] },
         { n: 4, text: 'ตัวนับสถานะ กดเพื่อกรองเฉพาะสถานะนั้น', at: ['*', 'In Progress'], corner: 'tl' },
         { n: 5, text: 'สลับมุมมอง Cards / List', at: ['button', 'List'] },
+        { n: 6, text: 'Include External skills: เปิดเพื่อนับ Skill จากภายนอกองค์กรรวมในตัวเลขทุกจุด (ปิดไว้ = ไม่นับ แต่การ์ดยังแสดงครบ)', at: ['.ext-toggle'] },
       ],
     });
   },

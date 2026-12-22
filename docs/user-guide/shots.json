@@ -45,30 +45,36 @@
       },
       {
         "n": 5,
-        "x": 94,
+        "x": 91.3,
         "y": 3.5,
         "text": "งานที่คุณส่งไว้ (My Submissions) ตัวเลขแดงคือรายการที่รอคุณทำบางอย่าง"
       },
       {
         "n": 6,
-        "x": 96.8,
+        "x": 94,
         "y": 3.5,
-        "text": "เมนู ☰ รวม Export Data, User Guide, สลับธีมสว่าง/มืด และ Sign out"
+        "text": "สลับธีมสว่าง/มืด (ไอคอนพระอาทิตย์/พระจันทร์ แยกออกมาจากเมนู ☰)"
       },
       {
         "n": 7,
+        "x": 96.8,
+        "y": 3.5,
+        "text": "เมนู ☰ รวม Export Data, Connect AI Tools, User Guide และ Sign out"
+      },
+      {
+        "n": 8,
         "x": 88.2,
         "y": 9.9,
         "text": "Inbox รวมประกาศและสถานะคำขอของคุณ"
       },
       {
-        "n": 8,
+        "n": 9,
         "x": 95.2,
         "y": 9.9,
         "text": "New ลงทะเบียน Agent หรือ Skill ใหม่"
       },
       {
-        "n": 9,
+        "n": 10,
         "x": 94.9,
         "y": 95.4,
         "text": "Ask ALPHA ผู้ช่วยแชทถามหาเครื่องมือที่เหมาะกับงาน"
@@ -154,6 +160,12 @@
         "x": 95.3,
         "y": 77.7,
         "text": "สลับมุมมอง Cards / List"
+      },
+      {
+        "n": 6,
+        "x": 62.5,
+        "y": 41.6,
+        "text": "Include External skills: เปิดเพื่อนับ Skill จากภายนอกองค์กรรวมในตัวเลขทุกจุด (ปิดไว้ = ไม่นับ แต่การ์ดยังแสดงครบ)"
       }
     ]
   },
@@ -887,48 +899,48 @@
     "id": "menu",
     "section": 2,
     "file": "img/menu.webp",
-    "alt": "เมนู ☰: My Submissions, Export Data, Manage Endpoint File, User Guide, ธีม และ Sign out",
+    "alt": "เมนู ☰: My Submissions, Export Data, Manage Endpoint File, Connect AI Tools, User Guide และ Sign out",
     "callouts": [
       {
         "n": 1,
         "x": 50,
-        "y": 18.2,
+        "y": 19.6,
         "text": "My Submissions: งานที่คุณส่งไว้ (ทางลัดเดียวกับปุ่มบนแถบ)"
       },
       {
         "n": 2,
         "x": 50,
-        "y": 32.8,
+        "y": 35.3,
         "text": "Export Data: ดาวน์โหลดรายการเป็นไฟล์ CSV"
       },
       {
         "n": 3,
         "x": 50,
-        "y": 40.5,
+        "y": 43.5,
         "text": "Manage Endpoint File: อัปโหลดไฟล์เวอร์ชันใหม่ หรือเปลี่ยนเป็น URL (ขึ้นเมื่อคุณมีงานที่ Deploy อนุมัติแล้ว)"
       },
       {
         "n": 4,
         "x": 50,
-        "y": 55.1,
+        "y": 59.2,
         "text": "AI Governance: แอปที่เกี่ยวข้อง เปิดในแท็บใหม่"
       },
       {
         "n": 5,
         "x": 50,
-        "y": 69.7,
-        "text": "User Guide: คู่มือนี้ เปิดในแท็บใหม่ รวมคำอธิบายศัพท์ (Glossary) ไว้ท้ายคู่มือ"
+        "y": 74.9,
+        "text": "Connect AI Tools: เชื่อม Claude Code, Codex ฯลฯ กับ Library เพื่อค้นหาและติดตั้ง Skill ผ่าน MCP"
       },
       {
         "n": 6,
         "x": 50,
-        "y": 84.3,
-        "text": "สลับธีมสว่างหรือมืด"
+        "y": 83.1,
+        "text": "User Guide: คู่มือนี้ เปิดในแท็บใหม่ รวมคำอธิบายศัพท์ (Glossary) ไว้ท้ายคู่มือ"
       },
       {
         "n": 7,
         "x": 50,
-        "y": 94.7,
+        "y": 94.3,
         "text": "Sign out ออกจากระบบ"
       }
     ]
