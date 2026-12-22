@@ -157,7 +157,7 @@ function Row({ k, v }) {
   return (
     <div style={{ display: 'flex', gap: 8, padding: '2px 0' }}>
       <span style={{ color: 'var(--mu)', minWidth: 92, flexShrink: 0 }}>{k}</span>
-      <span style={{ color: 'var(--tx2)' }}>{v}</span>
+      <span className="pre-line" style={{ color: 'var(--tx2)' }}>{v}</span>
     </div>
   );
 }

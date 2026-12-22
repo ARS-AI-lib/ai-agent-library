@@ -658,10 +658,10 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                   </div>
                 </div>
                 {agent.description && (
-                  <div style={{ fontSize: 11.5, color: 'var(--tx2)', marginTop: 4, maxWidth: 480 }}>{agent.description}</div>
+                  <div className="pre-line" style={{ fontSize: 11.5, color: 'var(--tx2)', marginTop: 4, maxWidth: 480 }}>{agent.description}</div>
                 )}
                 {agent.output && (
-                  <div style={{ fontSize: 11, color: 'var(--mu)', marginTop: 3, maxWidth: 480 }}>
+                  <div className="pre-line" style={{ fontSize: 11, color: 'var(--mu)', marginTop: 3, maxWidth: 480 }}>
                     <strong>Output:</strong> {agent.output}
                   </div>
                 )}
@@ -941,6 +941,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                     {agent.rejectedAt && <>{' · '}{fmtDate(agent.rejectedAt)}</>}
                   </div>
                   <div
+                    className="pre-line"
                     style={{ fontSize: 11.5, color: 'var(--gap-fg)', marginTop: 5, maxWidth: 520, background: 'var(--gap-bg)', border: '1px solid var(--gap-bd)', borderRadius: 6, padding: '6px 10px' }}
                   >
                     <strong>เหตุผล:</strong> {agent.rejectionReason}
