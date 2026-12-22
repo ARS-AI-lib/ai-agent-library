@@ -71,3 +71,34 @@ export function suggestionPayload(suggestion, accepted) {
   }
   return out;
 }
+
+const hasProcess = (m) => (Array.isArray(m) ? m.length > 0 : !!String(m == null ? '' : m).trim());
+
+// The AI suggestion stored on a pending item when it is still worth offering to an approver
+// (no process yet, not already marked Not-SDLC, verdict usable). null = show nothing.
+export function pendingSuggestion(agent) {
+  const a = agent || {};
+  const s = a.sdlcSuggestion;
+  if (!s || hasProcess(a.sdlcProcessMapping) || a.sdlcNotApplicable) return null;
+  if (s.verdict === 'sdlc') {
+    const processes = (s.processes || []).filter((p) => p && p.id);
+    return processes.length ? { kind: 'sdlc', processes, useCase: s.useCase || '', reason: s.reason || '' } : null;
+  }
+  if (s.verdict === 'not_sdlc') return { kind: 'not_sdlc', processes: [], workType: s.workType || '', reason: s.reason || '' };
+  return null;
+}
+
+// Plain Firestore values for applying a pendingSuggestion(); null = delete the field.
+// Same shape as functions/sdlcSuggestRules.js buildMappingWrite (replace, stage recomputed).
+// Returns null when a suggested process is not in the catalog (Map id -> {id,name,stage}).
+export function pendingWrite(choice, catalog, { by = '', at = null } = {}) {
+  if (!choice) return null;
+  if (choice.kind === 'not_sdlc') {
+    return { sdlcStage: null, sdlcProcessMapping: null, useCase: null, sdlcNotApplicable: { workType: choice.workType || null, reason: choice.reason || '', by, at } };
+  }
+  const procs = choice.processes.map((p) => catalog.processes.get(p.id));
+  if (!procs.length || procs.some((p) => !p)) return null;
+  const stages = [];
+  for (const p of procs) if (p.stage && !stages.includes(p.stage)) stages.push(p.stage);
+  return { sdlcProcessMapping: procs.map(mappingEntry), useCase: choice.useCase ? [choice.useCase] : [], sdlcStage: stages, sdlcNotApplicable: null };
+}

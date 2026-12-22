@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../lib/toast';
-import { collection, doc, getDoc, onSnapshot, query, updateDoc, where, serverTimestamp } from 'firebase/firestore';
+import { collection, deleteField, doc, getDoc, getDocs, onSnapshot, query, updateDoc, where, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { getTier, TIER_DEF } from '../lib/tier';
 import { agentApproveAreas } from '../lib/approveAreas';
-import { matchingAgentNames, pairedSubSkills, agentTypeLabel, fmtDate, categoryColor, agentStages, agentUseCaseNames } from '../lib/agentUtils';
+import { pendingSuggestion, pendingWrite } from '../lib/sdlcSuggest';
+import { canEditSDLC, matchingAgentNames, pairedSubSkills, agentTypeLabel, fmtDate, categoryColor, agentStages, agentUseCaseNames } from '../lib/agentUtils';
 import { ScreeningSummary } from './ScreeningQuestions';
 import { useScreeningConfig } from '../hooks/useScreeningConfig';
 import { queueViewer, visiblePending, orderPendingForReview, visibleDeployRequests, visibleRenameRequests, visibleLinkRequests, visibleAssessmentReviews, queueAreaEmptyForApprover } from '../lib/pendingQueue';
@@ -40,19 +41,22 @@ function UseExisting({ overlaps, onPick }) {
 // Small "SDLC" button on every approval row (2026-12-17): shows which SDLC stage / process / use case the item
 // is mapped to, so an approver can judge the mapping without opening the detail modal. Reads the item's own
 // fields only (same source as the detail modal); an unmapped item says so instead of hiding the button.
-function SdlcButton({ agent }) {
+// sug = pendingSuggestion(agent) (New rows only): the AI's stored suggestion for an item with no process yet.
+// onApply writes it to the pending item (before Approve); null when this viewer may not edit SDLC.
+function SdlcButton({ agent, sug = null, procName = {}, onApply = null, busy = false }) {
   const [open, setOpen] = useState(false);
   const stages = agentStages(agent);
   const processes = String(agent?.sdlcProcessMapping || '').split(',').map((x) => x.trim()).filter(Boolean);
   const useCases = agentUseCaseNames(agent);
   const mapped = processes.length > 0;
+  const label = (id) => (!procName[id] ? id : /^\d/.test(id) ? `${id} ${procName[id]}` : procName[id]);
   return (
     <span className="v7-sdlc">
       <button
         type="button"
-        className={`v7-sdlc-btn${mapped ? '' : ' none'}`}
+        className={`v7-sdlc-btn${mapped ? '' : ' none'}${sug ? ' has-sug' : ''}`}
         aria-expanded={open}
-        title={mapped ? 'ดูว่าอยู่ใน SDLC process ไหน' : 'ยังไม่ได้ผูก SDLC process'}
+        title={sug ? 'AI แนะนำ SDLC process ไว้ให้' : mapped ? 'ดูว่าอยู่ใน SDLC process ไหน' : 'ยังไม่ได้ผูก SDLC process'}
         onClick={() => setOpen((o) => !o)}
       >SDLC</button>
       {open && (
@@ -64,6 +68,16 @@ function SdlcButton({ agent }) {
               {useCases.length > 0 && <span className="v7-sdlc-row"><b>Use case</b><span>{useCases.map((x) => <span key={x} style={{ display: 'block' }}>{x}</span>)}</span></span>}
             </>
           ) : <span className="v7-sdlc-row">ยังไม่ได้ผูก SDLC process</span>}
+          {sug && (
+            <span className="v7-sdlc-sug">
+              <span className="v7-sdlc-row"><b>AI แนะนำ</b>{sug.kind === 'not_sdlc' ? 'ไม่อยู่ใน SDLC' : ''}</span>
+              {sug.kind === 'sdlc' && <span className="v7-sdlc-row"><b>Process</b><span>{sug.processes.map((p) => <span key={p.id} style={{ display: 'block' }}>{label(p.id)}{p.confidence != null ? ` (${p.confidence}%)` : ''}</span>)}</span></span>}
+              {sug.kind === 'sdlc' && sug.useCase && <span className="v7-sdlc-row"><b>Use case</b>{sug.useCase}</span>}
+              {sug.kind === 'not_sdlc' && sug.workType && <span className="v7-sdlc-row"><b>Work type</b>{sug.workType}</span>}
+              {sug.reason && <span className="v7-sdlc-row"><b>เหตุผล</b>{sug.reason}</span>}
+              {onApply && <button type="button" className="v7-sdlc-use" disabled={busy} onClick={() => onApply(agent, sug)}>{sug.kind === 'not_sdlc' ? 'Use "Not in SDLC"' : 'Use AI suggestion'}</button>}
+            </span>
+          )}
         </span>
       )}
     </span>
@@ -163,6 +177,32 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
   // loaded yet — same as calling resolveAreas() with no overrides.
   const resolveAreas = (a) => agentApproveAreas(a, schema.categoryAreaMap);
   const [kind, setKind] = useState('all'); // V7 Inbox type filter — presentation only
+  // SDLC catalog for "Use AI suggestion" (New rows). Only editors load it (rules: staff/approver/admin).
+  const [sdlcCat, setSdlcCat] = useState({ processes: new Map(), names: {} });
+  const [sdlcBusy, setSdlcBusy] = useState(false);
+  const canApplySdlc = (a) => canEditSDLC(a, user, userRole, isAdmin) && userRole !== 'committee';
+  useEffect(() => {
+    if (!(isAdmin || userRole === 'staff' || userRole === 'approver')) return undefined;
+    let alive = true;
+    getDocs(collection(db, 'sdlcProcesses')).then((snap) => {
+      if (!alive) return;
+      const processes = new Map(); const names = {};
+      snap.docs.forEach((d) => { const x = d.data(); if (!x.name) return; processes.set(d.id, { id: d.id, name: x.name, stage: x.stage || '' }); names[d.id] = x.name; });
+      setSdlcCat({ processes, names });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [isAdmin, userRole]);
+  async function applySdlcSuggestion(agent, sug) {
+    const w = pendingWrite(sug, sdlcCat, { by: user?.email || '', at: serverTimestamp() });
+    if (!w) { toast('ใช้คำแนะนำไม่ได้ — process ที่ AI แนะนำไม่อยู่ใน catalog'); return; }
+    const out = {};
+    for (const [k, v] of Object.entries(w)) out[k] = v === null ? deleteField() : v;
+    out.updatedAt = serverTimestamp();
+    setSdlcBusy(true);
+    try { await updateDoc(doc(db, 'agents', agent.id), out); toast(`Saved SDLC: ${agent.agentName}`); }
+    catch (e) { toast(failMsg('บันทึก SDLC', e)); }
+    finally { setSdlcBusy(false); }
+  }
   const [rejectModal, setRejectModal] = useState(null); // { agent, reason } | null — approver reject-with-reason
   const [myRejected, setMyRejected] = useState([]);      // creator's own items rejected WITH a reason (feature B)
   useEscapeKey(onClose);
@@ -568,7 +608,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
             return (
             <div className="queue-row v7-qrow" key={agent.id}>
               <div className="queue-content">
-                <div className="dup-name"><span className="v7-kind new">New</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)}>{agent.agentName}</span><SdlcButton agent={agent} /></div>
+                <div className="dup-name"><span className="v7-kind new">New</span><span className="v7-qname" role="button" tabIndex={0} onClick={() => setDetailAgent(agent)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setDetailAgent(agent)}>{agent.agentName}</span><SdlcButton agent={agent} sug={pendingSuggestion(agent)} procName={sdlcCat.names} onApply={canApplySdlc(agent) ? applySdlcSuggestion : null} busy={sdlcBusy} /></div>
                 <div className="queue-meta">
                   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 10px' }}>
                     <span>{agentTypeLabel(agent, agents)}</span>

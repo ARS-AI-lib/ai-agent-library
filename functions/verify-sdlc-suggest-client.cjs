@@ -85,4 +85,39 @@ t('draftFromForm shape', () => {
   assert.deepStrictEqual(d.relatedRole, ['BA']);
   assert.deepStrictEqual(d.sdlcProcessMapping, ['9.9 Old']);
 });
+
+// ── Approver "Use AI suggestion" on a pending item (2026-12-22) ──
+const sug = (o) => ({ sdlcSuggestion: { verdict: 'sdlc', processes: [{ id: '2.2', confidence: 85 }, { id: '4.1', confidence: 60 }], useCase: 'UC1', reason: 'r', ...o } });
+t('pendingSuggestion: sdlc verdict with no process is offered', () => {
+  const c = S.pendingSuggestion({ ...sug({}), sdlcProcessMapping: [] });
+  assert.strictEqual(c.kind, 'sdlc'); assert.strictEqual(c.processes.length, 2); assert.strictEqual(c.useCase, 'UC1');
+});
+t('pendingSuggestion: not_sdlc verdict is offered with work type', () => {
+  const c = S.pendingSuggestion({ sdlcSuggestion: { verdict: 'not_sdlc', workType: 'Sales', reason: 'x' } });
+  assert.deepStrictEqual([c.kind, c.workType], ['not_sdlc', 'Sales']);
+});
+t('pendingSuggestion: nothing when mapped, Not-SDLC, unsure, empty or missing', () => {
+  assert.strictEqual(S.pendingSuggestion({ ...sug({}), sdlcProcessMapping: ['2.2 X'] }), null);
+  assert.strictEqual(S.pendingSuggestion({ ...sug({}), sdlcProcessMapping: '2.2 X' }), null);
+  assert.strictEqual(S.pendingSuggestion({ ...sug({}), sdlcNotApplicable: { workType: 'a' } }), null);
+  assert.strictEqual(S.pendingSuggestion({ sdlcSuggestion: { verdict: 'unsure' } }), null);
+  assert.strictEqual(S.pendingSuggestion({ sdlcSuggestion: { verdict: 'sdlc', processes: [] } }), null);
+  assert.strictEqual(S.pendingSuggestion({}), null);
+  assert.strictEqual(S.pendingSuggestion(null), null);
+});
+t('pendingWrite sdlc matches the server buildMappingWrite (drift)', () => {
+  const choice = S.pendingSuggestion(sug({}));
+  const w = S.pendingWrite(choice, catalog, { by: 'a@arise.tech', at: 'T' });
+  const srv = rules.buildMappingWrite({ processes: ['2.2', '4.1'], useCase: 'UC1' }, catalog, { by: 'a@arise.tech', at: 'T' });
+  assert.deepStrictEqual(w, srv);
+});
+t('pendingWrite not_sdlc deletes the SDLC fields and marks Not-SDLC', () => {
+  const w = S.pendingWrite({ kind: 'not_sdlc', processes: [], workType: 'Sales', reason: 'x' }, catalog, { by: 'a@arise.tech', at: 'T' });
+  const srv = rules.buildMappingWrite({ notApplicable: { workType: 'Sales', reason: 'x' } }, catalog, { by: 'a@arise.tech', at: 'T' });
+  assert.deepStrictEqual(w, srv);
+});
+t('pendingWrite refuses a process missing from the catalog', () => {
+  assert.strictEqual(S.pendingWrite({ kind: 'sdlc', processes: [{ id: '9.9' }], useCase: '' }, catalog), null);
+  assert.strictEqual(S.pendingWrite(null, catalog), null);
+});
 console.log(`\n${n} passed`);
