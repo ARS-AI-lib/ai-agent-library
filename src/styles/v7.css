@@ -418,7 +418,9 @@ body.v7 .msec { font-size: 12px; font-weight: 600; color: var(--mu); text-transf
 .v7-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
 body.v7 .v7-fields .mrow { flex-direction: column; gap: 2px; margin: 0; font-size: 13px; color: var(--tx); }
 body.v7 .v7-fields .mk { min-width: 0; font-size: 11.5px; color: var(--mu); }
-.v7-ddesc { margin: 16px 0 6px; font-size: 13.5px; line-height: 1.65; color: var(--tx2); }
+.v7-ddesc { margin: 16px 0 6px; font-size: 13.5px; line-height: 1.65; color: var(--tx2); white-space: pre-line; overflow-wrap: anywhere; }
+/* Multi-line text typed in forms keeps its line breaks wherever it is shown (2026-12-22). */
+.pre-line, .mrow > span:not(.mk), .asr-decl dd { white-space: pre-line; overflow-wrap: anywhere; }
 .v7-fb-h { display: flex; align-items: baseline; gap: 6px; margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid var(--bd-soft); }
 .v7-fb-h h3 { margin: 0; font-size: 15px; color: var(--tx); }
 .v7-fb-h span { font-size: 12.5px; color: var(--mu); }
