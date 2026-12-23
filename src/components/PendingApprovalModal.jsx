@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../lib/toast';
 import { collection, deleteField, doc, getDoc, getDocs, onSnapshot, query, updateDoc, where, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { agentFromDoc } from '../lib/agentShape';
 import { getTier, TIER_DEF } from '../lib/tier';
 import { agentApproveAreas } from '../lib/approveAreas';
 import { pendingSuggestion, pendingWrite } from '../lib/sdlcSuggest';
@@ -224,7 +225,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
       q,
       (snap) => setMyRejected(
         snap.docs
-          .map((d) => ({ id: d.id, ...d.data() }))
+          .map(agentFromDoc)
           .filter((a) => a.approvalStatus === 'rejected' && a.rejectionReason)
       ),
       () => setMyRejected([]),

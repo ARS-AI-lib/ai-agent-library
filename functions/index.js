@@ -539,10 +539,10 @@ exports.reindexAgentVectors = onCall(
         await db.collection('agentVectors').doc(agentId).delete().catch(() => {});
         return { scanned: 0, embedded: 0, skipped: 0, pruned: 1 };
       }
-      agents.push({ id: snap.id, ...snap.data() });
+      agents.push(agentFromDoc(snap));
     } else {
       const snap = await db.collection('agents').get();
-      snap.docs.forEach((d) => agents.push({ id: d.id, ...d.data() }));
+      snap.docs.forEach((d) => agents.push(agentFromDoc(d)));
     }
 
     // Existing hashes tell us what can be skipped. One read of the whole
@@ -1048,11 +1048,17 @@ async function pruneEndpointVersions(agentId, currentVersion, currentPath) {
   }
 }
 
+const { sharesPackage, mirrorPackage } = require('./workflowPackageRules');
+const { cleanAgent, agentFromDoc } = require('./agentShape');
+
 /**
  * Workflow skills (§38) share ONE package across every member (user decision 2026-12-17): the
  * endpoint/file lives on the workflow doc only, and every member's own doc resolves to it. This is
  * the single place that finds the owning workflow of a given agent doc — never re-derive it at a
  * call site (same anti-drift rule as normalizeProgress / isPairedSubSkill).
+ *
+ * Being listed in childSkillIds is NOT enough: sharesPackage() (workflowPackageRules.js) also requires the same
+ * registrant, otherwise anyone could capture another team's skill by listing it (security fix F1, 2026-12-23).
  *
  * Returns `{ ref, data }` of the workflow doc when `agent` is one of its members, or `null` when
  * `agent` IS a workflow (it owns itself — callers already hold its ref/data) or is not linked to any.
@@ -1060,7 +1066,7 @@ async function pruneEndpointVersions(agentId, currentVersion, currentPath) {
 async function resolveWorkflowOwner(agentId, agent) {
   if (agent?.isWorkflow === true) return null;
   const q = await db.collection('agents').where('childSkillIds', 'array-contains', agentId).get();
-  const wf = q.docs.find((d) => d.data().isWorkflow === true);
+  const wf = q.docs.find((d) => sharesPackage(d.data(), agent));
   return wf ? { ref: wf.ref, data: wf.data() } : null;
 }
 
@@ -1072,23 +1078,10 @@ async function resolveWorkflowOwner(agentId, agent) {
  * pruneEndpointVersions: a just-completed upload must not be reported as failed because this
  * cosmetic mirror step had a hiccup.
  */
-async function mirrorWorkflowEndpointToMembers(ownerRef) {
+async function mirrorWorkflowEndpointToMembers(ownerRef, actor) {
   try {
-    const snap = await ownerRef.get();
-    const data = snap.data() || {};
-    if (data.isWorkflow !== true) return;
-    const ids = Array.isArray(data.childSkillIds) ? data.childSkillIds : [];
-    if (!ids.length) return;
-    const patch = {
-      endpoint: data.endpoint || '',
-      endpointFile: data.endpointFile ? data.endpointFile : FieldValue.delete(),
-      endpointFileVersion: data.endpointFileVersion || 0,
-      ...(data.endpointUrlSetAt ? { endpointUrlSetAt: data.endpointUrlSetAt } : { endpointUrlSetAt: FieldValue.delete() }),
-      updatedAt: FieldValue.serverTimestamp(),
-    };
-    const batch = db.batch();
-    for (const id of ids) batch.update(db.collection('agents').doc(id), patch);
-    await batch.commit();
+    const { skipped } = await mirrorPackage({ db, ownerRef, actor, FieldValue });
+    if (skipped.length) console.warn('workflow package not shared with', skipped.length, 'member(s) of', ownerRef.id, skipped);
   } catch (e) {
     console.error('mirrorWorkflowEndpointToMembers failed', e?.message || e);
   }
@@ -1273,7 +1266,7 @@ exports.attachEndpointFile = onCall(
     await pruneEndpointVersions(agentId, reserved.version, reserved.path);
 
     // Step 5: if this wrote to a workflow, every member now resolves to the same file too.
-    await mirrorWorkflowEndpointToMembers(agentRef);
+    await mirrorWorkflowEndpointToMembers(agentRef, { role: userDoc.role, userEmail: request.auth.token?.email, userUid: uid, userApproveAreas: userDoc.approveAreas });
 
     return { ok: true, endpoint, replacedEndpoint, name, size: buf.length, version: reserved.version, skillPackage };
   },
@@ -1354,7 +1347,7 @@ exports.setEndpointUrl = onCall(
     });
     if (!out.unchanged) {
       await pruneEndpointVersions(agentId, out.version, null);
-      await mirrorWorkflowEndpointToMembers(agentRef);
+      await mirrorWorkflowEndpointToMembers(agentRef, { role: userDoc.role, userEmail: request.auth.token?.email, userUid: uid, userApproveAreas: userDoc.approveAreas });
     }
     return { ok: true, ...out };
   },
@@ -1570,7 +1563,7 @@ exports.feedbackReport = onCall(
     const [rSnap, agentSnap, userSnap] = await Promise.all([
       db.collection('agentRatings').get(), db.collection('agents').get(), db.collection('users').get(),
     ]);
-    const agents = new Map(agentSnap.docs.map((d) => [d.id, d.data() || {}]));
+    const agents = new Map(agentSnap.docs.map((d) => [d.id, cleanAgent(d.data())]));
     const users = new Map(userSnap.docs.map((d) => [d.id, d.data() || {}]));
     const ms = (v) => (v?.toMillis ? v.toMillis() : null);
     const items = [];
@@ -1622,7 +1615,7 @@ exports.usageReport = onCall(
     ]);
 
     const agents = new Map();
-    agentSnap.docs.forEach((d) => agents.set(d.id, d.data() || {}));
+    agentSnap.docs.forEach((d) => agents.set(d.id, cleanAgent(d.data())));
     const users = new Map();
     userSnap.docs.forEach((d) => users.set(d.id, d.data() || {}));
 
@@ -1929,6 +1922,15 @@ exports.decideRenameRequest = onCall(
     const versionRows = filePlan && agent.endpointFile?.storagePath
       ? (await agentRef.collection('endpointVersions').where('storagePath', '==', agent.endpointFile.storagePath).get()).docs : [];
 
+    // Only members that really hold a copy of THIS file (same registrant, same storagePath) follow the new name.
+    const memberIds = filePlan && agent.isWorkflow === true && Array.isArray(agent.childSkillIds)
+      ? agent.childSkillIds.filter((x) => typeof x === 'string' && x && !x.includes('/')) : [];
+    const memberCopies = memberIds.length
+      ? (await db.getAll(...memberIds.map((x) => db.collection('agents').doc(x))))
+        .filter((m) => m.exists && sharesPackage(agent, m.data()) && agent.endpointFile?.storagePath
+          && m.data().endpointFile?.storagePath === agent.endpointFile.storagePath).map((m) => m.ref)
+      : [];
+
     const batch = db.batch();
     batch.update(agentRef, {
       agentName: newName, updatedAt: FieldValue.serverTimestamp(),
@@ -1936,9 +1938,7 @@ exports.decideRenameRequest = onCall(
     });
     if (filePlan) {
       versionRows.forEach((r) => batch.update(r.ref, { name: filePlan.to }));
-      if (agent.isWorkflow === true) {
-        (agent.childSkillIds || []).forEach((mId) => batch.update(db.collection('agents').doc(mId), { 'endpointFile.name': filePlan.to }));
-      }
+      memberCopies.forEach((ref) => batch.update(ref, { 'endpointFile.name': filePlan.to }));
     }
     children.forEach((d) => {
       batch.update(d.ref, { matchingAgent: newName, updatedAt: FieldValue.serverTimestamp() });
@@ -2300,7 +2300,7 @@ exports.classifyRoleGroup = onCall(
     }
     const groups = await loadRoleGroups(db);
     const keys = keysOf(groups);
-    const all = (await db.collection('agents').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+    const all = (await db.collection('agents').get()).docs.map(agentFromDoc);
     const wanted = missingOnly ? null : new Set(agentIds);
     const targets = all.filter((a) => (!wanted || wanted.has(a.id)) && needsRoleGroup(a, keys));
     const n = await classifyAndStore(targets, all, groups);
@@ -2381,7 +2381,7 @@ exports.manageRoleGroups = onCall(
 
     if (action.type === 'reclassifyGroup') {
       if (!keys.includes(action.key)) throw new HttpsError('invalid-argument', 'Unknown group.');
-      const all = (await db.collection('agents').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+      const all = (await db.collection('agents').get()).docs.map(agentFromDoc);
       const targets = reclassifyTargets(all, action.key);
       // Cleared in memory only: classifyAndStore overwrites them in one pass, so
       // a failure leaves the previous values in place instead of blanks.
@@ -2546,7 +2546,7 @@ async function runDelayAlerts(slot) {
     return;
   }
   const [agentsSnap, tl] = await Promise.all([db.collection('agents').get(), db.doc('config/timeline').get()]);
-  const agents = agentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const agents = agentsSnap.docs.map(agentFromDoc);
   const milestones = tl.exists ? (tl.data().milestones || []) : [];
   const digests = delayRules.buildDigests(agents, { milestones, now: new Date() });
 
@@ -2672,7 +2672,7 @@ async function bfConfig() {
   if (!snap.exists) throw new HttpsError('failed-precondition', 'ยังไม่ได้ seed /config/screening');
   return snap.data();
 }
-const bfAgents = async () => (await db.collection('agents').get()).docs.map((d) => ({ id: d.id, ...d.data() }));
+const bfAgents = async () => (await db.collection('agents').get()).docs.map(agentFromDoc);
 const bfUsers = async () => (await db.collection('users').get()).docs.map((d) => ({ uid: d.id, ...d.data() }));
 const bfToHttps = (e) => (e && e.code && e.message && !e.httpErrorCode ? new HttpsError(e.code, e.message) : e);
 const bfMillis = (v) => (v?.toDate ? v.toDate().toISOString() : (v instanceof Date ? v.toISOString() : v || null));

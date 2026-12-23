@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { agentFromDoc } from '../lib/agentShape';
 
 // The signed-in user's own rejected / withdrawn items. Rejected docs are not in
 // the approved or pending listeners, so this is the createdBy==uid query the
@@ -14,7 +15,7 @@ export default function useMyRejected(uid) {
     const q = query(collection(db, 'agents'), where('createdBy', '==', uid));
     return onSnapshot(
       q,
-      (snap) => setRejected(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => a.approvalStatus === 'rejected')),
+      (snap) => setRejected(snap.docs.map(agentFromDoc).filter((a) => a.approvalStatus === 'rejected')),
       () => setRejected([]),
     );
   }, [uid]);

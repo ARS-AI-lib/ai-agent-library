@@ -1,5 +1,5 @@
 import { getFunctions, httpsCallable } from './callable';
-import { isMyAgent, workflowOf } from './agentUtils';
+import { isMyAgent } from './agentUtils';
 import { allowedExtFor } from './endpointFileName';
 import { isApproverRole, talentBlocksDecision } from './talent';
 
@@ -64,6 +64,15 @@ export const ACCEPT_ATTR = ALLOWED_EXT.map((e) => `.${e}`).join(',');
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 /**
+ * Does this member take its package from the workflow? Mirror of sharesPackage() in functions/workflowPackageRules.js
+ * (checked by verify-workflow-package.cjs). A skill merely LISTED by someone else's workflow keeps its own file.
+ */
+export function sharesWorkflowPackage(workflow, member) {
+  return workflow?.isWorkflow === true && !!member && member.isWorkflow !== true
+    && typeof workflow.createdBy === 'string' && workflow.createdBy !== '' && workflow.createdBy === member.createdBy;
+}
+
+/**
  * May this viewer attach/replace this agent's endpoint file? (2026-10-07)
  *
  * Client mirror of checkUploadPermission() → checkAgentActor() in
@@ -85,7 +94,7 @@ export function canAttachFileTo(agent, { isAdmin, role, approveAreas, user } = {
   // member is never its own eligible target, even for an admin. Server mirrors any write anyway,
   // so hiding members here is purely to stop someone thinking they are uploading one skill's own
   // file when it would actually replace the whole workflow's.
-  if (workflowOf(agent, allAgents)) return false;
+  if (allAgents.some((w) => sharesWorkflowPackage(w, agent) && Array.isArray(w.childSkillIds) && w.childSkillIds.includes(agent.id))) return false;
   if (isAdmin) return true;
   if (isMyAgent(agent, user)) return true;
   if (agent.createdBy && agent.createdBy === user.uid) return true;

@@ -1,4 +1,5 @@
 // Firestore + bucket implementation of the MCP data source (2026-12-09). The intranet version replaces this file.
+const { cleanAgent } = require('../agentShape');
 const { randomBytes } = require('crypto');
 const { isInstallable } = require('./installRules');
 const { hashToken } = require('./tokenRules');
@@ -73,7 +74,7 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery, r
     if (Date.now() - cache.at < 60e3) return cache.rows;
     const snap = await db.collection('agents').where('approvalStatus', '==', 'approved').get();
     const rows = [];
-    snap.forEach((d) => { const a = d.data(); if (discoverable(a)) rows.push({ id: d.id, a }); });
+    snap.forEach((d) => { const a = cleanAgent(d.data()); if (discoverable(a)) rows.push({ id: d.id, a }); });
     cache = { at: Date.now(), rows };
     return rows;
   }
@@ -108,7 +109,7 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery, r
     async getSkill(id) {
       const snap = await db.collection('agents').doc(String(id)).get();
       if (!snap.exists) return null;
-      const a = snap.data();
+      const a = cleanAgent(snap.data());
       const ok = isInstallable(a);
       return { ...row(snap.id, a), installable: ok.ok, ...(ok.ok ? {} : { notInstallableBecause: ok.reason }) };
     },

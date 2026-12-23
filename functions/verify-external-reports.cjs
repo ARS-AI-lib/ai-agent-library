@@ -119,7 +119,7 @@ const agents = new Map([['i1', { agentName: 'In' }], ['e1', { agentName: 'Ex', e
       }
     };
     walk('src'); walk('functions');
-    const extra = found.filter((f) => !allow.has(f) && !/^functions\/verify-external[\w-]*\.cjs$/.test(f));
+    const extra = found.filter((f) => !allow.has(f) && !/^functions\/verify-(external[\w-]*|agent-shape-rules)\.cjs$/.test(f));
     assert.deepStrictEqual(extra, [], `unexpected externalSource readers: ${extra.join(', ')}`);
   });
 

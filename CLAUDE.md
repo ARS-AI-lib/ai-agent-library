@@ -2241,3 +2241,11 @@ Spec `docs/superpowers/specs/2026-12-22-talent-tech-coach-design.md`. Talent = d
 - Saved in ONE `updateDoc` (`savePendingLimited`) through the blanket `isAdmin()` rules branch — no rules change. A process clears `sdlcNotApplicable`. Moving the item INTO a Talent team prepends the `Talent` area (`withTalentArea`); moving it out leaves the area (admin edits it by hand).
 - `AgentDetailModal` now shows Edit Details only when the caller passes `onEditAgent` (it used to show a no-op button in the Pending queue, Timeline, etc.).
 
+---
+
+## 63. Security fixes F1 + F5 (2026-12-23)
+
+- **F1, workflow package sharing:** being listed in `childSkillIds` proves nothing (its creator types it). A member shares the workflow's file/endpoint only when `createdBy` is the same on both docs AND the uploader may act on the member: `sharesPackage()` / `mirrorPackage()` in `functions/workflowPackageRules.js` (client mirror `sharesWorkflowPackage()` in `endpointFiles.js`). Upload, URL switch, member redirect, version history and rename all go through it. ⛔ Never use `creatorEmails`, `creator` or `users.email` as proof of ownership here: they are user-typed. A listed skill registered by someone else stays a member for display/progress but keeps its own file.
+- **F5, field types:** `firestore.rules` checks types on create (`validAgentShape`) and per update branch; create also requires `deploymentStatus` = `none`. Second layer `cleanAgent()` / `agentFromDoc()` (`src/lib/agentShape.js` ⇔ `functions/agentShape.js`) cleans docs wherever they are loaded for display or a whole-library loop. A new text/list field goes in the rules and both copies.
+- ⚠️ **Firestore stops a request at 1000 evaluated expressions = deny.** Keep checks after `hasOnly()` and run the emulator test after ANY `/agents` rules change.
+- Verify: `verify-workflow-package.cjs` · `verify-agent-shape.cjs` · emulator `verify-agent-shape-rules.cjs` · read-only `audit-agent-shapes.cjs` (real field types on production; run before tightening a rule).

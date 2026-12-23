@@ -131,6 +131,64 @@ service cloud.firestore {
         || agentData.get('approvedBy', '') == request.auth.uid;
     }
 
+    // ── /agents field types (security fix F5, 2026-12-23) ───────────
+    // Every client renders these fields, so one wrong-typed value crashes the app for everyone. Create checks the
+    // whole document; each update branch checks only the fields that branch may change. Admin is exempt, so a
+    // malformed doc can still be repaired from the UI. src/lib/agentShape.js + functions/agentShape.js clean the same
+    // fields on read — a new text/list field goes in all three places.
+    // Text: absent or a string. List: absent, a legacy plain string, or a list whose join() succeeds — join() raises
+    // (= deny) on a map or nested list; stray numbers pass and are dropped by cleanAgent().
+    // ⚠️ Firestore stops a request at 1000 evaluated expressions (= deny), and the update chain is long. Keep checks
+    // AFTER hasOnly() so only the matching branch pays. Run functions/verify-agent-shape-rules.cjs after ANY change.
+    function next() { return request.resource.data; }
+    function okL(v) { return v is string || v.join('') is string; }
+    function validDeclarationShape(d) {
+      return d.get('permittedDomains', '') is string && d.get('prohibitedUses', '') is string && d.get('requiredSkills', '') is string
+        && d.get('tool', '') is string && d.get('llm', '') is string;
+    }
+    function validProgressShape(d) {
+      return (d.get('devProgress', 0) is number || d.devProgress is string || d.devProgress == null)
+        && d.get('developmentPhase', '') is string
+        && (d.get('launchDate', null) == null || d.launchDate is timestamp || d.launchDate is string);
+    }
+    // The fields shared by detail-edit Tier A and Tier B.
+    function validDetailShape(d) {
+      return validDeclarationShape(d)
+        && d.agentName is string && d.agentName.size() <= 300 && d.get('description', '').size() <= 100000
+        && d.get('description', '') is string && d.get('input', '') is string && d.get('output', '') is string
+        && d.get('reusable', '') is string && d.get('reuseCondition', '') is string && d.get('humanJob', '') is string
+        && okL(d.get('coreAbility', '')) && okL(d.get('relatedRole', '')) && okL(d.get('compatibleAgents', ''))
+        && d.get('customerFacing', false) is bool && d.get('internalUse', false) is bool
+        && d.get('hml', false) is bool && d.get('externalSource', false) is bool;
+    }
+    function validAgentShape(d) {
+      return d.agentName is string && d.agentName.size() <= 300 && d.get('description', '').size() <= 100000
+        && d.get('description', '') is string && d.get('owner', '') is string && d.get('team', '') is string
+        && d.get('creator', '') is string && d.get('input', '') is string && d.get('output', '') is string
+        && d.get('reusable', '') is string && d.get('reuseCondition', '') is string && d.get('humanJob', '') is string
+        && d.get('tool', '') is string && d.get('llm', '') is string && d.get('businessValue', '') is string
+        && d.get('permittedDomains', '') is string && d.get('prohibitedUses', '') is string && d.get('requiredSkills', '') is string
+        && d.get('dataPrivacy', '') is string && d.get('developmentPhase', '') is string && d.get('approvedBy', '') is string
+        && d.get('endpoint', '') is string && d.get('archiveReason', '') is string && d.get('rejectionReason', '') is string
+        && d.get('roleGroup', '') is string
+        && (d.get('coreAbility', '') is string || d.coreAbility.join('') is string)
+        && (d.get('relatedRole', '') is string || d.relatedRole.join('') is string)
+        && (d.get('creatorEmails', '') is string || d.creatorEmails.join('') is string)
+        && (d.get('category', '') is string || d.category.join('') is string)
+        && (d.get('approveArea', '') is string || d.approveArea.join('') is string)
+        && (d.get('useCase', '') is string || d.useCase.join('') is string)
+        && (d.get('sdlcStage', '') is string || d.sdlcStage.join('') is string)
+        && (d.get('sdlcProcessMapping', '') is string || d.sdlcProcessMapping.join('') is string)
+        && (d.get('compatibleAgents', '') is string || d.compatibleAgents.join('') is string)
+        && (d.get('childSkillIds', '') is string || d.childSkillIds.join('') is string)
+        && (d.get('matchingAgent', '') is string || d.matchingAgent.join('') is string)
+        && d.get('aiAgent', false) is bool && d.get('skillMd', false) is bool && d.get('isWorkflow', false) is bool
+        && d.get('customerFacing', false) is bool && d.get('internalUse', false) is bool && d.get('hml', false) is bool
+        && d.get('externalSource', false) is bool && d.get('internalTool', false) is bool && d.get('archived', false) is bool
+        && (d.get('devProgress', 0) is number || d.devProgress is string || d.devProgress == null)
+        && (d.get('launchDate', null) == null || d.launchDate is timestamp || d.launchDate is string);
+    }
+
     // ── /agents ──────────────────────────────────────────────────
     match /agents/{agentId} {
       // Read: any signed-in user with a role doc. Pending items are
@@ -142,7 +200,10 @@ service cloud.firestore {
       // pending draft — can't self-approve or impersonate another creator.
       allow create: if isKnownUser()
         && request.resource.data.approvalStatus == 'pending'
-        && request.resource.data.createdBy == request.auth.uid;
+        && request.resource.data.createdBy == request.auth.uid
+        // A new item never starts inside or past the deploy review (2026-12-23).
+        && request.resource.data.get('deploymentStatus', 'none') == 'none'
+        && validAgentShape(request.resource.data);
 
       // isSignedIn() gate up front: several branches below only compare
       // createdBy/creatorEmails and never call a role helper.
@@ -153,7 +214,8 @@ service cloud.firestore {
         // Reject may additionally stamp a reason (rejectionReason/rejectedBy/
         // rejectedAt) so the creator knows why — approve simply omits them.
         || (isApproverOrAbove() && !talentBlocked()
-            && affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'updatedAt', 'rejectionReason', 'rejectedBy', 'rejectedAt']))
+            && affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'updatedAt', 'rejectionReason', 'rejectedBy', 'rejectedAt'])
+            && next().get('approvedBy', '') is string && next().get('rejectionReason', '') is string)
         // Self-withdraw: creator can reject (never approve) their OWN
         // still-pending idea — covers the base "user" tier's "reject idea
         // ของตัวเอง" requirement. The withdrawal stamps who/when
@@ -171,6 +233,7 @@ service cloud.firestore {
         // 95 requires the doc's deploymentStatus to already be 'approved'
         // when this write lands.
         || (affectedKeys().hasOnly(['devProgress', 'launchDate', 'developmentPhase', 'phaseSince', 'progressUpdatedAt', 'updatedAt'])
+            && validProgressShape(next())
             && (isCreatorEmail(resource.data) || resource.data.createdBy == request.auth.uid || resource.data.approvedBy == request.auth.uid)
             && (resource.data.get('devProgress', 0) == null || resource.data.get('devProgress', 0) < 100)
             && (request.resource.data.devProgress <= 95 || resource.data.get('deploymentStatus', 'none') == 'approved'))
@@ -181,6 +244,7 @@ service cloud.firestore {
         // required. Only while no request is already in flight (re-request
         // allowed after a rejection).
         || (affectedKeys().hasOnly(['devProgress', 'deploymentStatus', 'deployRequestedBy', 'deployRequestedAt', 'deployChecklist', 'screening', 'permittedDomains', 'prohibitedUses', 'requiredSkills', 'tool', 'llm', 'phaseSince', 'progressUpdatedAt', 'updatedAt'])
+            && validDeclarationShape(next())
             && (isCreatorEmail(resource.data) || resource.data.createdBy == request.auth.uid || resource.data.approvedBy == request.auth.uid)
             // 2026-12-10: only an APPROVED registration may file a deploy request — a pending/rejected item
             // must not skip the approval queue.
@@ -220,6 +284,7 @@ service cloud.firestore {
                  'internalUse', 'coreAbility', 'relatedRole', 'reusable', 'reuseCondition', 'hml',
                  'humanJob', 'externalSource', 'permittedDomains', 'prohibitedUses', 'requiredSkills', 'tool', 'llm', 'updatedAt',
                ])
+            && validDetailShape(next())
             && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved']))
         // Detail edit — Tier B (2026-07-03, widened): the agent's owner
         // (createdBy), a creator (by email), or the approver (approvedBy) may
@@ -235,6 +300,8 @@ service cloud.firestore {
               'permittedDomains', 'prohibitedUses', 'requiredSkills', 'tool', 'llm', 'updatedAt',
             ])
             && isOwnerCreatorOrApprover(resource.data)
+            && validDetailShape(next()) && validProgressShape(next())
+            && next().get('creator', '') is string && okL(next().get('creatorEmails', ''))
             && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved'])
             && (request.resource.data.devProgress <= 95 || resource.data.get('deploymentStatus', 'none') == 'approved'))
         // SDLC metadata edit (2026-07-xx): the 3 SDLC fields are editable by a
@@ -244,6 +311,7 @@ service cloud.firestore {
         // update by EditAgentModal so this branch matches exactly. Frozen once a
         // deployment request is filed, same as the detail edits.
         || (affectedKeys().hasOnly(['sdlcStage', 'sdlcProcessMapping', 'useCase', 'sdlcNotApplicable', 'updatedAt'])
+            && okL(next().get('sdlcStage', '')) && okL(next().get('sdlcProcessMapping', '')) && okL(next().get('useCase', ''))
             && (userRole() in ['staff', 'approver', 'techCoach', 'admin'] || resource.data.createdBy == request.auth.uid)
             && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved']))
         // approveArea (2026-08-10, narrowed 2026-08-11): split into its OWN
@@ -255,6 +323,7 @@ service cloud.firestore {
         // bug, not just an odd permission. EditAgentModal writes this as its
         // own separate updateDoc call so affectedKeys matches exactly.
         || (affectedKeys().hasOnly(['approveArea', 'updatedAt'])
+            && okL(next().get('approveArea', ''))
             && userRole() == 'staff'
             && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved']))
         // childSkillIds (2026-08-20): the explicit parent -> child-skill link
@@ -265,6 +334,7 @@ service cloud.firestore {
         // so nobody has to write onto someone else's skill doc. Frozen once a
         // deployment request is filed, same as every other detail edit.
         || (affectedKeys().hasOnly(['childSkillIds', 'updatedAt'])
+            && okL(next().get('childSkillIds', ''))
             && isOwnerCreatorOrApprover(resource.data)
             && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved']))
         // Deployment decision: approver-or-above approves/rejects a pending
@@ -296,7 +366,7 @@ service cloud.firestore {
         // rule this whole taxonomy was built to satisfy.
         || ((isApproverOrAbove() || userRole() == 'staff')
             && affectedKeys().hasOnly(['archived', 'archivedAt', 'archivedBy', 'archiveReason', 'updatedAt'])
-            && request.resource.data.archived is bool)
+            && request.resource.data.archived is bool && next().get('archiveReason', '') is string)
         // Ready-to-Use post-freeze exception (2026-07-22): every detail tier
         // above freezes ENTIRELY once deploymentStatus is 'approved' — but
         // Description legitimately needs touch-ups after go-live. admin is
@@ -313,6 +383,7 @@ service cloud.firestore {
         // approval, via /renameRequests + the decideRenameRequest callable.
         || (resource.data.get('deploymentStatus', 'none') == 'approved'
             && affectedKeys().hasOnly(['description', 'updatedAt'])
+            && next().description is string && next().description.size() <= 100000
             && (isCreatorEmail(resource.data) || resource.data.createdBy == request.auth.uid)));
 
       allow delete: if isAdmin();
