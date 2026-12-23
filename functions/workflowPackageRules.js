@@ -1,0 +1,46 @@
+/**
+ * Who shares a workflow's endpoint package (security fix F1, 2026-12-23).
+ *
+ * `childSkillIds` is typed by the workflow's own creator, so being listed there proves nothing about the listed
+ * skill. A member shares the workflow's package only when BOTH docs were registered by the same person.
+ * `createdBy` is the signal because the create rule forces it to the caller's uid and no client branch can change
+ * it; creatorEmails / creator / users.email are all user-typed and must never be used here.
+ * Any other listed skill stays a member for display and progress, but keeps its own file and endpoint.
+ * Client mirror: sharesWorkflowPackage() in src/lib/endpointFiles.js.
+ */
+const { checkAgentActor } = require('./agentReadyRules');
+
+function sharesPackage(workflow, member) {
+  return workflow?.isWorkflow === true && !!member && member.isWorkflow !== true
+    && typeof workflow.createdBy === 'string' && workflow.createdBy !== '' && workflow.createdBy === member.createdBy;
+}
+
+/**
+ * Copies the workflow's endpoint pointer fields onto the members that share its package AND that `actor` may act on.
+ * Returns the ids it left alone. Throws nothing the caller must handle beyond Firestore errors.
+ */
+async function mirrorPackage({ db, ownerRef, actor, FieldValue }) {
+  const data = (await ownerRef.get()).data() || {};
+  if (data.isWorkflow !== true) return { updated: [], skipped: [] };
+  const ids = [...new Set((Array.isArray(data.childSkillIds) ? data.childSkillIds : [])
+    .filter((id) => typeof id === 'string' && id && !id.includes('/')))];
+  if (!ids.length) return { updated: [], skipped: [] };
+  const snaps = await db.getAll(...ids.map((id) => db.collection('agents').doc(id)));
+  const may = (s) => s.exists && sharesPackage(data, s.data()) && checkAgentActor({ agent: s.data(), ...actor }) === null;
+  const targets = snaps.filter(may);
+  const patch = {
+    endpoint: data.endpoint || '',
+    endpointFile: data.endpointFile ? data.endpointFile : FieldValue.delete(),
+    endpointFileVersion: data.endpointFileVersion || 0,
+    endpointUrlSetAt: data.endpointUrlSetAt ? data.endpointUrlSetAt : FieldValue.delete(),
+    updatedAt: FieldValue.serverTimestamp(),
+  };
+  if (targets.length) {
+    const batch = db.batch();
+    targets.forEach((s) => batch.update(s.ref, patch));
+    await batch.commit();
+  }
+  return { updated: targets.map((s) => s.id), skipped: snaps.filter((s) => !may(s)).map((s) => s.id) };
+}
+
+module.exports = { sharesPackage, mirrorPackage };

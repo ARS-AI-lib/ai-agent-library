@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { normalizeProgress } from '../lib/agentUtils';
+import { agentFromDoc } from '../lib/agentShape';
 
 // ⚠️ Field name note: the approval workflow uses `approvalStatus`
 // (pending/approved/rejected) — NOT `status`. The legacy `status` field
@@ -50,7 +51,7 @@ function useAgentSubscription({ field, value, enabled, map }) {
         (snap) => {
           if (cancelled) return;
           attempts = 0; // a successful read means auth is settled
-          setData(snap.docs.map((d) => map({ id: d.id, ...d.data() })));
+          setData(snap.docs.map((d) => map(agentFromDoc(d))));
           setError(null);
           setLoading(false);
         },

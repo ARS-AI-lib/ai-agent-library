@@ -1,6 +1,7 @@
 // Callable bodies for applySdlcMapping + listSdlcReview (db injected, testable offline).
 // A person confirms every change here; the AI never writes to an agent.
 'use strict';
+const { cleanAgent } = require('./agentShape');
 const rules = require('./sdlcSuggestRules');
 const { toItem } = require('./sdlcSuggestRun');
 const EXT = require('./externalRules');
@@ -67,7 +68,7 @@ async function runList({ db, request, deps }) {
   const all = (await db.collection('agents').get()).docs;
   const cands = [];
   for (const doc of all) {
-    const a = doc.data();
+    const a = cleanAgent(doc.data());
     if (a.approvalStatus !== 'approved' || a.archived === true) continue;
     if (!rules.canReviewSdlc(caller, a)) continue;
     if (!includeExternal && EXT.isExternal(a)) continue;

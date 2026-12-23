@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { downloadCsv as writeCsv } from '../lib/csv';
 import { db } from '../lib/firebase';
+import { agentFromDoc } from '../lib/agentShape';
 import { getType, getTier } from '../lib/tier';
 import { agentApproveAreas } from '../lib/approveAreas';
 import { isMyAgent, normalizeProgress, typeBadgeName } from '../lib/agentUtils';
@@ -181,8 +182,8 @@ export default function ExportDataModal({ onClose, approvedAgents, user, role, i
     ])
       .then(([pendingSnap, rejectedSnap]) => {
         if (!alive) return;
-        setPending(pendingSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-        setRejected(rejectedSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        setPending(pendingSnap.docs.map(agentFromDoc));
+        setRejected(rejectedSnap.docs.map(agentFromDoc));
       })
       .catch((e) => { if (alive) setError(failMsg('โหลดข้อมูล', e)); })
       .finally(() => { if (alive) setLoading(false); });
