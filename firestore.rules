@@ -189,6 +189,25 @@ service cloud.firestore {
         && (d.get('launchDate', null) == null || d.launchDate is timestamp || d.launchDate is string);
     }
 
+    // ── New items (2026-12-24, round 1) ─────────────────────────────
+    // Only the fields PreRegModal / EditAgentModal write, in their starting state. Everything else (stored file,
+    // endpoint, assessment result, archive/reject/deploy stamps, a stored `id`…) is written later by a reviewer or a
+    // Cloud Function. A new field on the registration form must be added here, or submitting is denied.
+    function validNewAgent(d) {
+      return d.keys().hasOnly([
+          'agentName', 'description', 'aiAgent', 'skillMd', 'isWorkflow', 'owner', 'coreAbility', 'relatedRole', 'customerFacing', 'internalUse',
+          'internalTool', 'reusable', 'reuseCondition', 'hml', 'humanJob', 'externalSource', 'tool', 'llm', 'permittedDomains', 'prohibitedUses',
+          'requiredSkills', 'dataPrivacy', 'sdlcStage', 'sdlcProcessMapping', 'useCase', 'sdlcSuggestion', 'sdlcNotApplicable', 'category',
+          'approveArea', 'input', 'output', 'compatibleAgents', 'businessValue', 'matchingAgent', 'childSkillIds', 'linkSuggestion',
+          'analysisResult', 'screening', 'developmentPhase', 'devProgress', 'phaseSince', 'progressUpdatedAt', 'deploymentStatus', 'launchDate',
+          'approvalStatus', 'approvedBy', 'creator', 'creatorEmails', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.get('devProgress', 0) == 0
+        && d.get('launchDate', null) == null
+        && d.get('approvedBy', '') == ''
+        && d.get('creatorEmails', []).size() <= 30
+        && (d.get('screening', null) == null || !('deployAt' in d.screening));
+    }
+
     // ── /agents ──────────────────────────────────────────────────
     match /agents/{agentId} {
       // Read: any signed-in user with a role doc. Pending items are
@@ -203,7 +222,8 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         // A new item never starts inside or past the deploy review (2026-12-23).
         && request.resource.data.get('deploymentStatus', 'none') == 'none'
-        && validAgentShape(request.resource.data);
+        && validAgentShape(request.resource.data)
+        && validNewAgent(request.resource.data);
 
       // isSignedIn() gate up front: several branches below only compare
       // createdBy/creatorEmails and never call a role helper.

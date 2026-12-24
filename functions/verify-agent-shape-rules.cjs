@@ -58,6 +58,17 @@ async function connect(key, email) {
   await denied('create: deploymentStatus preset approved', create({ deploymentStatus: 'approved' }));
   await denied('create: deploymentStatus preset requested', create({ deploymentStatus: 'requested' }));
 
+  // Round 1: a new item carries only what the forms write, in its starting state.
+  await allowed('sdlc suggestion + not-applicable', create({ sdlcSuggestion: { verdict: 'not_sdlc' }, sdlcNotApplicable: { workType: 'Other', reason: 'r', by: 'e', at: now } }));
+  const FORGED = { endpointFile: { storagePath: 'endpointFiles/x/v1/a.zip' }, endpoint: 'https://evil.example', endpointFileVersion: 3, assessment: { status: 'reopened' },
+    id: 'victim', archived: true, archivedBy: 'x', archiveReason: 'r', rejectionReason: 'r', deployDecidedBy: 'x', roleGroup: 'qa', previousName: 'p', team: 'T', somethingElse: 1 };
+  for (const [k, v] of Object.entries(FORGED)) await denied(`create: forged ${k}`, create({ [k]: v }));
+  await denied('create: already 100%', create({ devProgress: 100 }));
+  await denied('create: preset approver', create({ approvedBy: 'x' }));
+  await denied('create: preset launch date', create({ launchDate: fsdk.Timestamp.now() }));
+  await denied('create: preset deploy assessment', create({ screening: { v: 2, answers: {}, deployAt: now } }));
+  await denied('create: 31 creators', create({ creatorEmails: Array.from({ length: 31 }, (_, i) => `u${i}@arise.tech`) }));
+
   // Updates. A legacy-shaped doc (strings where lists are now used, "M/D/YYYY" date, many keys missing) must stay editable.
   const seed = (id, x = {}) => adb.collection('agents').doc(id).set({ agentName: id, description: 'd', creatorEmails: [who.usr.email], createdBy: 'csv', creator: 'U', approvalStatus: 'approved',
     aiAgent: true, skillMd: false, devProgress: 20, coreAbility: 'x', relatedRole: 'y', sdlcStage: 'Build', useCase: 'U', sdlcProcessMapping: '2.2 X', launchDate: '1/2/2026', ...x });

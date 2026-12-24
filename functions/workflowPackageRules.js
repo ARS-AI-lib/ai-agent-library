@@ -43,4 +43,18 @@ async function mirrorPackage({ db, ownerRef, actor, FieldValue }) {
   return { updated: targets.map((s) => s.id), skipped: snaps.filter((s) => !may(s)).map((s) => s.id) };
 }
 
-module.exports = { sharesPackage, mirrorPackage };
+/**
+ * May `agentId` serve the bucket object at `filePath`? Only its own folder, or the folder of a workflow whose package
+ * it shares. The stored path is data: never download it without this check (round 1, 2026-12-24).
+ */
+async function fileBelongsTo(db, prefix, agentId, agent, filePath) {
+  if (typeof filePath !== 'string') return false;
+  const seg = filePath.split('/');
+  if (seg.length < 3 || seg[0] !== prefix || !seg[1] || seg.some((x) => x === '' || x === '.' || x === '..')) return false;
+  if (seg[1] === agentId) return true;
+  const snap = await db.collection('agents').doc(seg[1]).get();
+  const wf = snap.exists ? snap.data() : null;
+  return sharesPackage(wf, agent) && Array.isArray(wf.childSkillIds) && wf.childSkillIds.includes(agentId);
+}
+
+module.exports = { sharesPackage, mirrorPackage, fileBelongsTo };

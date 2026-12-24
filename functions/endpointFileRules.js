@@ -145,7 +145,18 @@ function planUrlSwitch({ agent, url }) {
   return { noop: false, backfillUrl: counter === 0 && isPlainUrl ? current : null };
 }
 
+/** Download name + type come from this list only, never from the stored doc (round 1, 2026-12-24). */
+const DOWNLOAD_TYPES = { zip: 'application/zip', md: 'text/markdown', txt: 'text/plain', pdf: 'application/pdf', csv: 'text/csv' };
+function downloadMeta(file) {
+  const base = String(file?.name || '').split(/[\\/]/).pop();
+  const ext = extOf(base);
+  return Object.prototype.hasOwnProperty.call(DOWNLOAD_TYPES, ext)
+    ? { name: base, contentType: DOWNLOAD_TYPES[ext] }
+    : { name: 'download.bin', contentType: 'application/octet-stream' };
+}
+
 module.exports = {
+  downloadMeta,
   checkEndpointUrl, planUrlSwitch,
   ALLOWED_EXT, UPLOAD_ROLES, MAX_UPLOAD_BYTES, ALLOWED_DOMAINS,
   extOf, safeName, contentMatchesExt, isOrgEmail,
