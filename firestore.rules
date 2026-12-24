@@ -452,10 +452,13 @@ service cloud.firestore {
     match /renameRequests/{id} {
       allow read: if isKnownUser();
       allow create: if isKnownUser()
+        && request.resource.data.keys().hasOnly(['agentId', 'currentName', 'requestedName', 'status', 'createdBy', 'createdByEmail', 'createdAt'])
         && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.get('createdByEmail', '') == request.auth.token.email
         && request.resource.data.status == 'pending'
-        && request.resource.data.agentId is string
-        && request.resource.data.requestedName is string;
+        && request.resource.data.agentId is string && request.resource.data.agentId.size() <= 200
+        && request.resource.data.requestedName is string && request.resource.data.requestedName.size() <= 300
+        && request.resource.data.get('currentName', '') is string && request.resource.data.get('currentName', '').size() <= 300;
       allow update: if false;
       allow delete: if isAdmin();
     }
@@ -499,7 +502,11 @@ service cloud.firestore {
 
       // First-login auto-provision: self-create at the base "user" tier only.
       allow create: if isSignedIn() && request.auth.uid == uid
-        && request.resource.data.role == 'user';
+        && request.resource.data.keys().hasOnly(['role', 'email', 'displayName', 'approveAreas', 'createdAt'])
+        && request.resource.data.role == 'user'
+        && request.resource.data.get('email', '') == request.auth.token.email
+        && request.resource.data.get('displayName', '') is string && request.resource.data.get('displayName', '').size() <= 200
+        && request.resource.data.get('approveAreas', []) == [];
 
       // Only admin grants/changes roles or approveAreas — for anyone,
       // including themselves (2026-07-04, revised: self-lockout is an
@@ -670,8 +677,19 @@ service cloud.firestore {
     // allows), so admin retains write access regardless.
     match /config/timeline {
       allow read: if isKnownUser();
-      allow write: if isAdmin()
-        || (isSignedIn() && resource != null && request.auth.token.email in resource.data.viewers);
+      // Viewers may change the milestones only (2026-12-24); the access list itself is admin-only.
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (isSignedIn() && request.auth.token.email in resource.data.viewers
+            && affectedKeys().hasOnly(['milestones'])
+            && request.resource.data.milestones is list && request.resource.data.milestones.size() <= 100);
+    }
+
+    // Append-only, a few short strings at a time (2026-12-24). join() raises (= deny) on a map or list; a stray
+    // number passes and is dropped by cleanSchema() on read.
+    function grownList(next, old) {
+      return next is list && next.hasAll(old) && next.size() <= 500 && next.size() <= old.size() + 10
+        && next.join('') is string && next.join('').size() <= old.join('').size() + 500;
     }
 
     // Related Role — grow-only self-service (2026-07-06): any known user
@@ -688,8 +706,7 @@ service cloud.firestore {
     match /config/schema {
       allow update: if isKnownUser()
         && affectedKeys().hasOnly(['relatedRole'])
-        && request.resource.data.relatedRole is list
-        && (!('relatedRole' in resource.data) || request.resource.data.relatedRole.hasAll(resource.data.relatedRole));
+        && grownList(request.resource.data.relatedRole, resource.data.get('relatedRole', []));
     }
 
     // Team — grow-only self-service (2026-08-10), same shape as relatedRole
@@ -703,8 +720,7 @@ service cloud.firestore {
     match /config/schema {
       allow update: if isKnownUser()
         && affectedKeys().hasOnly(['team'])
-        && request.resource.data.team is list
-        && (!('team' in resource.data) || request.resource.data.team.hasAll(resource.data.team));
+        && grownList(request.resource.data.team, resource.data.get('team', []));
     }
 
     // ── Workshop (2026-09-16, revamped) ──────────────────────────────

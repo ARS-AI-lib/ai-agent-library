@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { useIncludeExternal } from './hooks/useIncludeExternal.jsx';
 import { chipToggle, countable, splitCount } from './lib/external.js';
-import { doc, onSnapshot, collection, query, where } from 'firebase/firestore';
+import { doc, onSnapshot, collection, query, where, limit } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { useAuth } from './hooks/useAuth';
 import { useApprovedAgents, usePendingAgents, useDeploymentRequests } from './hooks/useAgents';
@@ -327,10 +327,10 @@ export default function App() {
   const [renameReqs, setRenameReqs] = useState([]);
   useEffect(() => {
     if (!role) return undefined;
-    const q = query(collection(db, 'renameRequests'), where('status', '==', 'pending'));
+    const q = query(collection(db, 'renameRequests'), where('status', '==', 'pending'), limit(200));
     const unsub = onSnapshot(
       q,
-      (snap) => setRenameReqs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      (snap) => setRenameReqs(snap.docs.map((d) => ({ ...d.data(), id: d.id }))),
       () => setRenameReqs([]),
     );
     return unsub;

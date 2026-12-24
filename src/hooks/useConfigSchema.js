@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isValidTeamName } from '../lib/agentUtils';
 import { doc, onSnapshot, updateDoc, setDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { cleanSchema } from '../lib/configClean';
 
 const MAX_ATTEMPTS = 5;
 
@@ -81,7 +82,7 @@ export function useConfigSchema(enabled = true) {
         (snap) => {
           if (cancelled) return;
           attempts = 0; // a successful read means auth is settled
-          if (snap.exists()) setSchema((prev) => ({ ...prev, ...snap.data() }));
+          if (snap.exists()) setSchema((prev) => ({ ...prev, ...cleanSchema(snap.data()) }));
           setLoading(false);
         },
         (err) => {

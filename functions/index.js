@@ -192,6 +192,8 @@ exports.analyzeDuplicate = onCall(
       throw new HttpsError('unauthenticated', 'Sign-in required.');
     }
     requireCompanyUser(request);
+    await enforceRateLimit(request.auth.uid, 'analyzeDuplicate');
+    if (JSON.stringify(request.data || {}).length > 1500000) throw new HttpsError('invalid-argument', 'Request is too large.');
     const { draft, candidates, connectionCandidates } = request.data || {};
     if (!draft || !Array.isArray(candidates) || candidates.length === 0) {
       // No candidates → nothing to analyze; return empty result without burning quota.
@@ -355,6 +357,7 @@ const CHAT_GENERATION_CONFIG = {
 // has no reliable way to assemble from free-text chat (same fabrication-risk
 // reasoning that deferred the "AI pre-fills the form" feature to a later phase).
 const { TOOL_DECLARATIONS, CHAT_SYSTEM_PROMPT } = require('./chatPrompt');
+const { cleanChatInput } = require('./chatInput');
 
 // Builds the Gemini `contents` array from the transcript + any tool results
 // accumulated so far this turn. Function-call/response turns are appended in
@@ -389,7 +392,11 @@ exports.chatLibrary = onCall(
       throw new HttpsError('unauthenticated', 'Sign-in required.');
     }
     requireCompanyUser(request);
-    const { history, message, toolResults } = request.data || {};
+    await enforceRateLimit(request.auth.uid, 'chatLibrary');
+    let input;
+    try { input = cleanChatInput(request.data, TOOL_DECLARATIONS.map((d) => d.name)); }
+    catch (e) { throw new HttpsError('invalid-argument', e.message); }
+    const { history, message, toolResults } = input;
     if (!message && !(toolResults || []).length) {
       throw new HttpsError('invalid-argument', 'Either message or toolResults must be provided.');
     }
@@ -510,6 +517,7 @@ exports.reindexAgentVectors = onCall(
       throw new HttpsError('unauthenticated', 'Sign-in required.');
     }
     requireCompanyUser(request);
+    await enforceRateLimit(request.auth.uid, 'reindexAgentVectors');
     const { agentId, full } = request.data || {};
 
     // A full sweep re-embeds the entire library, so it is both the expensive
@@ -668,6 +676,8 @@ const RATE_LIMITS = {
   listArchivedAssessments: 60,
   backfillList: 30, backfillSend: 10, backfillMyItems: 60, backfillSubmit: 30, decideReassessment: 30, listAssessmentHistory: 60, getAssessmentEvidence: 60,
   listReassessedAgentIds: 30,
+  // Paid Vertex / Firestore work (2026-12-24). A chat question is up to ~8 calls; a workflow submit reindexes each skill.
+  chatLibrary: 60, analyzeDuplicate: 10, reindexAgentVectors: 60,
   // Library MCP server (2026-12-09): mcpRequest is per token owner; the token callables are human actions.
   mcpRequest: 120, createMcpToken: 10, listMcpTokens: 60, renewMcpToken: 20, revokeMcpToken: 20,
 };
@@ -2552,7 +2562,7 @@ async function runDelayAlerts(slot) {
   }
   const [agentsSnap, tl] = await Promise.all([db.collection('agents').get(), db.doc('config/timeline').get()]);
   const agents = agentsSnap.docs.map(agentFromDoc);
-  const milestones = tl.exists ? (tl.data().milestones || []) : [];
+  const milestones = tl.exists && Array.isArray(tl.data().milestones) ? tl.data().milestones.filter((m) => m && typeof m === 'object') : [];
   const digests = delayRules.buildDigests(agents, { milestones, now: new Date() });
 
   const counts = {};
