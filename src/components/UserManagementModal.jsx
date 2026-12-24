@@ -3,6 +3,7 @@ import { toast } from '../lib/toast';
 import { notifyEvent } from '../lib/notify';
 import { collection, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
+import { getFunctions, httpsCallable } from '../lib/callable';
 import { getDirectoryMeta, syncDirectoryToFirestore } from '../lib/directory';
 import MultiSelect from './MultiSelect';
 import Dropdown from './Dropdown';
@@ -23,7 +24,7 @@ function fmtSyncTime(ts) {
 }
 
 const ROLES = ['user', 'workshop', 'staff', 'approver', 'techCoach', 'committee', 'admin'];
-const ROLE_LABEL = { techCoach: 'Tech Coach' };   // a Tech Coach is an approver whose only area is Talent
+const ROLE_LABEL = { techCoach: 'Tech Coach', disabled: 'Deactivated' };   // a Tech Coach is an approver whose only area is Talent
 
 // This account can never be demoted from admin (firestore.rules enforces
 // this as the real boundary — see the /users/{uid} update rule; this is
@@ -124,6 +125,24 @@ export default function UserManagementModal({ onClose, schema, currentUid }) {
     }
   }
 
+  async function setAccess(u, active) {
+    const who = u.displayName || u.email || u.uid;
+    if (!window.confirm(active
+      ? `เปิดใช้งาน ${who} อีกครั้ง? (MCP token เดิมยังใช้ไม่ได้)`
+      : `ปิดการใช้งาน ${who}? จะถูกตัดออกจากเว็บ และ MCP token / แอปที่เชื่อมไว้ทั้งหมดถูกยกเลิก`)) return;
+    setBusyId(u.uid);
+    setError('');
+    try {
+      await httpsCallable(getFunctions(undefined, 'asia-southeast1'), 'setUserAccess')({ uid: u.uid, active });
+      setDrafts((prev) => { const n = { ...prev }; delete n[u.uid]; return n; });
+      toast(`${active ? 'Reactivated' : 'Deactivated'} · ${who}`);
+    } catch (e) {
+      setError(failMsg(active ? 'เปิดใช้งาน' : 'ปิดการใช้งาน', e));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   const sorted = [...users].sort((a, b) => (a.email || '').localeCompare(b.email || ''));
   const q = search.trim().toLowerCase();
   const roleCounts = sorted.reduce((o, u) => { const r = u.role || 'user'; o[r] = (o[r] || 0) + 1; return o; }, {});
@@ -160,7 +179,7 @@ export default function UserManagementModal({ onClose, schema, currentUid }) {
             aria-label="Filter by role"
           >
             <option value="all">All roles ({users.length})</option>
-            {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r] || r} ({roleCounts[r] || 0})</option>)}
+            {[...ROLES, 'disabled'].map((r) => <option key={r} value={r}>{ROLE_LABEL[r] || r} ({roleCounts[r] || 0})</option>)}
           </select>
           <button className="btn btn-secondary" disabled={dirSyncing} onClick={handleSyncDirectory}>
             {dirSyncing ? 'Syncing…' : 'Sync directory now'}
@@ -188,6 +207,14 @@ export default function UserManagementModal({ onClose, schema, currentUid }) {
                   <strong>{u.displayName || u.email || u.uid}{isSelf && <span> (คุณ)</span>}</strong>
                   <span>{u.email || '—'}</span>
                 </div>
+                {d.role === 'disabled' ? (
+                  <>
+                    <div className="v7-um-ctl"><span className="v7-um-lock">⛔ Deactivated</span></div>
+                    <div className="v7-um-ctl" />
+                    <button type="button" className="v7-btn-primary-sm" disabled={busyId === u.uid} onClick={() => setAccess(u, true)}>Reactivate</button>
+                  </>
+                ) : (
+                  <>
                 <div className="v7-um-ctl">
                   <Dropdown
                     pill="Role"
@@ -219,6 +246,11 @@ export default function UserManagementModal({ onClose, schema, currentUid }) {
                 >
                   {busyId === u.uid ? 'Saving…' : 'Save'}
                 </button>
+                {!isSelf && !isProtected && (
+                  <button type="button" className="v7-um-save-idle" disabled={busyId === u.uid} onClick={() => setAccess(u, false)}>Deactivate</button>
+                )}
+                  </>
+                )}
               </div>
             );
           })}

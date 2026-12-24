@@ -25,14 +25,21 @@ const { createHash } = require('crypto');
 // can sign in via the SDK with the public apiKey. Every callable requires a
 // verified company email. Keep in sync with firestore.rules isSignedIn() and
 // src/lib/firebase.js ALLOWED_EMAIL_DOMAINS.
+const { DISABLED_ROLE, setUserAccess } = require('./userAccess');
+const { isProtectedAdminEmail } = require('./protectedAdmins');
+const { getAuth } = require('firebase-admin/auth');
 const ALLOWED_EMAIL_DOMAINS = ['arise.tech', 'infinitaskt.com'];
-function requireCompanyUser(request) {
+/** Company account that has not been switched off (round 4). Every callable must `await` this. */
+async function requireCompanyUser(request) {
   const token = request.auth?.token;
   if (!token) throw new HttpsError('unauthenticated', 'Sign-in required.');
   const domain = String(token.email || '').toLowerCase().split('@')[1];
   if (token.email_verified !== true || !ALLOWED_EMAIL_DOMAINS.includes(domain)) {
     throw new HttpsError('permission-denied', 'Company account required.');
   }
+  // An ID token stays valid for up to an hour after sign-out is forced, so the role is read on every call.
+  const snap = await db.collection('users').doc(request.auth.uid).get();
+  if (snap.data()?.role === DISABLED_ROLE) throw new HttpsError('permission-denied', 'This account has been deactivated.');
 }
 
 setGlobalOptions({ region: 'asia-southeast1', maxInstances: 5 });
@@ -191,7 +198,7 @@ exports.analyzeDuplicate = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Sign-in required.');
     }
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     await enforceRateLimit(request.auth.uid, 'analyzeDuplicate');
     if (JSON.stringify(request.data || {}).length > 1500000) throw new HttpsError('invalid-argument', 'Request is too large.');
     const { draft, candidates, connectionCandidates } = request.data || {};
@@ -391,7 +398,7 @@ exports.chatLibrary = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Sign-in required.');
     }
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     await enforceRateLimit(request.auth.uid, 'chatLibrary');
     let input;
     try { input = cleanChatInput(request.data, TOOL_DECLARATIONS.map((d) => d.name)); }
@@ -516,7 +523,7 @@ exports.reindexAgentVectors = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Sign-in required.');
     }
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     await enforceRateLimit(request.auth.uid, 'reindexAgentVectors');
     const { agentId, full } = request.data || {};
 
@@ -715,7 +722,7 @@ exports.embedQuery = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Sign-in required.');
     }
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     await enforceRateLimit(request.auth.uid, 'embedQuery');
     const text = String(request.data?.text || '').trim().slice(0, 4000);
     if (!text) {
@@ -793,7 +800,7 @@ exports.recordAgentEvent = onCall(
   { cors: true, timeoutSeconds: 15 },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     const uid = request.auth.uid;
     await enforceRateLimit(uid, 'recordAgentEvent');
 
@@ -829,7 +836,7 @@ exports.submitRating = onCall(
   { cors: true, timeoutSeconds: 20 },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     const uid = request.auth.uid;
     const email = String(request.auth.token?.email || '').toLowerCase();
     await enforceRateLimit(uid, 'submitRating');
@@ -944,7 +951,6 @@ const {
   checkAgentActor, checkMarkReady, checkRenameDecider, checkRenameValue,
   checkVersionHistoryViewer, checkVersionDownload,
 } = require('./agentReadyRules');
-const { isProtectedAdminEmail } = require('./protectedAdmins');
 
 // Who may open the Agent/Skill Usage report. Deliberately its own set: it is
 // broader than checkAgentActor (committee included) and unrelated to upload.
@@ -1107,7 +1113,7 @@ exports.attachEndpointFile = onCall(
       throw new HttpsError('failed-precondition', 'File upload is disabled in the local emulator.');
     }
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     assertOrgEmail(request);
     const uid = request.auth.uid;
     await enforceRateLimit(uid, 'attachEndpointFile');
@@ -1294,7 +1300,7 @@ exports.setEndpointUrl = onCall(
   { cors: true, timeoutSeconds: 60 },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     assertOrgEmail(request);
     const uid = request.auth.uid;
     await enforceRateLimit(uid, 'setEndpointUrl');
@@ -1377,7 +1383,7 @@ exports.getEndpointFile = onCall(
   { cors: true, timeoutSeconds: 60, memory: '512MiB' },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     assertOrgEmail(request);
     await enforceRateLimit(request.auth.uid, 'getEndpointFile');
 
@@ -1450,7 +1456,7 @@ exports.listEndpointVersions = onCall(
   { cors: true, timeoutSeconds: 30 },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     assertOrgEmail(request);
     await enforceRateLimit(request.auth.uid, 'listEndpointVersions');
 
@@ -1567,7 +1573,7 @@ exports.feedbackReport = onCall(
   { cors: true, timeoutSeconds: 60, memory: '512MiB' },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     assertOrgEmail(request);
     await enforceRateLimit(request.auth.uid, 'feedbackReport');
     const includeExternal = EXT.parseIncludeExternal(request.data, HttpsError);
@@ -1604,7 +1610,7 @@ exports.usageReport = onCall(
   { cors: true, timeoutSeconds: 60, memory: '512MiB' },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     assertOrgEmail(request);
     await enforceRateLimit(request.auth.uid, 'usageReport');
     const includeExternal = EXT.parseIncludeExternal(request.data, HttpsError);
@@ -1796,7 +1802,7 @@ exports.markAgentReady = onCall(
   { cors: true, timeoutSeconds: 30 },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     if (!isOrgEmail(request.auth.token?.email)) {
       throw new HttpsError('permission-denied', 'Organisation account required.');
     }
@@ -1869,7 +1875,7 @@ exports.decideRenameRequest = onCall(
   { cors: true, timeoutSeconds: 30 },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     if (!isOrgEmail(request.auth.token?.email)) {
       throw new HttpsError('permission-denied', 'Organisation account required.');
     }
@@ -1998,7 +2004,7 @@ exports.notifyEvent = onCall(
   { cors: true, timeoutSeconds: 60, secrets: [TEAMS_FLOW_URL] },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     if (!isOrgEmail(request.auth.token?.email)) {
       throw new HttpsError('permission-denied', 'Organisation account required.');
     }
@@ -2133,7 +2139,7 @@ exports.claimPendingRoleGrant = onCall(
   { cors: true, timeoutSeconds: 30 },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     const email = request.auth.token?.email;
     if (!isOrgEmail(email)) {
       throw new HttpsError('permission-denied', 'Organisation account required.');
@@ -2222,7 +2228,7 @@ exports.decideLinkSuggestion = onCall(
   { cors: true, timeoutSeconds: 30 },
   async (request) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     assertOrgEmail(request);
     const { skillId, verdict } = request.data || {};
     if (!skillId || !['accepted', 'rejected'].includes(verdict)) {
@@ -2304,7 +2310,7 @@ async function classifyAndStore(targets, all, groups) {
 exports.classifyRoleGroup = onCall(
   { cors: true, timeoutSeconds: 300 },
   async (request) => {
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     const role = await roleGroupCaller(request, ROLE_GROUP_CALLER_ROLES);
     await enforceRateLimit(request.auth.uid, 'classifyRoleGroup');
 
@@ -2344,7 +2350,7 @@ async function loadSdlcCatalog() {
 exports.suggestSdlc = onCall(
   { cors: true, timeoutSeconds: 120 },
   async (request) => {
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     await enforceRateLimit(request.auth.uid, 'suggestSdlc');
     return runSuggest({
       db, ai, request,
@@ -2355,12 +2361,12 @@ exports.suggestSdlc = onCall(
 
 const sdlcReviewDeps = () => ({ HttpsError, serverTimestamp: () => FieldValue.serverTimestamp(), deleteField: () => FieldValue.delete(), loadCatalog: loadSdlcCatalog });
 exports.applySdlcMapping = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
-  requireCompanyUser(request);
+  await requireCompanyUser(request);
   await enforceRateLimit(request.auth.uid, 'applySdlcMapping');
   return runApply({ db, request, deps: sdlcReviewDeps() });
 });
 exports.listSdlcReview = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
-  requireCompanyUser(request);
+  await requireCompanyUser(request);
   await enforceRateLimit(request.auth.uid, 'listSdlcReview');
   return runList({ db, request, deps: sdlcReviewDeps() });
 });
@@ -2374,7 +2380,7 @@ exports.listSdlcReview = onCall({ cors: true, timeoutSeconds: 60 }, async (reque
 exports.manageRoleGroups = onCall(
   { cors: true, timeoutSeconds: 300 },
   async (request) => {
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     await roleGroupCaller(request, ROLE_GROUP_MANAGER_ROLES);
     await enforceRateLimit(request.auth.uid, 'manageRoleGroups');
     const action = request.data || {};
@@ -2450,7 +2456,7 @@ function cleanScreeningConfig(cfg) {
 exports.manageScreeningConfig = onCall(
   { cors: true, timeoutSeconds: 60 },
   async (request) => {
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     await roleGroupCaller(request, ROLE_GROUP_MANAGER_ROLES);
     await enforceRateLimit(request.auth.uid, 'manageScreeningConfig');
     const { action, config } = request.data || {};
@@ -2482,7 +2488,7 @@ const { archiveYear, listArchivedYears, loadArchivedYear } = require('./assessme
 exports.archiveAssessmentYear = onCall(
   { cors: true, timeoutSeconds: 300 },
   async (request) => {
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     await roleGroupCaller(request, ['admin']);
     await enforceRateLimit(request.auth.uid, 'archiveAssessmentYear');
     const year = (request.data || {}).year;
@@ -2499,7 +2505,7 @@ exports.archiveAssessmentYear = onCall(
 exports.listArchivedAssessments = onCall(
   { cors: true, timeoutSeconds: 120 },
   async (request) => {
-    requireCompanyUser(request);
+    await requireCompanyUser(request);
     await roleGroupCaller(request, ['admin']);
     await enforceRateLimit(request.auth.uid, 'listArchivedAssessments');
     const year = (request.data || {}).year;
@@ -2674,7 +2680,7 @@ const { esc, frameHtml } = require('./messageFrame');
 const BF_APP_URL = process.env.CANONICAL_ORIGIN || 'https://wolfy-ai-library.web.app';
 
 async function bfPrep(request, name, allowed) {
-  requireCompanyUser(request);
+  await requireCompanyUser(request);
   const uid = request.auth.uid;
   const email = String(request.auth.token?.email || '').toLowerCase();
   const udoc = (await db.collection('users').doc(uid).get()).data() || {};
@@ -3019,7 +3025,7 @@ const { makeOAuthStore } = require('./skillsMcp/oauthStore');
 
 async function mcpCaller(request, fnName) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
-  requireCompanyUser(request);
+  await requireCompanyUser(request);
   assertOrgEmail(request);
   await enforceRateLimit(request.auth.uid, fnName);
   const user = (await db.collection('users').doc(request.auth.uid).get()).data() || {};
@@ -3203,3 +3209,18 @@ exports.mcpTokenExpiryAlerts = onSchedule(
   },
 );
 if (IS_TEST) delete exports.mcpTokenExpiryAlerts;   // the test site never sends scheduled messages
+
+// ── Deactivate / reactivate an account (2026-12-24, round 4) ─────────
+exports.setUserAccess = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
+  await requireCompanyUser(request);
+  const role = ((await db.collection('users').doc(request.auth.uid).get()).data() || {}).role;
+  if (role !== 'admin') throw new HttpsError('permission-denied', 'Admin only.');
+  const { uid, active } = request.data || {};
+  try {
+    return await setUserAccess({ db, auth: getAuth(adminApp), FieldValue, actorUid: request.auth.uid, targetUid: uid, active, isProtected: isProtectedAdminEmail });
+  } catch (e) {
+    if (['invalid-argument', 'failed-precondition', 'not-found'].includes(e.code)) throw new HttpsError(e.code, e.message);
+    console.error('setUserAccess failed', uid, e.message);
+    throw new HttpsError('internal', 'Could not change access. The role may already be off; try again.');
+  }
+});

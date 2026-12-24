@@ -84,7 +84,7 @@ function makeOAuthStore({ db, FieldValue, now = Date.now }) {
       if (g.revokedAt || g.clientId !== clientId) return INVALID;
       if (r.usedAt) { revoke = r.grantId; return INVALID; }           // replay → the whole grant dies
       const u = await userLookup(g.uid);
-      if (idle(g) || r.expiresAt < now() || !u || !u.role || !isCompanyEmail(u.email || g.email)) { revoke = r.grantId; return INVALID; }
+      if (idle(g) || r.expiresAt < now() || !u || !u.role || u.role === 'disabled' || !isCompanyEmail(u.email || g.email)) { revoke = r.grantId; return INVALID; }
       tx.update(ref, { usedAt: now() });
       tx.update(col('mcpOAuthGrants').doc(r.grantId), { lastUsedAt: now() });
       return issue(tx, { grantId: r.grantId, uid: g.uid, email: g.email, clientId, clientName: g.clientName });

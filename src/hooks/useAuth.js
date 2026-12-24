@@ -112,7 +112,8 @@ export function useAuth() {
             return;
           }
           const data = snap.data();
-          setRole(data?.role || null);
+          // 'disabled' = deactivated by an admin: same as no role.
+          setRole(data?.role && data.role !== 'disabled' ? data.role : null);
           setApproveAreas(Array.isArray(data?.approveAreas) ? data.approveAreas : []);
           setRoleReady(true);
         },
