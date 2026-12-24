@@ -17,6 +17,7 @@ import IncludeExternalToggle from './IncludeExternalToggle';
 import ExternalPill from './ExternalPill';
 import { useIncludeExternal } from '../hooks/useIncludeExternal.jsx';
 import { countable, splitCount, isExternal } from '../lib/external';
+import { cleanMilestones } from '../lib/configClean';
 
 const DAY = 864e5;
 
@@ -76,7 +77,7 @@ export default function DashboardTab({ agents: rawAgents = [], onAgentClick }) {
   // Milestones only feed autoFitRange — same axis start as the Timeline page.
   useEffect(() => {
     const unsub = onSnapshot(doc(db, 'config', 'timeline'), (snap) => {
-      setMilestones(snap.exists() ? (snap.data().milestones || []) : []);
+      setMilestones(snap.exists() ? cleanMilestones(snap.data().milestones) : []);
     }, () => setMilestones([]));
     return unsub;
   }, []);

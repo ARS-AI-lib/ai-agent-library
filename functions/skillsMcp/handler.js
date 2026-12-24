@@ -270,6 +270,9 @@ function makeHandler({ db, FieldValue, enforceRateLimit, ds, origin, oauth }) {
       const last = tokenDoc.lastUsedAt?.toMillis ? tokenDoc.lastUsedAt.toMillis() : 0;
       if (Date.now() - last > 3600e3) tokenRef.update({ lastUsedAt: FieldValue.serverTimestamp() }).catch(() => {});
 
+      // One request, one call: a JSON-RPC batch would run many tools for one unit of quota.
+      if (Array.isArray(req.body)) return json(400, { error: 'Batched requests are not supported.' });
+
       const server = buildServer(ds, { uid: tokenDoc.uid, email: tokenDoc.email, tokenHash: hash, grantId: tokenDoc.kind === 'oauth' ? tokenDoc.grantId : null, clientName: tokenDoc.label || 'AI tool' }, origin);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on('close', () => { transport.close().catch(() => {}); server.close().catch(() => {}); });

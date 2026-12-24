@@ -9,6 +9,7 @@ import {
   TL_ST, toTimelineItem, timelineStatus, autoFitRange, monthTicks,
   inAnyMilestone, toDate, startOfToday,
 } from '../lib/timeline';
+import { cleanMilestones } from '../lib/configClean';
 import { uniq, fmtDate } from '../lib/agentUtils';
 import { agentStatus, ST_DEF, progressBucket } from '../lib/status';
 import { getType, getTier, TIER_DEF, isInternalOrExternal } from '../lib/tier';
@@ -66,7 +67,7 @@ export default function TimelinePage() {
   }, [role]);
 
   const viewers = useMemo(() => (config?.viewers || []).map((e) => (e || '').toLowerCase()), [config]);
-  const milestones = useMemo(() => config?.milestones || [], [config]);
+  const milestones = useMemo(() => cleanMilestones(config?.milestones), [config]);
   const canView = !!user && viewers.includes((user.email || '').toLowerCase());
 
   const items = useMemo(() => agents.map(toTimelineItem), [agents]);
