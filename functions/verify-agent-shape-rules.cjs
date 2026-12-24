@@ -73,8 +73,8 @@ async function connect(key, email) {
   const seed = (id, x = {}) => adb.collection('agents').doc(id).set({ agentName: id, description: 'd', creatorEmails: [who.usr.email], createdBy: 'csv', creator: 'U', approvalStatus: 'approved',
     aiAgent: true, skillMd: false, devProgress: 20, coreAbility: 'x', relatedRole: 'y', sdlcStage: 'Build', useCase: 'U', sdlcProcessMapping: '2.2 X', launchDate: '1/2/2026', ...x });
   const upd = (id, patch, u = who.usr) => fsdk.updateDoc(fsdk.doc(u.db, 'agents', id), { ...patch, updatedAt: fsdk.serverTimestamp() });
-  await seed('leg'); await seed('live', { deploymentStatus: 'approved', devProgress: 100 }); await seed('pend', { approvalStatus: 'pending', createdBy: who.usr.uid });
-  await seed('req', { deploymentStatus: 'requested', devProgress: 95, screening: { deployAt: new Date() } }); await seed('dep');
+  await seed('leg'); await seed('live', { deploymentStatus: 'approved', devProgress: 100 }); await seed('pend', { approvalStatus: 'pending', createdBy: who.usr.uid, approveArea: ['QA'] });
+  await seed('req', { deploymentStatus: 'requested', devProgress: 95, screening: { deployAt: new Date() }, creatorEmails: ['x@arise.tech'], approveArea: ['QA'] }); await seed('dep');
   await denied('F5 exploit: owner sets description to a map', upd('leg', { description: { a: 1 } }));
   await denied('F5 exploit after go-live', upd('live', { description: { a: 1 } }));
   await denied('agentName as map', upd('leg', { agentName: { a: 1 } }));
@@ -96,7 +96,8 @@ async function connect(key, email) {
   await allowed('childSkillIds edit', upd('leg', { childSkillIds: ['c0'] }));
   await allowed('deploy request', upd('dep', { devProgress: 95, deploymentStatus: 'requested', deployRequestedBy: who.usr.uid, deployRequestedAt: now, deployChecklist: { tier: 'T2', checked: [], at: now }, screening: { v: 2, answers: {}, deployAt: now } }));
   await allowed('deploy decision', upd('req', { deploymentStatus: 'approved', deployDecidedBy: who.apr.uid, deployDecidedAt: now }, who.apr));
-  await allowed('approve', upd('pend', { approvalStatus: 'approved', approvedBy: who.apr.uid }, who.apr));
+  await seed('pend2', { approvalStatus: 'pending', creatorEmails: ['x@arise.tech'], approveArea: ['QA'] });
+  await allowed('approve', upd('pend2', { approvalStatus: 'approved', approvedBy: who.apr.uid }, who.apr));
   await allowed('archive by staff', upd('live', { archived: true, archivedAt: now, archivedBy: who.stf.uid, archiveReason: 'r' }, who.stf));
   await allowed('description after go-live (last branch)', upd('live', { description: 'touch-up' }));
   await seed('live2', { deploymentStatus: 'approved', devProgress: 100, createdBy: who.usr.uid, creatorEmails: ['x@arise.tech'] });

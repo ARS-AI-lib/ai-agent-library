@@ -32,7 +32,7 @@ const mine = loadEsm('mySubmissions.js', {
 });
 const pq = loadEsm('pendingQueue.js', {
   agentApproveAreas: areas.agentApproveAreas,
-  isPairedSubSkill: utils.isPairedSubSkill,
+  isPairedSubSkill: utils.isPairedSubSkill, pairedSubSkills: utils.pairedSubSkills,
   canDecideRename: utils.canDecideRename, ...TALENT,
 });
 const I = loadEsm('inbox.js', {

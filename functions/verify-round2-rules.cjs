@@ -57,6 +57,7 @@ async function connect(key, email) {
   await denied('profile as admin', fsdk.setDoc(me, prof({ role: 'admin' })));
   await allowed('normal first sign-in', fsdk.setDoc(me, prof()));
 
+  await adb.doc('agents/a1').set({ agentName: 'Old', createdBy: u.uid, creatorEmails: [u.email] });
   const rr = (x = {}) => fsdk.addDoc(fsdk.collection(u.db, 'renameRequests'), { agentId: 'a1', currentName: 'Old', requestedName: 'New', status: 'pending', createdBy: u.uid, createdByEmail: u.email, createdAt: fsdk.serverTimestamp(), ...x });
   await allowed('normal rename request', rr());
   await denied('rename request with an extra field', rr({ junk: 'x' }));

@@ -61,6 +61,16 @@ service cloud.firestore {
         && 'Talent' in resource.data.get('approveArea', [])
         && !(userRole() in ['techCoach', 'committee', 'admin']);
     }
+    // Who may approve / deploy-decide an item (2026-12-24, round 3). Admin has its own branch. Committee: any item
+    // except their own. Approver / Tech Coach: an item in one of their Approve Areas (stored), never their own.
+    function mayDecide() {
+      return isSignedIn() && userRole() in ['approver', 'techCoach', 'committee']
+        && resource.data.get('createdBy', '') != request.auth.uid
+        && !(resource.data.get('creatorEmails', []) is list && request.auth.token.email in resource.data.get('creatorEmails', []))
+        && (userRole() == 'committee'
+            || (resource.data.get('approveArea', []) is list
+                && resource.data.get('approveArea', []).hasAny(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('approveAreas', []))));
+    }
     function isWorkshopOrAbove() {
       return isSignedIn() && userRole() in ['workshop', 'staff', 'committee', 'admin'];
     }
@@ -235,6 +245,10 @@ service cloud.firestore {
         // rejectedAt) so the creator knows why — approve simply omits them.
         || (isApproverOrAbove() && !talentBlocked()
             && affectedKeys().hasOnly(['approvalStatus', 'approvedBy', 'updatedAt', 'rejectionReason', 'rejectedBy', 'rejectedAt'])
+            && mayDecide()
+            && resource.data.get('approvalStatus', 'pending') == 'pending'
+            && (!affectedKeys().hasAny(['approvedBy']) || next().approvedBy == request.auth.uid)
+            && (!affectedKeys().hasAny(['rejectedBy']) || next().rejectedBy == request.auth.uid)
             && next().get('approvedBy', '') is string && next().get('rejectionReason', '') is string)
         // Self-withdraw: creator can reject (never approve) their OWN
         // still-pending idea — covers the base "user" tier's "reject idea
@@ -362,6 +376,8 @@ service cloud.firestore {
         // new-entry approve/reject action above).
         || (isApproverOrAbove() && !talentBlocked()
             && affectedKeys().hasOnly(['deploymentStatus', 'deployDecidedBy', 'deployDecidedAt', 'updatedAt'])
+            && mayDecide()
+            && next().get('deployDecidedBy', '') == request.auth.uid
             && resource.data.get('deploymentStatus', 'none') == 'requested'
             && request.resource.data.deploymentStatus in ['approved', 'rejected']
             // 2026-11-27: approving needs a completed assessment on the doc (rejecting never does).
@@ -458,7 +474,9 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.agentId is string && request.resource.data.agentId.size() <= 200
         && request.resource.data.requestedName is string && request.resource.data.requestedName.size() <= 300
-        && request.resource.data.get('currentName', '') is string && request.resource.data.get('currentName', '').size() <= 300;
+        // Only someone on the item may ask, and the request must name the item it really changes (round 3).
+        && isOwnerCreatorOrApprover(get(/databases/$(database)/documents/agents/$(request.resource.data.agentId)).data)
+        && request.resource.data.get('currentName', '') == get(/databases/$(database)/documents/agents/$(request.resource.data.agentId)).data.get('agentName', '');
       allow update: if false;
       allow delete: if isAdmin();
     }
@@ -631,6 +649,14 @@ service cloud.firestore {
         // archive guard, and stay small.
         && request.resource.data.year in [request.time.year(), request.time.year() + 1]
         && request.resource.data.answers.size() <= 60
+        && request.resource.data.get('approveArea', []) is list
+        && request.resource.data.get('agentName', '') is string && request.resource.data.get('owner', '') is string
+        // A record exists only for the step it belongs to: registration (still pending) or a filed deploy request.
+        && (isAdmin()
+            || (request.resource.data.stage == 'pre'
+                && get(/databases/$(database)/documents/agents/$(request.resource.data.agentId)).data.get('approvalStatus', '') == 'pending')
+            || (request.resource.data.stage == 'deploy'
+                && get(/databases/$(database)/documents/agents/$(request.resource.data.agentId)).data.get('deploymentStatus', '') == 'requested'))
         && (isAdmin() || isOwnerCreatorOrApprover(get(/databases/$(database)/documents/agents/$(request.resource.data.agentId)).data));
       allow update, delete: if false;
     }
