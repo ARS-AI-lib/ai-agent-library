@@ -7,7 +7,7 @@ const { z } = require('zod');
 const { hashToken, looksLikeToken, checkToken } = require('./tokenRules');
 const OAuth = require('./oauthRules');
 const { newRequestId, installGate, auditRow } = require('./stepUpRules');
-const { TARGET_KEYS, inspectSkillPackage, installInstructions, isInstallable, markerFile, zipPackage, inlineOk, updateStatus, DOWNLOAD_TTL_MS } = require('./installRules');
+const { TARGET_KEYS, inspectSkillPackage, installInstructions, isInstallable, safeAgentId, fileKey, sameFile, markerFile, zipPackage, inlineOk, updateStatus, DOWNLOAD_TTL_MS } = require('./installRules');
 
 const text = (obj) => ({ content: [{ type: 'text', text: typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2) }] });
 const fail = (msg) => ({ isError: true, content: [{ type: 'text', text: msg }] });
@@ -101,6 +101,7 @@ function buildServer(ds, user, origin) {
     description: 'Start installing a library skill for the user. This does NOT return files yet: it returns an approval link the user must open and approve in their browser (company sign-in). After they confirm, call get_install_files with the returned requestId.',
     inputSchema: { id: z.string().min(1).max(200), tool: z.enum(TARGET_KEYS).describe('The AI tool the user is running') },
   }, async ({ id, tool }) => {
+    if (!safeAgentId(id)) return fail('This skill cannot be installed: its Library id is not valid.');
     const agent = await ds.getAgent(id);
     const ok = isInstallable(agent);
     if (!ok.ok) { await audit('install_request', { agentId: id, outcome: 'fail', result: `ติดตั้งไม่ได้: ${ok.reason}` }); return fail(`This skill cannot be installed: ${ok.reason}.`); }
@@ -109,7 +110,7 @@ function buildServer(ds, user, origin) {
     catch (e) { await audit('install_request', { agentId: id, outcome: 'fail', result: 'อ่านแพ็กเกจไม่ได้' }); return fail(`The skill package could not be read: ${e.message}.`); }
     if (!pkg.ok) { await audit('install_request', { agentId: id, outcome: 'fail', result: `ติดตั้งไม่ได้: ${pkg.reason}` }); return fail(`This skill cannot be installed: ${pkg.reason}.`); }
     const version = agent.endpointFileVersion || 1;
-    const r = await ds.createOrReuseInstallRequest({ agentId: id, user, clientName: user.clientName, tool, newId: newRequestId });
+    const r = await ds.createOrReuseInstallRequest({ agentId: id, fileKey: fileKey(agent), user, clientName: user.clientName, tool, newId: newRequestId });
     if (!r.reused) await audit('install_request', { agentId: id, requestId: r.requestId, outcome: 'pending', result: pkg.name });
     const approveUrl = `${origin}/install/approve?r=${r.requestId}`;
     return text({
@@ -135,13 +136,14 @@ function buildServer(ds, user, origin) {
     const agent = await ds.getAgent(mine.agentId);
     const ok = isInstallable(agent);
     if (!ok.ok) { await refuse(`ติดตั้งไม่ได้: ${ok.reason}`); return fail(`This skill cannot be installed: ${ok.reason}.`); }
+    if (!sameFile(mine, agent)) { await refuse('ไฟล์ถูกเปลี่ยนหลังขอติดตั้ง'); return fail('The skill file changed after the user was asked. Call install_skill again so they can approve the new version.'); }
     let pkg;
     try { pkg = inspectSkillPackage(await ds.readFile(agent.endpointFile.storagePath), ok.ext); }
     catch (e) { await refuse('อ่านแพ็กเกจไม่ได้'); return fail(`The skill package could not be read: ${e.message}.`); }
     if (!pkg.ok) { await refuse(`ติดตั้งไม่ได้: ${pkg.reason}`); return fail(`This skill cannot be installed: ${pkg.reason}.`); }
     const version = agent.endpointFileVersion || 1;
     const files = [...pkg.files, markerFile(mine.agentId, version)];
-    const ticket = await ds.createDownloadTicket(mine.agentId, user.uid, DOWNLOAD_TTL_MS, user.tokenHash, user.grantId);
+    const ticket = await ds.createDownloadTicket(mine.agentId, user.uid, DOWNLOAD_TTL_MS, user.tokenHash, user.grantId, fileKey(agent));
     const url = `${origin}/mcp/download/${ticket}`;
     await audit('install_files', { agentId: mine.agentId, requestId, outcome: 'ok', result: `v${version}` });
     const inline = inlineOk(files);
@@ -189,6 +191,7 @@ async function serveDownload({ ds, db, oauth }, ticket, res, json) {
   const agent = await ds.getAgent(t.agentId);
   const ok = isInstallable(agent);
   if (!ok.ok) { await auditDl('download_refused', `ติดตั้งไม่ได้: ${ok.reason}`); return json(410, { error: `This skill cannot be installed: ${ok.reason}.` }); }
+  if (!sameFile(t, agent)) { await auditDl('download_refused', 'ไฟล์ถูกเปลี่ยนหลังออกลิงก์'); return json(410, { error: 'The skill file changed after this link was made. Run install_skill again.' }); }
   const pkg = inspectSkillPackage(await ds.readFile(agent.endpointFile.storagePath), ok.ext);
   if (!pkg.ok) { await auditDl('download_refused', `ติดตั้งไม่ได้: ${pkg.reason}`); return json(410, { error: `This skill cannot be installed: ${pkg.reason}.` }); }
   const zip = zipPackage([...pkg.files, markerFile(t.agentId, agent.endpointFileVersion || 1)]);

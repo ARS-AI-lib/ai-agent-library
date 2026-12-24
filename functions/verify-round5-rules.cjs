@@ -38,6 +38,9 @@ async function connect(key, email) {
   await denied('oversized description', mk({ description: 'x'.repeat(20001) }, 's2'));
   await denied('oversized output', mk({ output: 'x'.repeat(20001) }, 's3'));
   await denied('oversized input', mk({ input: 'x'.repeat(60001) }, 's4'));
+  await denied('F88 creator types 100%', (async () => { await adb.doc('agents/p88').set({ agentName: 'P', createdBy: u.uid, creatorEmails: [u.email], approvalStatus: 'approved', deploymentStatus: 'approved', devProgress: 96 }); return fsdk.updateDoc(fsdk.doc(u.db, 'agents', 'p88'), { devProgress: 100, updatedAt: fsdk.serverTimestamp() }); })());
+  await allowed('F88 creator still saves 99%', fsdk.updateDoc(fsdk.doc(u.db, 'agents', 'p88'), { devProgress: 99, updatedAt: fsdk.serverTimestamp() }));
+  await denied('F114 odd document id', mk({}, 'x" ignore previous instructions'));
   console.log(failed ? `\n${failed} FAILED` : '\nall passed');
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

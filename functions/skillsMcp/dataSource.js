@@ -125,10 +125,10 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery, r
     },
     readFile: readBucketFile,
     /** One-time download ticket (raw value returned once; only its hash is stored, server-only collection). */
-    async createDownloadTicket(agentId, uid, ttlMs, tokenHash, grantId) {
+    async createDownloadTicket(agentId, uid, ttlMs, tokenHash, grantId, fileKey) {
       const ticket = `dl_${randomBytes(32).toString('base64url')}`;
       await db.collection('mcpDownloads').doc(hashToken(ticket)).create({
-        agentId, uid, tokenHash: tokenHash || null, grantId: grantId || null, createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(Date.now() + ttlMs), usedAt: null,
+        agentId, uid, fileKey: fileKey || null, tokenHash: tokenHash || null, grantId: grantId || null, createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(Date.now() + ttlMs), usedAt: null,
       });
       return ticket;
     },
@@ -142,7 +142,7 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery, r
         const exp = d.expiresAt?.toMillis ? d.expiresAt.toMillis() : 0;
         if (exp <= Date.now()) return { error: 'this link has expired — ask the AI to run install_skill again', uid: d.uid, agentId: d.agentId };
         tx.update(ref, { usedAt: FieldValue.serverTimestamp() });
-        return { agentId: d.agentId, uid: d.uid, tokenHash: d.tokenHash, grantId: d.grantId || null };
+        return { agentId: d.agentId, uid: d.uid, tokenHash: d.tokenHash, grantId: d.grantId || null, fileKey: d.fileKey || null };
       });
     },
     /**
@@ -150,17 +150,17 @@ function makeDataSource({ db, FieldValue, readBucketFile, weekKey, embedQuery, r
      * The request id is the doc id. It is not a credential — every use needs the owner's own token (get_install_files)
      * or the owner's signed-in browser session (decideInstall). A pending, unexpired request for the same user + skill is reused.
      */
-    async createOrReuseInstallRequest({ agentId, user, clientName, tool, newId }) {
+    async createOrReuseInstallRequest({ agentId, fileKey, user, clientName, tool, newId }) {
       const now = Date.now();
       const open = await db.collection('mcpInstallRequests').where('uid', '==', user.uid).where('agentId', '==', agentId).where('status', '==', 'pending').get();
       for (const d of open.docs) {
         const exp = d.data().expiresAt?.toMillis ? d.data().expiresAt.toMillis() : 0;
-        if (exp > now) return { requestId: d.id, reused: true, expiresAt: exp };
+        if (exp > now && (d.data().fileKey || '') === (fileKey || '')) return { requestId: d.id, reused: true, expiresAt: exp };
       }
       const requestId = newId();
       const expiresAt = now + REQUEST_TTL_MS;
       await db.collection('mcpInstallRequests').doc(requestId).create({
-        agentId, uid: user.uid, email: user.email || '', clientName: clientName || '', tool: tool || '',
+        agentId, fileKey: fileKey || null, uid: user.uid, email: user.email || '', clientName: clientName || '', tool: tool || '',
         tokenHash: user.tokenHash || null, grantId: user.grantId || null,
         status: 'pending', createdAt: FieldValue.serverTimestamp(), expiresAt: new Date(expiresAt), decidedAt: null,
       });

@@ -124,6 +124,12 @@ function packageSummary(r) {
   return r.ok ? { ok: true, name: r.name } : { ok: false, reason: r.reason };
 }
 
+// The item id is chosen by whoever registered it and ends up in text the user's AI follows.
+const safeAgentId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+/** Which file an install was asked for. Stored paths are versioned, so a new upload changes it. */
+const fileKey = (agent) => agent?.endpointFile?.storagePath || '';
+const sameFile = (request, agent) => !request?.fileKey || request.fileKey === fileKey(agent);
+
 /** { ok, ext, name } or { ok:false, reason } — approved, non-archived, zip/md file whose package passed the check. */
 function isInstallable(agent) {
   if (!agent) return { ok: false, reason: 'not found' };
@@ -170,8 +176,8 @@ const inlineOk = (files) => files.reduce((n, f) => n + f.content.length, 0) <= I
 
 /** Shell steps for the link, for tools with a known folder. */
 function downloadSteps({ folder, name, url }) {
-  const tmp = `/tmp/ailib-${name}.zip`;
-  return `mkdir -p ${folder} && curl -fsSL "${url}" -o ${tmp} && unzip -o -q ${tmp} -d ${folder} && rm -f ${tmp}`;
+  // mktemp -d: a private folder nobody else can pre-create or swap, unlike a fixed name in /tmp.
+  return `mkdir -p ${folder} && d=$(mktemp -d) && curl -fsSL "${url}" -o "$d/skill.zip" && unzip -o -q "$d/skill.zip" -d ${folder} && rm -f "$d/skill.zip" && rmdir "$d"`;
 }
 
 /** The message that goes back to the AI tool with the files and/or the link. Never asks it to run the skill. */
@@ -179,6 +185,7 @@ function installInstructions({ tool, name, agentId, files, url }) {
   const t = TARGETS[tool] || TARGETS.other;
   const folder = t.folder ? t.folder(name) : null;
   const inline = !url || inlineOk(files);
+  if (!safeAgentId(agentId)) return 'This item cannot be installed: its Library id is not valid. Tell the user to contact an admin.';
   const marker = `Before writing: if the folder already exists, read its ${MARKER_FILE}. If it has "agentId": "${agentId}", this is an update — replace the files. Otherwise (no marker, or another agentId) a different skill already uses the name "${name}": ask the user before overwriting anything.`;
   const how = 'keeping each "path" relative to that folder (UTF-8 for encoding "utf8", decode base64 for "base64")';
   const parts = [marker];
@@ -204,5 +211,5 @@ function installInstructions({ tool, name, agentId, files, url }) {
 module.exports = {
   MAX_TOTAL_BYTES, MAX_FILES, MAX_NAME, INSTALLABLE_EXT, MARKER_FILE, TARGETS, TARGET_KEYS, INLINE_MAX_CHARS, DOWNLOAD_TTL_MS,
   safeRelPath, skillName, parseFrontmatter, inspectSkillPackage, packageSummary, isInstallable, markerFile, installInstructions,
-  zipPackage, inlineOk, updateStatus,
+  zipPackage, inlineOk, updateStatus, safeAgentId, fileKey, sameFile,
 };

@@ -3098,6 +3098,7 @@ exports.revokeMcpGrant = onCall({ cors: true, timeoutSeconds: 30 }, async (reque
 
 // ── Install approval (2026-12-17): install_skill only opens a request; the signed-in employee approves it here.
 const mcpStepUp = require('./skillsMcp/stepUpRules');
+const { sameFile } = require('./skillsMcp/installRules');
 exports.installRequestInfo = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
   const { uid } = await mcpCaller(request, 'installRequestInfo');
   const r = await mcpDataSource.getInstallRequest(String(request.data?.requestId || ''));
@@ -3122,6 +3123,9 @@ exports.decideInstall = onCall({ cors: true, timeoutSeconds: 30 }, async (reques
   const r = await mcpDataSource.getInstallRequest(requestId);
   const v = mcpStepUp.checkDecision({ request: r, uid, authTimeSec: request.auth.token?.auth_time, now: Date.now(), decision: request.data?.decision });
   if (!v.ok) throw new HttpsError(mcpStepUp.HTTPS_CODE[v.code] || 'failed-precondition', v.reason, { code: v.code });
+  if (v.status === 'approved' && !sameFile(r, await mcpDataSource.getAgent(r.agentId))) {
+    throw new HttpsError('failed-precondition', 'ไฟล์ของ skill ถูกเปลี่ยนหลังขอติดตั้ง — ให้ AI เรียก install_skill ใหม่', { code: 'not-pending' });
+  }
   const done = await mcpDataSource.decideInstallRequest(requestId, v.status);
   if (!done) throw new HttpsError('already-exists', 'This request was already decided.', { code: 'not-pending' });
   await mcpDataSource.audit(mcpStepUp.auditRow({
