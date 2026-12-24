@@ -109,7 +109,7 @@ function check(label, got, want) {
     'deploy.approved': [{ ...approved, deploymentStatus: 'approved' }, {}],
     'deploy.rejected': [{ ...approved, deploymentStatus: 'rejected' }, {}],
     'agent.archived': [{ ...approved, archived: true, archiveReason: 'รวมกับตัวอื่นแล้ว' }, {}],
-    'agent.ready': [{ ...approved, devProgress: 100 }, {}],
+    'agent.ready': [{ ...approved, devProgress: 100, readyMarkedAt: new Date() }, {}],
     'rename.requested': [rr, { agent: parent }],
     'rename.decided': [{ ...rr, status: 'approved', appliedName: rr.requestedName, childrenUpdated: children.length }, { agent: parent }],
     'user.roleChanged': [{ ...users.find((u) => u.role === 'approver') }, {}],
@@ -171,7 +171,7 @@ function check(label, got, want) {
   check('the uploader (case-insensitive) is excluded',
     !!fuActor && !fuActor.to.includes(actor.toLowerCase()) && fuActor.to.length === want.size - 1, true);
   check('excludeActor does NOT leak into other events (agent.ready keeps the creator)',
-    buildNotification({ type: 'agent.ready', doc: { ...fa, devProgress: 100 }, agent: fa, users, actorEmail: actor }).to.includes(actor.toLowerCase()), true);
+    buildNotification({ type: 'agent.ready', doc: { ...fa, devProgress: 100, readyMarkedAt: new Date() }, agent: fa, users, actorEmail: actor }).to.includes(actor.toLowerCase()), true);
 
   const ov = ['override@arise.tech'];
   const fuOv = buildNotification({ type: 'file.updated', doc: fresh(fa), agent: fresh(fa), users, approverOverride: ov });

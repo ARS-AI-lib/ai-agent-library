@@ -28,7 +28,7 @@ function safeRelPath(p) {
   const s = String(p || '').replace(/^\.\/+/, '');
   if (!s || s.startsWith('/') || /^[A-Za-z]:/.test(s) || s.includes('\\') || s.includes('\0')) return null;
   const parts = s.split('/');
-  if (parts.some((x) => x === '..' || x === '')) return null;
+  if (parts.some((x) => x === '..' || x === '' || x === '__proto__' || x === 'constructor' || x === 'prototype')) return null;
   return parts.join('/');
 }
 

@@ -39,22 +39,23 @@ function jaccard(a, b) {
   return inter / (ta.size + tb.size - inter);
 }
 
+// Edit distance is quadratic and library text is written by users: compare at most this much, two rows of memory.
+const LEV_MAX_CHARS = 400;
 function levenshtein(a, b) {
-  const m = a.length;
-  const n = b.length;
-  const dp = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = a[i - 1] === b[j - 1] ? prev[j - 1] : 1 + Math.min(prev[j - 1], prev[j], row[j - 1]);
     }
+    prev = row;
   }
-  return dp[m][n];
+  return prev[b.length];
 }
 
 function levSim(a, b) {
-  const na = norm(a);
-  const nb = norm(b);
+  const na = norm(a).slice(0, LEV_MAX_CHARS);
+  const nb = norm(b).slice(0, LEV_MAX_CHARS);
   if (!na || !nb) return 0;
   if (na === nb) return 100;
   const ml = Math.max(na.length, nb.length);

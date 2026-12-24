@@ -907,7 +907,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
               <div className="queue-meta">
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 10px' }}>
                   <span>Requested by: <strong style={{ color: 'var(--tx2)', fontWeight: 600 }}>{r.requestedBy || '—'}</strong></span>
-                  <span>Previous: <strong style={{ color: 'var(--tx2)', fontWeight: 600 }}>Not pass{(r.previous?.reasons || []).length ? ` (${r.previous.reasons.join(', ')})` : ''}</strong></span>
+                  <span>Previous: <strong style={{ color: 'var(--tx2)', fontWeight: 600 }}>Not pass{Array.isArray(r.previous?.reasons) && r.previous.reasons.length ? ` (${r.previous.reasons.map(String).join(', ')})` : ''}</strong></span>
                   <span>Request: <strong style={{ color: 'var(--tx2)', fontWeight: 600 }}>re-take the assessment</strong></span>
                 </div>
               </div>

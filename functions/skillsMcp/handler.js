@@ -164,7 +164,7 @@ async function serveDownload({ ds, db, oauth }, ticket, res, json) {
   const t = await ds.consumeDownloadTicket(ticket);
   if (t.error) {
     // A reused / expired / unknown link is worth a row too (uid + skill are kept when the ticket exists).
-    if (ds.audit) { try { await ds.audit(auditRow({ action: 'download_refused', uid: t.uid, agentId: t.agentId, outcome: 'fail', result: t.error })); } catch (e) { console.error('mcp audit failed:', e?.message); } }
+    if (ds.audit && t.uid) { try { await ds.audit(auditRow({ action: 'download_refused', uid: t.uid, agentId: t.agentId, outcome: 'fail', result: t.error })); } catch (e) { console.error('mcp audit failed:', e?.message); } }
     return json(410, { error: t.error });
   }
   const auditDl = async (action, result) => {
@@ -210,6 +210,7 @@ async function serveOAuth({ oauth, origin }, req, res, json, path) {
   if (req.method === 'POST' && path === '/oauth/register') {
     const v = OAuth.validateRegistration(req.body);
     if (!v.ok) { json(400, { error: v.error, error_description: 'redirect_uris must be localhost or an approved AI tool callback' }); return true; }
+    if (!(await oauth.allowRegistration(req.ip || String(req.headers['x-forwarded-for'] || '').split(',')[0]))) return json(429, { error: 'temporarily_unavailable' });
     const { clientId } = await oauth.registerClient({ name: v.name, redirectUris: v.redirectUris });
     json(201, { client_id: clientId, client_name: v.name, redirect_uris: v.redirectUris, token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] });
     return true;

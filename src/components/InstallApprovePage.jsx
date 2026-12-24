@@ -78,6 +78,8 @@ export default function InstallApprovePage() {
       <h2>Approve skill install</h2>
       <p className="fdl-mu">
         <b>{info.libraryName}</b>{info.skillName ? ` (${info.skillName})` : ''} · เวอร์ชัน {info.version}<br />
+        ทีมเจ้าของ <b>{info.owner || '—'}</b> · อัปโหลดไฟล์โดย <b>{info.uploadedBy || '—'}</b>{info.uploadedAt ? ` เมื่อ ${new Date(info.uploadedAt).toLocaleDateString('th-TH')}` : ''}<br />
+        {info.sameName && <><b>⚠️ มีรายการอื่นใช้ชื่อเดียวกัน — ตรวจเจ้าของให้แน่ใจก่อนอนุญาต</b><br /></>}
         ขอติดตั้งผ่านเครื่องมือ AI <b>{info.clientName}</b> (ชื่อที่เครื่องมือแจ้งมาเอง) ในนามของ <b>{user.email}</b><br />
         กดอนุมัติเฉพาะเมื่อคุณเป็นคนสั่งให้ AI ติดตั้ง Skill นี้เอง
       </p>

@@ -16,9 +16,9 @@ ok(!JSON.stringify(card.body).includes('web.app'), 'app URL line replaced by the
 ok(card.actions[0].url === 'https://wolfy-ai-library.web.app/?agent=AG1', 'decision event deep-links to the agent');
 const pend = M.buildTeamsCard(N.buildNotification({ type: 'agent.pending', doc: { ...base, approvalStatus: 'pending' }, agent: base, users }));
 ok(pend.actions[0].url.endsWith('/?view=pending'), 'approver events open the pending queue');
-const ready = M.buildTeamsCard(N.buildNotification({ type: 'agent.ready', doc: { ...base, devProgress: 100, endpoint: 'https://x.example/bot' }, agent: base, users }));
+const ready = M.buildTeamsCard(N.buildNotification({ type: 'agent.ready', doc: { ...base, devProgress: 100, approvalStatus: 'approved', readyMarkedAt: new Date(), endpoint: 'https://x.example/bot' }, agent: base, users }));
 ok(ready.actions[1]?.title === 'Open endpoint' && ready.actions[1].url === 'https://x.example/bot', 'Ready to Use gets an Open Endpoint button');
-const readyNoUrl = M.buildTeamsCard(N.buildNotification({ type: 'agent.ready', doc: { ...base, devProgress: 100, endpoint: 'ติดต่อทีม' }, agent: base, users }));
+const readyNoUrl = M.buildTeamsCard(N.buildNotification({ type: 'agent.ready', doc: { ...base, devProgress: 100, approvalStatus: 'approved', readyMarkedAt: new Date(), endpoint: 'ติดต่อทีม' }, agent: base, users }));
 ok(readyNoUrl.actions.length === 1, 'non-URL endpoint gets no button');
 
 const s = M.splitTeamsRecipients(['a@arise.tech', 'B@Arise.Tech', 'c@krungthai.com', 'bad'], ['arise.tech']);
@@ -32,7 +32,7 @@ const ag = { id: 'AG2', agentName: 'Y', creatorEmails: ['maker@infinitaskt.com']
 const ov = ['tinnapat.p@arise.tech'];
 ok(N.buildNotification({ type: 'agent.pending', doc: { ...ag, approvalStatus: 'pending' }, agent: ag, users: users2, approverOverride: ov }).to.join() === 'tinnapat.p@arise.tech', 'approver event → override only');
 ok(N.buildNotification({ type: 'agent.approved', doc: { ...ag, approvalStatus: 'approved' }, agent: ag, users: users2, approverOverride: ov }).to.join() === 'maker@infinitaskt.com', 'creator event → real creator');
-ok(N.buildNotification({ type: 'agent.ready', doc: ag, agent: ag, users: users2, approverOverride: ov }).to.sort().join() === 'maker@infinitaskt.com,tinnapat.p@arise.tech', 'mixed event → creator + override (no real approvers)');
+ok(N.buildNotification({ type: 'agent.ready', doc: ag.devProgress === 100 ? { ...ag, approvalStatus: 'approved', readyMarkedAt: new Date() } : ag, agent: ag, users: users2, approverOverride: ov }).to.sort().join() === 'maker@infinitaskt.com,tinnapat.p@arise.tech', 'mixed event → creator + override (no real approvers)');
 ok(N.buildNotification({ type: 'agent.pending', doc: { ...ag, approvalStatus: 'pending' }, agent: ag, users: users2 }).to.length === 2, 'no override → normal area routing');
 
 // Email via the Flow (planFlowDeliveries).

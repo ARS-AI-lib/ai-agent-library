@@ -15,6 +15,20 @@ function makeOAuthStore({ db, FieldValue, now = Date.now }) {
     await ref.set({ name, redirectUris, createdAt: now() });
     return { clientId: ref.id };
   }
+  // Registration is unauthenticated and each one is a stored document, so it is capped per address and overall.
+  async function allowRegistration(ip) {
+    const hour = Math.floor(now() / 3600e3);
+    for (const [key, max] of [[`ip_${hashToken(String(ip || 'unknown')).slice(0, 24)}`, 30], ['all', 300]]) {
+      const ref = col('rateLimits').doc(`oauthRegister_${key}_${hour}`);
+      const count = await db.runTransaction(async (tx) => {
+        const next = ((await tx.get(ref)).data()?.count || 0) + 1;
+        tx.set(ref, { count: next, expireAt: new Date(now() + 2 * 3600e3) }, { merge: true });
+        return next;
+      });
+      if (count > max) return false;
+    }
+    return true;
+  }
   async function getClient(clientId) {
     if (!clientId || typeof clientId !== 'string') return null;
     const s = await col('mcpOAuthClients').doc(clientId).get();
@@ -116,7 +130,7 @@ function makeOAuthStore({ db, FieldValue, now = Date.now }) {
 
   const userLookup = async (uid) => (await col('users').doc(String(uid)).get()).data() || null;
 
-  return { userLookup, registerClient, getClient, createCode, exchangeCode, refresh, grantActive, revokeGrant, listGrants };
+  return { allowRegistration, userLookup, registerClient, getClient, createCode, exchangeCode, refresh, grantActive, revokeGrant, listGrants };
 }
 
 module.exports = { makeOAuthStore };
