@@ -21,6 +21,7 @@ import Hint from './Hint';
 import DeclField from './DeclField';
 import { DECL_FIELDS } from '../lib/declaration';
 import { isTalentTeamName, withTalentArea } from '../lib/talent';
+import { withTeamCategory } from '../lib/productTeam';
 
 const REUSABLE_OPTIONS = ['Reusable', 'Reusable with Conditions', 'Non-reusable'];
 // <fieldset disabled> natively disables every form control inside it — used to
@@ -320,6 +321,7 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
       };
       if (ownerNext !== (agent.owner || '')) {
         out.owner = ownerNext;
+        out.category = withTeamCategory(agent.category, ownerNext);
         const cur = Array.isArray(agent.approveArea) ? agent.approveArea : [];
         if (isTalentTeamName(ownerNext) && cur[0] !== 'Talent') out.approveArea = withTalentArea(cur);
       }
@@ -456,9 +458,11 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
       // same affectedKeys reason as 2b. `category` was removed from the Tier A
       // and Tier B rule branches in the same change, so only the blanket
       // isAdmin() branch can carry this — which is exactly the intent.
+      // Moving an item to a product team adds that product to its categories.
+      const movedTo = canSeeOwner && form.owner.trim() !== (agent.owner || '') ? form.owner.trim() : '';
       if (canSeeCategory) {
         await updateDoc(doc(db, 'agents', agent.id), {
-          category: [...form.category],
+          category: withTeamCategory([...form.category], movedTo),
           updatedAt: serverTimestamp(),
         });
       }
@@ -529,7 +533,7 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
               sdlcStage: Array.isArray(agent.sdlcStage) ? agent.sdlcStage : [],
               sdlcProcessMapping: Array.isArray(agent.sdlcProcessMapping) ? agent.sdlcProcessMapping : [],
               useCase: agentUseCaseNames(agent),
-              category: Array.isArray(agent.category) ? agent.category : [],
+              category: withTeamCategory(agent.category, agent.owner),
               // Same areas as the parent, so the parent's approver may decide it too (2026-12-24).
               approveArea: Array.isArray(agent.approveArea) ? agent.approveArea : [],
               input: s.input.trim(),

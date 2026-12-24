@@ -1,0 +1,21 @@
+// A product team's items always carry the product category (2026-12-24). Offline. node functions/verify-team-product.cjs
+const fs = require('fs'); const path = require('path');
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const load = (f, names) => new Function(`${read(f).replace(/^\s*import[\s\S]*?;\s*$/gm, '').replace(/^export\s+/gm, '')}; return { ${names} };`)();
+const { productForTeam, withTeamCategory } = load('src/lib/productTeam.js', 'productForTeam, withTeamCategory');
+const { VERTICAL_CATEGORIES } = load('src/lib/approveAreas.js', 'VERTICAL_CATEGORIES');
+let failed = 0;
+const eq = (n, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) failed++; console.log(`${ok ? '✓' : '✗'} ${n}${ok ? '' : ` got ${JSON.stringify(got)} want ${JSON.stringify(want)}`}`); };
+const PAO = 'เป๋าตัง, เป๋าตุง, ถุงเงิน';
+eq('NEXT team, any case or spacing', ['NEXT', 'Next', ' next '].map(productForTeam), ['NEXT', 'NEXT', 'NEXT']);
+eq('paotang family', ['Paotang', 'paotung', 'TungNgern', 'Tung Ngern', 'tunggnen', 'tung gnern', 'เป๋าตัง', 'เป๋าตุง', 'ถุงเงิน', PAO].map(productForTeam), Array(10).fill(PAO));
+eq('CLICX team', productForTeam('clicx'), 'CLICX');
+eq('look-alike names are not matched', ['Connext', 'Talent - Next Level', 'Open Bank: Paotang ID', 'PromptFin', '', null].map(productForTeam), Array(6).fill(null));
+eq('every target is a real product category', ['next', 'paotang', 'clicx'].every((t) => VERTICAL_CATEGORIES.includes(productForTeam(t))), true);
+eq('appends, keeps what was there', withTeamCategory(['Software Development'], 'NEXT'), ['Software Development', 'NEXT']);
+eq('no duplicate', withTeamCategory(['NEXT', 'QA'], 'next'), ['NEXT', 'QA']);
+eq('empty or missing list', [withTeamCategory([], 'Paotang'), withTeamCategory(undefined, 'NEXT')], [[PAO], ['NEXT']]);
+eq('other teams unchanged', withTeamCategory(['QA'], 'Connext'), ['QA']);
+eq('registration form uses it', /category: withTeamCategory\(/.test(read('src/components/PreRegModal.jsx')), true);
+eq('edit form uses it (new skill, owner change, pending edit)', (read('src/components/EditAgentModal.jsx').match(/withTeamCategory\(/g) || []).length >= 3, true);
+console.log(failed ? `\n${failed} FAILED` : '\nall passed'); process.exit(failed ? 1 : 0);
