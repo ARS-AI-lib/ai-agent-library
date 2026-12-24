@@ -237,7 +237,8 @@ service cloud.firestore {
 
       // isSignedIn() gate up front: several branches below only compare
       // createdBy/creatorEmails and never call a role helper.
-      allow update: if isSignedIn() && (
+      // isKnownUser(): a deactivated account (role 'disabled') edits nothing, even items it created.
+      allow update: if isKnownUser() && (
         // Admin: any field, any doc.
         isAdmin()
         // Approver: approve/reject action only (area scoping is UI-side).
@@ -706,7 +707,7 @@ service cloud.firestore {
       // Viewers may change the milestones only (2026-12-24); the access list itself is admin-only.
       allow create, delete: if isAdmin();
       allow update: if isAdmin()
-        || (isSignedIn() && request.auth.token.email in resource.data.viewers
+        || (isKnownUser() && request.auth.token.email in resource.data.viewers
             && affectedKeys().hasOnly(['milestones'])
             && request.resource.data.milestones is list && request.resource.data.milestones.size() <= 100);
     }

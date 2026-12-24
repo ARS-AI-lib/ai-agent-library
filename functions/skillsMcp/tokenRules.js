@@ -38,7 +38,7 @@ function checkToken(tokenDoc, userDoc, nowMs) {
   if (!tokenDoc) return { ok: false, reason: 'unknown token' };
   if (ms(tokenDoc.revokedAt)) return { ok: false, reason: 'token revoked' };
   if (!isActive(tokenDoc, nowMs)) return { ok: false, reason: 'token expired' };
-  if (!userDoc || !userDoc.role) return { ok: false, reason: 'account has no access' };
+  if (!userDoc || !userDoc.role || userDoc.role === 'disabled') return { ok: false, reason: 'account has no access' };
   if (!isCompanyEmail(userDoc.email || tokenDoc.email)) return { ok: false, reason: 'account is not a company account' };
   return { ok: true };
 }

@@ -15,7 +15,7 @@ async function runExpiryAlerts({ db, FieldValue, sendMail, origin, nowMs = Date.
     const email = String(t.email || '').toLowerCase();
     if (!stage || !email) { out.skipped += 1; continue; }
     const user = (await db.collection('users').doc(t.uid).get()).data() || {};
-    if (!user.role) { out.skipped += 1; continue; }   // account removed: nothing to renew
+    if (!user.role || user.role === 'disabled') { out.skipped += 1; continue; }   // account removed: nothing to renew
     const note = renderExpiry({ displayName: user.displayName, label: t.label, hint: t.hint, left: stage.left, expiresMs: ms(t.expiresAt), connectUrl: `${origin}/connect` });
     await db.collection('inboxMessages').add({ toEmail: email, title: note.subject, body: note.inboxText, link: note.link, kind: 'mcp-token-expiry', createdAt: FieldValue.serverTimestamp() });
     let result;

@@ -146,6 +146,8 @@ async function claimNextTeamNumber() {
 
     const existingUser = userByEmail.get(email);
     if (existingUser) {
+      // A deactivated account stays off; only an admin turns it back on (User Management).
+      if (existingUser.role === 'disabled') { counters.skipped++; console.log(`  skipping deactivated account: ${email}`); continue; }
       const oldRank = ROLE_RANK[existingUser.role] ?? -1;
       const newRank = ROLE_RANK[role] ?? -1;
       if (oldRank > newRank) {

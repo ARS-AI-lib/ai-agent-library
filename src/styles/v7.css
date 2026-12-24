@@ -595,7 +595,7 @@ body.v7 .mbox.v7-um { max-width: 920px; }
 .v7-um-search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-family: inherit; font-size: 13px; color: var(--tx); }
 .v7-um-cap { font-size: 11.5px; color: var(--mu); margin: 8px 2px 12px; }
 .v7-um-list { display: flex; flex-direction: column; gap: 8px; }
-.v7-um-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto 64px; gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--bd-soft); border-radius: 12px; background: var(--sf); }
+.v7-um-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto 64px 92px; gap: 12px; align-items: center; padding: 10px 14px; border: 1px solid var(--bd-soft); border-radius: 12px; background: var(--sf); }
 .v7-um-row.dirty { border-color: var(--tint-bd); background: var(--tint); }
 .v7-um-who { display: flex; flex-direction: column; min-width: 0; }
 .v7-um-who strong { font-size: 13px; color: var(--tx); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
