@@ -13,7 +13,7 @@
 // isInternalToolName.
 import { agentApproveAreas } from './approveAreas';
 import { isApproverRole, talentBlocksDecision } from './talent';
-import { isPairedSubSkill, canDecideRename, isWorkflow, childSkillIdList, matchingAgentNames } from './agentUtils';
+import { isPairedSubSkill, pairedSubSkills, canDecideRename, isWorkflow, childSkillIdList, matchingAgentNames } from './agentUtils';
 
 /**
  * Build the viewer context both filters need.
@@ -41,14 +41,34 @@ export function queueViewer({ isAdmin, isCommittee, role, approveAreas = [], uid
   };
 }
 
+/** Did this viewer register the item, or are they listed as one of its creators? */
+export function isOwnItem(agent, v) {
+  if (v.uid && agent?.createdBy === v.uid) return true;
+  const emails = Array.isArray(agent?.creatorEmails) ? agent.creatorEmails : [];
+  return !!v.email && emails.some((e) => String(e || '').toLowerCase() === v.email);
+}
+
 /**
- * May this viewer make an approval decision on `agent`? Talent items (2026-12-22): only a Tech Coach, committee or
- * admin; approvers of the item's other areas still SEE it (visible lists) but cannot decide and get no badge.
+ * May this viewer make an approval / deploy decision on `agent`? Mirror of mayDecide() + talentBlocked() in
+ * firestore.rules (2026-12-24): admin anything; committee anything but their own; approver / Tech Coach only items
+ * in their STORED Approve Areas and never their own. Staff and base users have no decide right in the rules; they are
+ * left as before because their lists only drive visibility.
  */
 export function canDecideItem(agent, v) {
-  if (v.fullAccess || v.isAdmin) return true;
+  if (v.isAdmin || v.role === 'admin') return true;
+  if (v.fullAccess) return !isOwnItem(agent, v);
   if (!isApproverRole(v.role) && v.role !== 'staff') return true;   // base users only ever see/withdraw their own
-  return !talentBlocksDecision(agentApproveAreas(agent, v.categoryAreaMap), v.role);
+  if (talentBlocksDecision(agentApproveAreas(agent, v.categoryAreaMap), v.role)) return false;
+  if (v.role === 'staff') return true;
+  return !isOwnItem(agent, v) && (Array.isArray(agent?.approveArea) ? agent.approveArea : []).some((a) => v.areas.has(a));
+}
+
+/**
+ * Skills decided together with a parent's deploy request: paired AND registered by the same person. A skill that
+ * only claims the parent (name or creator text) keeps its own row, so it is never approved unseen.
+ */
+export function deployCascade(parent, agents) {
+  return pairedSubSkills(parent, agents).filter((s) => !!parent.createdBy && s.createdBy === parent.createdBy);
 }
 
 function inMyAreas(agent, v) {
@@ -114,7 +134,9 @@ export function orderPendingForReview(list) {
  * so they must never appear (or be counted) as separate line items.
  */
 export function visibleDeployRequests(deployRequests, agents, v) {
-  const parentsOnly = deployRequests.filter((a) => !isPairedSubSkill(a, agents));
+  const carried = new Set(deployRequests.filter((p) => !isPairedSubSkill(p, agents))
+    .flatMap((p) => deployCascade(p, agents).map((s) => s.id)));
+  const parentsOnly = deployRequests.filter((a) => !carried.has(a.id));
   if (v.fullAccess) return parentsOnly;
   return parentsOnly.filter((a) => inMyAreas(a, v));
 }

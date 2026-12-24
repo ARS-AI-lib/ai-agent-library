@@ -9,7 +9,7 @@ import { pendingSuggestion, pendingWrite } from '../lib/sdlcSuggest';
 import { canEditSDLC, matchingAgentNames, pairedSubSkills, agentTypeLabel, fmtDate, categoryColor, agentStages, agentUseCaseNames } from '../lib/agentUtils';
 import { ScreeningSummary } from './ScreeningQuestions';
 import { useScreeningConfig } from '../hooks/useScreeningConfig';
-import { queueViewer, visiblePending, orderPendingForReview, visibleDeployRequests, visibleRenameRequests, visibleLinkRequests, visibleAssessmentReviews, queueAreaEmptyForApprover } from '../lib/pendingQueue';
+import { queueViewer, visiblePending, orderPendingForReview, visibleDeployRequests, visibleRenameRequests, visibleLinkRequests, visibleAssessmentReviews, queueAreaEmptyForApprover, canDecideItem, deployCascade } from '../lib/pendingQueue';
 import { getFunctions, httpsCallable } from '../lib/callable';
 import { decideRenameRequest } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
@@ -397,9 +397,9 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
   // (committee/admin = fullAccess above). talentLocked drives the disabled-state note.
   const talentLocked = (agent) => !fullAccess && talentBlocksDecision(resolveAreas(agent), userRole);
   function canApprove(agent) {
-    if (fullAccess) return true;
-    if (talentLocked(agent)) return false;
-    return mine.size > 0 && resolveAreas(agent).some((area) => mine.has(area));
+    const role = userRole;
+    if (!isAdmin && !isCommittee && !isApproverRole(role)) return false;
+    return canDecideItem(agent, viewer);
   }
   // V7 "Why you" chip — explains which existing rule put this row in YOUR
   // queue. It reads the same inputs canApprove uses; it grants nothing.
@@ -417,7 +417,6 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
   };
 
   function canReject(agent) {
-    if (fullAccess) return true;
     if (canApprove(agent)) return true;
     return agent.createdBy === user?.uid;   // self-withdraw own pending idea
   }
@@ -454,7 +453,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
       };
       await updateDoc(doc(db, 'agents', agent.id), patch);
       notifyEvent(verdict === 'approved' ? 'deploy.approved' : 'deploy.rejected', { agentId: agent.id });
-      for (const sk of pairedSubSkills(agent, agents)) {
+      for (const sk of deployCascade(agent, agents).filter(canApprove)) {
         if ((sk.deploymentStatus || 'none') === 'requested') {
           await updateDoc(doc(db, 'agents', sk.id), patch);
         }
@@ -502,7 +501,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
 
       // Captured once: `pending` is live state and the siblings leave it as
       // soon as they are approved, so re-deriving later would come back empty.
-      const siblings = findCascadeSiblings(agent);
+      const siblings = findCascadeSiblings(agent).filter(canApprove);
       for (const sib of siblings) {
         await updateDoc(doc(db, 'agents', sib.id), {
           approvalStatus: 'approved',
@@ -548,7 +547,8 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
 
       // Same cascade principle as approve — a rejected/withdrawn parent
       // shouldn't leave its paired sub-skills orphaned pending forever.
-      for (const sib of findCascadeSiblings(agent)) {
+      // A reviewer carries only what they may decide; a self-withdraw carries the submitter's own batch.
+      for (const sib of findCascadeSiblings(agent).filter((s) => !canApprove(agent) || canApprove(s))) {
         await updateDoc(doc(db, 'agents', sib.id), {
           approvalStatus: 'rejected',
           updatedAt: serverTimestamp(),
@@ -735,6 +735,9 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                   </button>
                 )}
                 {talentLocked(agent) && <span className="v7-talent-lock">รายการของทีม Talent — Tech Coach เป็นผู้อนุมัติ</span>}
+                {canApprove(agent) && findCascadeSiblings(agent).filter(canApprove).length > 0 && (
+                  <span className="v7-talent-lock">อนุมัติพร้อมกัน: {findCascadeSiblings(agent).filter(canApprove).map((s) => s.agentName).join(', ')}</span>
+                )}
                 {canApprove(agent) && (
                   <button className="btn-sm appr" disabled={busyId === agent.id} onClick={() => handleApprove(agent)}>
                     Approve
@@ -782,6 +785,9 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                 </div>
                 <div className="queue-actions">
                   {talentLocked(agent) && <span className="v7-talent-lock">รายการของทีม Talent — Tech Coach เป็นผู้อนุมัติ</span>}
+                  {canApprove(agent) && deployCascade(agent, agents).filter((s) => s.deploymentStatus === 'requested').length > 0 && (
+                    <span className="v7-talent-lock">อนุมัติพร้อมกัน: {deployCascade(agent, agents).filter((s) => s.deploymentStatus === 'requested').map((s) => s.agentName).join(', ')}</span>
+                  )}
                   {canApprove(agent) && (
                     <>
                       <button className="btn-sm rej" disabled={busyId === agent.id} onClick={() => handleRejectDeploy(agent)}>

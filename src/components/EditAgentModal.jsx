@@ -530,6 +530,8 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
               sdlcProcessMapping: Array.isArray(agent.sdlcProcessMapping) ? agent.sdlcProcessMapping : [],
               useCase: agentUseCaseNames(agent),
               category: Array.isArray(agent.category) ? agent.category : [],
+              // Same areas as the parent, so the parent's approver may decide it too (2026-12-24).
+              approveArea: Array.isArray(agent.approveArea) ? agent.approveArea : [],
               input: s.input.trim(),
               output: s.output.trim(),
               businessValue: agent.businessValue || '',

@@ -35,7 +35,7 @@ async function connect(key, email, role) {
   const admin_ = await connect('admin', 'ad@arise.tech', 'admin');
 
   // agents the records point at
-  await adb.collection('agents').doc('a1').set({ agentName: 'A', createdBy: user.uid, creatorEmails: ['u@arise.tech'], owner: 'T' });
+  await adb.collection('agents').doc('a1').set({ agentName: 'A', approvalStatus: 'pending', deploymentStatus: 'requested', createdBy: user.uid, creatorEmails: ['u@arise.tech'], owner: 'T' });
   await adb.collection('agents').doc('a2').set({ agentName: 'B', createdBy: 'someone-else', creatorEmails: ['x@arise.tech'], owner: 'T' });
   const thisYear = new Date().getUTCFullYear();
   const rec = (uid, over = {}) => ({

@@ -42,7 +42,7 @@ async function connect(key, email) {
   await adb.collection('users').doc(other.uid).set({ role: 'user', email: 'ot@arise.tech' });
   const mk = async (id) => adb.collection('agents').doc(id).set({
     agentName: id, approvalStatus: 'approved', createdBy: creator.uid, creatorEmails: ['cr@arise.tech'],
-    devProgress: 40, deploymentStatus: 'none', aiAgent: true, skillMd: false,
+    devProgress: 40, deploymentStatus: 'none', aiAgent: true, skillMd: false, approveArea: ['QA'],
   });
   const staff = await connect('staff', 'st@arise.tech');
   const committee = await connect('committee', 'cm@arise.tech');
@@ -77,7 +77,7 @@ async function connect(key, email) {
 
   // Approving needs a completed assessment on the doc; rejecting never does
   const approver = await connect('approver', 'ap@arise.tech');
-  await adb.collection('users').doc(approver.uid).set({ role: 'approver', email: 'ap@arise.tech' });
+  await adb.collection('users').doc(approver.uid).set({ role: 'approver', email: 'ap@arise.tech', approveAreas: ['QA'] });
   await adb.collection('agents').doc('e5').update({ deploymentStatus: 'requested', devProgress: 95 });
   const decide = (v) => ({ deploymentStatus: v, deployDecidedBy: approver.uid, deployDecidedAt: fsdk.serverTimestamp(), updatedAt: fsdk.serverTimestamp() });
   await denied('approver cannot APPROVE a request without an assessment', fsdk.updateDoc(ref(approver, 'e5'), decide('approved')));
@@ -90,7 +90,7 @@ async function connect(key, email) {
   await adb.collection('agents').doc('p2').set({ agentName: 'p2', approvalStatus: 'rejected', createdBy: creator.uid, creatorEmails: ['cr@arise.tech'], devProgress: 40, deploymentStatus: 'none', aiAgent: true, skillMd: false });
   await denied('creator cannot file a deploy request on a PENDING registration', fsdk.updateDoc(ref(creator, 'p1'), base(extras)));
   await denied('creator cannot file a deploy request on a REJECTED registration', fsdk.updateDoc(ref(creator, 'p2'), base(extras)));
-  await adb.collection('agents').doc('p3').set({ agentName: 'p3', approvalStatus: 'pending', createdBy: creator.uid, creatorEmails: ['cr@arise.tech'], devProgress: 95, deploymentStatus: 'requested', screening: { v: 2, answers: {}, deployAt: new Date() }, aiAgent: true, skillMd: false });
+  await adb.collection('agents').doc('p3').set({ agentName: 'p3', approveArea: ['QA'], approvalStatus: 'pending', createdBy: creator.uid, creatorEmails: ['cr@arise.tech'], devProgress: 95, deploymentStatus: 'requested', screening: { v: 2, answers: {}, deployAt: new Date() }, aiAgent: true, skillMd: false });
   await denied('approver cannot APPROVE deploy while the registration is still pending', fsdk.updateDoc(ref(approver, 'p3'), decide('approved')));
   await allowed('approver can still REJECT that stray deploy request', fsdk.updateDoc(ref(approver, 'p3'), decide('rejected')));
 
@@ -100,7 +100,7 @@ async function connect(key, email) {
   await allowed('creator Tier B edit of all five declaration fields', fsdk.updateDoc(ref(creator, 'd1'), { ...five, ...up() }));
   await allowed('creator Tier B edit of tool alone', fsdk.updateDoc(ref(creator, 'd2'), { tool: 'n8n', ...up() }));
   await allowed('creator Tier B edit of five + description', fsdk.updateDoc(ref(creator, 'd2'), { ...five, description: 'x', ...up() }));
-  await denied('five + a non-listed field is denied', fsdk.updateDoc(ref(creator, 'd3'), { ...five, approveArea: ['QA'], ...up() }));
+  await denied('five + a non-listed field is denied', fsdk.updateDoc(ref(creator, 'd3'), { ...five, approveArea: ['Other'], ...up() }));
   await denied('non-owner cannot edit the five', fsdk.updateDoc(ref(other, 'd3'), { ...five, ...up() }));
   await allowed('staff Tier A edit of the five', fsdk.updateDoc(ref(staff, 'd4'), { ...five, ...up() }));
   await allowed('committee Tier A edit of the five', fsdk.updateDoc(ref(committee, 'd5'), { ...five, ...up() }));
