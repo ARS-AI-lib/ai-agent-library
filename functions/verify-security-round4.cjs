@@ -34,6 +34,7 @@ const throwsCode = async (p) => { try { await p; return 'no error'; } catch (e) 
   const idx = src('index.js');
   eq('every callable awaits the account check', (idx.match(/(?<!await |function )requireCompanyUser\(request\)/g) || []).length, 0);
   eq('the account check reads the role', /async function requireCompanyUser[\s\S]{0,900}DISABLED_ROLE/.test(idx), true);
+  eq('the test site never touches real sign-in accounts', /auth: IS_TEST \? NO_AUTH_CHANGES : getAuth/.test(idx), true);
   eq('setUserAccess is admin only', /exports\.setUserAccess[\s\S]{0,700}role !== 'admin'/.test(idx), true);
   console.log(failed ? `\n${failed} FAILED` : '\nall passed'); process.exit(failed ? 1 : 0);
 })();

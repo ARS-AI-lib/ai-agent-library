@@ -3211,13 +3211,15 @@ exports.mcpTokenExpiryAlerts = onSchedule(
 if (IS_TEST) delete exports.mcpTokenExpiryAlerts;   // the test site never sends scheduled messages
 
 // ── Deactivate / reactivate an account (2026-12-24, round 4) ─────────
+// The test site shares Firebase Auth with production: there, only the test database changes.
+const NO_AUTH_CHANGES = { updateUser: async () => {}, revokeRefreshTokens: async () => {} };
 exports.setUserAccess = onCall({ cors: true, timeoutSeconds: 60 }, async (request) => {
   await requireCompanyUser(request);
   const role = ((await db.collection('users').doc(request.auth.uid).get()).data() || {}).role;
   if (role !== 'admin') throw new HttpsError('permission-denied', 'Admin only.');
   const { uid, active } = request.data || {};
   try {
-    return await setUserAccess({ db, auth: getAuth(adminApp), FieldValue, actorUid: request.auth.uid, targetUid: uid, active, isProtected: isProtectedAdminEmail });
+    return await setUserAccess({ db, auth: IS_TEST ? NO_AUTH_CHANGES : getAuth(adminApp), FieldValue, actorUid: request.auth.uid, targetUid: uid, active, isProtected: isProtectedAdminEmail });
   } catch (e) {
     if (['invalid-argument', 'failed-precondition', 'not-found'].includes(e.code)) throw new HttpsError(e.code, e.message);
     console.error('setUserAccess failed', uid, e.message);
