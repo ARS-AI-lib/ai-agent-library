@@ -5,7 +5,7 @@ export const ACTION_LABEL = {
   search: 'Search', get: 'Get details', check_updates: 'Check updates', install_request: 'Install requested',
   install_approved: 'Install approved', install_denied: 'Install denied', install_files: 'Files issued', download: 'Download', download_refused: 'Download refused',
 };
-export const AUDIT_CSV_HEADERS = ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Status', 'Reason', 'Result'];
+export const AUDIT_CSV_HEADERS = ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Status', 'Reason', 'Result', 'In Library'];
 
 // Status column (2026-12-18). New rows carry `outcome`; OLD rows (before it existed) are derived from action + result.
 export const STATUS_LABEL = { ok: 'สำเร็จ', pending: 'รอผู้ใช้กดยืนยัน', fail: 'ไม่สำเร็จ' };
@@ -73,7 +73,7 @@ export function auditCsv(rows, nowMs = Date.now()) {
   const sts = resolveAuditStatuses(rows, nowMs);
   const lines = [AUDIT_CSV_HEADERS.map(csvCell).join(',')];
   (rows || []).forEach((r, i) => { const st = r._st || sts[i]; lines.push([
-    bangkokStamp(r.atMs), ACTION_LABEL[r.action] || r.action, r.email, r.clientName, r.agentName, r.agentId, r.query, r.requestId, st.label, st.reason, r.result,
+    bangkokStamp(r.atMs), ACTION_LABEL[r.action] || r.action, r.email, r.clientName, r.agentName, r.agentId, r.query, r.requestId, st.label, st.reason, r.result, r.inLibrary ? 'Yes' : 'No',
   ].map((v) => csvCell(safe(v))).join(',')); });
   return lines.join('\n');
 }
@@ -89,4 +89,41 @@ export function filterAuditRows(rows, { action = '', status = '', skill = '' } =
   const q = String(skill).trim().toLowerCase();
   return all.map((r, i) => ({ ...r, _st: sts[i] }))
     .filter((r) => (!action || r.action === action) && (!q || `${r.agentName} ${r.agentId}`.toLowerCase().includes(q)) && (!status || r._st.kind === status));
+}
+
+/** What the "Skill / Search" cell shows. tone: 'lib' = we have it, 'ext' = we do not, '' = not about a name. */
+export function auditSubject(r) {
+  if (r.action === 'search') {
+    if (r.query === '(library_overview)') return { text: 'ดูภาพรวม Library', tone: '' };
+    if (r.query) return { text: `ค้นหา: "${r.query}"`, tone: r.inLibrary ? 'lib' : 'ext' };
+    return { text: '—', tone: '' };
+  }
+  const text = r.agentName || r.query || r.agentId;
+  return text ? { text, tone: r.inLibrary ? 'lib' : 'ext' } : { text: '—', tone: '' };
+}
+
+// A search always returns the nearest items, so "สำเร็จ" reads as "found it": show the count instead.
+export function statusText(r) {
+  const n = r.action === 'search' && r._st?.kind === 'ok' ? /^(\d+) (found|items)/.exec(String(r.result || '')) : null;
+  return n ? `คืน ${n[1]} รายการ` : r._st?.label;
+}
+
+const GROUP_GAP_MS = 10 * 60e3;
+const GROUP_MIN = 3;
+
+/**
+ * Rows newest first -> the same order, with one person's searches that follow each other (gap <= 10 min, nothing
+ * else by them in between) folded into { group: true, rows, count, inLib, email, clientName, atMs, fromMs }.
+ */
+export function groupSearches(rows) {
+  const out = []; const open = new Map();
+  (rows || []).forEach((r) => {
+    if (r.action !== 'search') { open.delete(r.email); out.push(r); return; }
+    const g = open.get(r.email);
+    if (g && g.fromMs - r.atMs <= GROUP_GAP_MS) { g.rows.push(r); g.fromMs = r.atMs; return; }
+    const next = { group: true, rows: [r], email: r.email, clientName: r.clientName, atMs: r.atMs, fromMs: r.atMs };
+    open.set(r.email, next); out.push(next);
+  });
+  return out.flatMap((x) => (x.group && x.rows.length < GROUP_MIN ? x.rows
+    : [x.group ? { ...x, count: x.rows.length, inLib: x.rows.filter((r) => r.inLibrary).length } : x]));
 }

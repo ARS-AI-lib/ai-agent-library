@@ -75,3 +75,12 @@
 .fb-kpi-card.fb-unusable b { color: #b3261e; }
 .fb-avgs { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--tx2); margin-bottom: 4px; }
 .fb-ans { margin: 4px 0; font-size: 12px; }
+
+/* MCP Audit (2026-12-24): blue = in the Library, brown = not. */
+.audit-lib { color: #1d4ed8; }
+.audit-ext { color: #8a5522; }
+:root[data-theme="dark"] .audit-lib { color: #8ab4ff; }
+:root[data-theme="dark"] .audit-ext { color: #d9a066; }
+.audit-legend { display: flex; gap: 14px; font-size: 12px; margin-bottom: 6px; }
+.audit-more { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; font-weight: 600; }
+.audit-child td { background: var(--sf2); }

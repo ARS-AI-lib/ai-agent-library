@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { getFunctions, httpsCallable } from '../lib/callable';
-import { ACTION_LABEL, STATUS_LABEL, auditCsv, bangkokStamp, filterAuditRows } from '../lib/mcpAudit';
+import { ACTION_LABEL, STATUS_LABEL, auditCsv, auditSubject, bangkokStamp, filterAuditRows, groupSearches, statusText } from '../lib/mcpAudit';
 import { failMsg } from '../lib/copy';
 import '../styles/UsageReport.css';
 
@@ -20,6 +20,7 @@ export default function McpAuditReport() {
   const [status, setStatus] = useState('');
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [openGroups, setOpenGroups] = useState(() => new Set());
 
   const load = useCallback(() => {
     setData(null); setError('');
@@ -31,6 +32,27 @@ export default function McpAuditReport() {
 
   // Action/Skill/Status are filtered here, AFTER statuses are resolved over every loaded row.
   const rows = useMemo(() => filterAuditRows(data?.rows, { action, status, skill }), [data, action, status, skill]);
+
+  const items = useMemo(() => groupSearches(rows), [rows]);
+  const keyOf = (g) => `${g.email}-${g.atMs}`;
+  const toggle = (k) => setOpenGroups((prev) => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+
+  const renderRow = (r, key, child = false) => {
+    const st = r._st; const sub = auditSubject(r);
+    return (
+      <tr key={key} className={child ? 'audit-child' : undefined}>
+        <td>{bangkokStamp(r.atMs)}</td>
+        <td>{ACTION_LABEL[r.action] || r.action}</td>
+        <td>{r.email}</td>
+        <td>{r.clientName}</td>
+        <td className={sub.tone ? `audit-${sub.tone}` : undefined} title={{ lib: 'มีใน Library', ext: 'ไม่มีใน Library' }[sub.tone]}>{sub.text}</td>
+        <td>
+          <span style={{ display: 'inline-block', padding: '1px 8px', borderRadius: 999, fontSize: 12, background: PILL[st.kind].bg, color: PILL[st.kind].fg }}>{statusText(r)}</span>
+          {st.reason && <div style={{ fontSize: 12, color: 'var(--mu2, #6b7280)' }}>{st.reason}</div>}
+        </td>
+      </tr>
+    );
+  };
 
   const exportCsv = () => {
     const blob = new Blob(['﻿', auditCsv(rows)], { type: 'text/csv;charset=utf-8' });
@@ -73,22 +95,32 @@ export default function McpAuditReport() {
           <div className="usage-count">{rows.length} events{data.truncated ? ' · ช่วงวันที่นี้มีกิจกรรมเกิน 5,000 รายการ ระบบดึงมาเฉพาะ 5,000 รายการล่าสุดแล้วจึงกรอง ผลกรองอีเมล/Skill/Action จึงอาจไม่ครบ — ย่อช่วงวันที่ให้สั้นลงเพื่อดูให้ครบ' : ''}</div>
           {rows.length === 0 ? <div className="empty-state">ไม่มีกิจกรรม MCP ตามเงื่อนไขนี้</div> : (
             <div className="usage-scroll">
+              <div className="audit-legend"><span className="audit-lib">■ มีใน Library</span><span className="audit-ext">■ ไม่มีใน Library</span></div>
               <table className="usage-table">
                 <thead><tr><th>Time (Bangkok)</th><th>Action</th><th>Email</th><th>Client</th><th>Skill / Search</th><th>Status</th></tr></thead>
                 <tbody>
-                  {rows.map((r, i) => { const st = r._st; return (
-                    <tr key={`${r.atMs}-${i}`}>
-                      <td>{bangkokStamp(r.atMs)}</td>
-                      <td>{ACTION_LABEL[r.action] || r.action}</td>
-                      <td>{r.email}</td>
-                      <td>{r.clientName}</td>
-                      <td>{r.agentName || r.query || r.agentId || '—'}</td>
-                      <td>
-                        <span style={{ display: 'inline-block', padding: '1px 8px', borderRadius: 999, fontSize: 12, background: PILL[st.kind].bg, color: PILL[st.kind].fg }}>{st.label}</span>
-                        {st.reason && <div style={{ fontSize: 12, color: 'var(--mu2, #6b7280)' }}>{st.reason}</div>}
-                      </td>
-                    </tr>
-                  ); })}
+                  {items.map((x, i) => {
+                    if (!x.group) return renderRow(x, `${x.atMs}-${i}`);
+                    const k = keyOf(x); const isOpen = openGroups.has(k);
+                    return (
+                      <Fragment key={k}>
+                        <tr>
+                          <td>{bangkokStamp(x.atMs)}</td>
+                          <td>Search ×{x.count}</td>
+                          <td>{x.email}</td>
+                          <td>{x.clientName}</td>
+                          <td>
+                            <button type="button" className="audit-more" aria-expanded={isOpen} onClick={() => toggle(k)}>
+                              {isOpen ? '▾' : '▸'} ค้นหา {x.count} คำติดกัน
+                            </button>
+                            <span className="audit-lib"> · มีใน Library {x.inLib}</span><span className="audit-ext"> · ไม่มี {x.count - x.inLib}</span>
+                          </td>
+                          <td />
+                        </tr>
+                        {isOpen && x.rows.map((r, n) => renderRow(r, `${k}-${n}`, true))}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

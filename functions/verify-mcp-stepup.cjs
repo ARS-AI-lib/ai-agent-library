@@ -71,11 +71,11 @@ function loadEsm(file) {
 }
 let AU = null;
 try { AU = loadEsm('mcpAudit.js')((v) => { const t = v == null ? '' : String(v); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; }); } catch (e) { console.log('  (mcpAudit.js not loadable yet:', e.message, ')'); }
-eq(AU ? AU.AUDIT_CSV_HEADERS : null, ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Status', 'Reason', 'Result'], 'audit CSV header');
+eq(AU ? AU.AUDIT_CSV_HEADERS : null, ['Time (Bangkok)', 'Action', 'Email', 'Client', 'Skill', 'Skill ID', 'Search text', 'Request', 'Status', 'Reason', 'Result', 'In Library'], 'audit CSV header');
 const arow = { atMs: Date.parse('2026-12-17T03:00:00Z'), action: 'search', email: 'a@arise.tech', clientName: 'Claude Code', agentName: 'S', agentId: 'x', query: '=cmd()', requestId: '', result: '1 found' };
-eq(AU ? AU.auditCsv([arow]).split('\n') : null, ['Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Status,Reason,Result', '2026-12-17 10:00,Search,a@arise.tech,Claude Code,S,x,\'=cmd(),,สำเร็จ,,1 found'], 'audit CSV row: Bangkok time, label, formula cell quote-prefixed, Status + Reason');
-eq(AU ? AU.auditCsv([]) : null, 'Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Status,Reason,Result', 'empty audit CSV is the header only');
-eq(AU ? AU.auditCsv([{ ...arow, query: 'q', action: 'install_files', outcome: 'fail', result: 'ผู้ใช้ยังไม่กดยืนยัน' }]).split('\n')[1] : null, '2026-12-17 10:00,Files issued,a@arise.tech,Claude Code,S,x,q,,ไม่สำเร็จ,ผู้ใช้ยังไม่กดยืนยัน,ผู้ใช้ยังไม่กดยืนยัน', 'CSV carries Status + Reason for a fail row');
+eq(AU ? AU.auditCsv([arow]).split('\n') : null, ['Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Status,Reason,Result,In Library', '2026-12-17 10:00,Search,a@arise.tech,Claude Code,S,x,\'=cmd(),,สำเร็จ,,1 found,No'], 'audit CSV row: Bangkok time, label, formula cell quote-prefixed, Status + Reason');
+eq(AU ? AU.auditCsv([]) : null, 'Time (Bangkok),Action,Email,Client,Skill,Skill ID,Search text,Request,Status,Reason,Result,In Library', 'empty audit CSV is the header only');
+eq(AU ? AU.auditCsv([{ ...arow, query: 'q', action: 'install_files', outcome: 'fail', result: 'ผู้ใช้ยังไม่กดยืนยัน' }]).split('\n')[1] : null, '2026-12-17 10:00,Files issued,a@arise.tech,Claude Code,S,x,q,,ไม่สำเร็จ,ผู้ใช้ยังไม่กดยืนยัน,ผู้ใช้ยังไม่กดยืนยัน,No', 'CSV carries Status + Reason for a fail row');
 
 // outcome field + auditStatus
 eq(R.AUDIT_OUTCOMES, ['ok', 'pending', 'fail'], 'three audit outcomes');
