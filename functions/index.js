@@ -207,7 +207,7 @@ exports.analyzeDuplicate = onCall(
     if (owner) {
       try {
         const snap = await db.collection('agents').where('owner', '==', owner).get();
-        teamContext = summarizeTeam(snap.docs.map((d) => ({ id: d.id, ...d.data() })), owner, { products: categoryOptions.products });
+        teamContext = summarizeTeam(snap.docs.map(agentFromDoc), owner, { products: categoryOptions.products });
       } catch (e) {
         console.warn('analyzeDuplicate: team context skipped:', e?.message || e);
       }
@@ -1048,7 +1048,8 @@ async function pruneEndpointVersions(agentId, currentVersion, currentPath) {
   }
 }
 
-const { sharesPackage, mirrorPackage } = require('./workflowPackageRules');
+const { sharesPackage, mirrorPackage, fileBelongsTo } = require('./workflowPackageRules');
+const { downloadMeta } = require('./endpointFileRules');
 const { cleanAgent, agentFromDoc } = require('./agentShape');
 
 /**
@@ -1409,10 +1410,14 @@ exports.getEndpointFile = onCall(
 
     if (!file?.storagePath) throw new HttpsError('not-found', 'No file is attached to this agent.');
 
+    if (!(await fileBelongsTo(db, ENDPOINT_FILE_PREFIX, agentId, agent, file.storagePath))) {
+      console.warn('refused file outside the item folder', agentId);
+      throw new HttpsError('not-found', 'No file is attached to this agent.');
+    }
+
     const [buf] = await getStorage(adminApp).bucket(BUCKET).file(file.storagePath).download();
     return {
-      name: file.name || 'download',
-      contentType: file.contentType || 'application/octet-stream',
+      ...downloadMeta(file),
       size: buf.length,
       dataBase64: buf.toString('base64'),
     };
@@ -2003,7 +2008,7 @@ exports.notifyEvent = onCall(
       doc = rs.exists ? { id: rs.id, ...rs.data() } : null;
       if (doc?.agentId) {
         const as = await db.collection('agents').doc(doc.agentId).get();
-        agent = as.exists ? { id: as.id, ...as.data() } : null;
+        agent = as.exists ? agentFromDoc(as) : null;
       }
     } else if (type.startsWith('link.')) {
       // doc = the SKILL carrying linkSuggestion; agent = the TARGET agent.
@@ -2022,7 +2027,7 @@ exports.notifyEvent = onCall(
     } else {
       if (!agentId) throw new HttpsError('invalid-argument', 'agentId is required.');
       const as = await db.collection('agents').doc(agentId).get();
-      doc = as.exists ? { id: as.id, ...as.data() } : null;
+      doc = as.exists ? agentFromDoc(as) : null;
       agent = doc;
     }
     if (!doc) return { ok: false, reason: 'subject-not-found' };
@@ -2030,7 +2035,7 @@ exports.notifyEvent = onCall(
     // Recipients need /users for area routing, uid->name rendering and opt-out.
     const usersSnap = await db.collection('users').get();
     const users = usersSnap.docs
-      .map((d) => ({ id: d.id, ...d.data() }))
+      .map(agentFromDoc)
       .filter((u) => u.emailOptOut !== true);
 
     // Sub-skill count is context for the approver ("this decision moves 7
@@ -2818,7 +2823,7 @@ exports.backfillSubmit = onCall({ cors: true, timeoutSeconds: 120, secrets: [TEA
       await db.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) throw { code: 'not-found', message: 'ไม่พบรายการ' };
-        const agent = { id: snap.id, ...snap.data() };
+        const agent = agentFromDoc(snap);
         const res = BF.applyRequest(agent, user, config);
         tx.set(db.collection('assessmentReviews').doc(), { ...res.review, createdAt: FieldValue.serverTimestamp() });
         tx.update(ref, { ...res.patch, updatedAt: FieldValue.serverTimestamp() });
@@ -2860,7 +2865,7 @@ exports.backfillSubmit = onCall({ cors: true, timeoutSeconds: 120, secrets: [TEA
     out = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists) throw { code: 'not-found', message: 'ไม่พบรายการ' };
-      const agent = { id: snap.id, ...snap.data() };
+      const agent = agentFromDoc(snap);
       const res = BF.applySubmit(agent, { answers: clean.answers, decl: clean.decl, mode, config, user, explanation: ev?.explanation, all: allAgents.map((a) => (a.id === agent.id ? agent : a)) }, new Date());
       verdict = BF.backfillVerdict({ config, answers: clean.answers, tier: BF.getTier(agent) });
       const patch = { ...res.patch, updatedAt: FieldValue.serverTimestamp() };
@@ -2906,7 +2911,7 @@ exports.decideReassessment = onCall({ cors: true, timeoutSeconds: 60, secrets: [
       const review = rs.data();
       const as = await tx.get(db.collection('agents').doc(review.agentId));
       if (!as.exists) throw { code: 'not-found', message: 'ไม่พบรายการ' };
-      const agent = { id: as.id, ...as.data() };
+      const agent = agentFromDoc(as);
       const denied = BF.canDecideReview(agent, user);
       if (denied) throw { code: 'permission-denied', message: denied };
       const res = BF.applyDecision(agent, review, { decision, reason, deciderUid: user.uid, deciderIsAdmin: user.role === 'admin' });
@@ -2933,7 +2938,7 @@ exports.listAssessmentHistory = onCall({ cors: true, timeoutSeconds: 60 }, async
   if (!agentId || typeof agentId !== 'string') throw new HttpsError('invalid-argument', 'agentId required');
   const as = await db.collection('agents').doc(agentId).get();
   if (!as.exists) throw new HttpsError('not-found', 'ไม่พบรายการ');
-  const denied = BF.canViewHistory({ id: as.id, ...as.data() }, user);
+  const denied = BF.canViewHistory(agentFromDoc(as), user);
   if (denied) throw new HttpsError('permission-denied', denied);
   const snap = await db.collection('assessmentHistory').where('agentId', '==', agentId).get();
   const items = snap.docs.map((d) => {
@@ -3169,6 +3174,7 @@ const mcpDataSource = makeMcpDataSource({
   db, FieldValue,
   record: recordUsageEvent,
   readBucketFile: async (path) => (await getStorage(adminApp).bucket(BUCKET).file(path).download())[0],
+  filePrefix: ENDPOINT_FILE_PREFIX,
   weekKey: () => bangkokWeekKey(),
   embedQuery: async (text) => (await embedTexts(ai, [text], 'RETRIEVAL_QUERY'))[0] || null,
 });

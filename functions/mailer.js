@@ -239,6 +239,11 @@ async function sendViaTeamsFlow({ deliveries, subject, title, html, link, endpoi
   return results;
 }
 
+const COMPANY_EMAIL = /^[^@\s,;<>"?]+@(arise\.tech|infinitaskt\.com)$/i;
+function companyOnly(list) {
+  return (list || []).filter((e) => typeof e === 'string' && COMPANY_EMAIL.test(e));
+}
+
 /**
  * Send one notification. Returns a result object that is ALWAYS written to
  * /mailLog, including for dry runs and failures — the log is the audit trail
@@ -250,6 +255,12 @@ async function sendMail(db, { to, subject, text, html, title, link, endpoint, ca
   if (!cfg.enabled) {
     return { status: 'disabled', provider: cfg.provider, to, subject };
   }
+
+  // Company addresses only (round 1, 2026-12-24): recipient lists come from fields users type.
+  // Keep the domains in step with ALLOWED_EMAIL_DOMAINS (functions/index.js) and isSignedIn() in the rules.
+  const outside = to.filter((e) => !companyOnly([e]).length);
+  to = companyOnly(to);
+  if (!to.length) return { status: 'skipped-domain', provider: cfg.provider, to: [], skippedDomain: outside, subject };
 
   // Rollout guard: while allowRecipients is set, nobody else can be mailed
   // no matter what routing produced.
@@ -292,4 +303,4 @@ async function sendMail(db, { to, subject, text, html, title, link, endpoint, ca
   }
 }
 
-module.exports = { PROVIDERS, DEFAULT_CONFIG, loadConfig, buildRawMessage, sendMail, buildTeamsCard, splitTeamsRecipients, planFlowDeliveries };
+module.exports = { PROVIDERS, DEFAULT_CONFIG, loadConfig, buildRawMessage, sendMail, buildTeamsCard, splitTeamsRecipients, planFlowDeliveries, companyOnly };
