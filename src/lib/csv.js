@@ -13,6 +13,8 @@ const truncNote = (n) => `\n…[truncated — ${n.toLocaleString('en-US')} chara
 /** Quote a cell only when it actually needs it. */
 export function csvCell(v) {
   let s = v == null ? '' : String(v);
+  // A spreadsheet runs a cell that starts like a formula, and names/text here are typed by users. Numbers are ours.
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   if (s.length > EXCEL_CELL_MAX) {
     const note = truncNote(s.length);
     let head = s.slice(0, EXCEL_CELL_MAX - note.length);

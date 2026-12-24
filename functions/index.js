@@ -1395,6 +1395,7 @@ exports.getEndpointFile = onCall(
     const snap = await db.collection('agents').doc(agentId).get();
     if (!snap.exists) throw new HttpsError('not-found', 'Agent not found.');
     const agent = snap.data() || {};
+    if (!((await db.collection('users').doc(request.auth.uid).get()).data() || {}).role) throw new HttpsError('permission-denied', 'No access role.');
 
     // ── Historical version (2026-08-26) ──────────────────────────────────
     // Opt-in ONLY. Omitting `version` keeps this callable byte-identical to
@@ -3104,8 +3105,13 @@ exports.installRequestInfo = onCall({ cors: true, timeoutSeconds: 30 }, async (r
   if (r.uid !== uid) return { isMine: false };
   const agent = await mcpDataSource.getAgent(r.agentId);
   const gate = mcpStepUp.installGate(r, Date.now());
+  // What tells two look-alike skills apart: owner team, who uploaded the file, and whether the name is taken twice.
+  const uploader = agent?.endpointFile?.uploadedBy
+    ? ((await db.collection('users').doc(String(agent.endpointFile.uploadedBy)).get()).data() || {}).email || '' : '';
+  const sameName = agent?.agentName
+    ? (await db.collection('agents').where('agentName', '==', agent.agentName).get()).docs.filter((d) => d.data().approvalStatus === 'approved' && d.data().archived !== true).length > 1 : false;
   return {
-    isMine: true, status: r.status, state: gate.state, clientName: r.clientName || 'AI tool', email: r.email || '',
+    isMine: true, agentId: r.agentId, owner: agent?.owner || '', uploadedBy: uploader, uploadedAt: agent?.endpointFile?.uploadedAt?.toMillis?.() || null, sameName: sameName, status: r.status, state: gate.state, clientName: r.clientName || 'AI tool', email: r.email || '',
     libraryName: agent?.agentName || '', skillName: agent?.endpointFile?.skillPackage?.ok ? agent.endpointFile.skillPackage.name : '',
     version: agent?.endpointFileVersion || 1,
   };

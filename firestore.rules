@@ -203,6 +203,11 @@ service cloud.firestore {
     // Only the fields PreRegModal / EditAgentModal write, in their starting state. Everything else (stored file,
     // endpoint, assessment result, archive/reject/deploy stamps, a stored `id`…) is written later by a reviewer or a
     // Cloud Function. A new field on the registration form must be added here, or submitting is denied.
+    // Text sizes a new item may have (largest real input measured: 43k characters).
+    function smallText(d) {
+      return d.get('description', '').size() <= 20000 && d.get('output', '').size() <= 20000
+        && d.get('input', '').size() <= 60000 && d.get('businessValue', '').size() <= 20000;
+    }
     function validNewAgent(d) {
       return d.keys().hasOnly([
           'agentName', 'description', 'aiAgent', 'skillMd', 'isWorkflow', 'owner', 'coreAbility', 'relatedRole', 'customerFacing', 'internalUse',
@@ -233,7 +238,8 @@ service cloud.firestore {
         // A new item never starts inside or past the deploy review (2026-12-23).
         && request.resource.data.get('deploymentStatus', 'none') == 'none'
         && validAgentShape(request.resource.data)
-        && validNewAgent(request.resource.data);
+        && validNewAgent(request.resource.data)
+        && smallText(request.resource.data);
 
       // isSignedIn() gate up front: several branches below only compare
       // createdBy/creatorEmails and never call a role helper.
@@ -767,7 +773,7 @@ service cloud.firestore {
     // Team & User Management panel, is admin-only now).
     match /workshopTeams/{id} {
       allow read: if isKnownUser();
-      allow create: if isWorkshopOrAbove()
+      allow create: if isAdmin()
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.name is string;
       allow update: if isAdmin()
@@ -891,9 +897,16 @@ service cloud.firestore {
     match /categoryProposals/{id} {
       allow read: if isKnownUser();
       // Submitter self-creates their own proposal row; can't forge another.
+      // Only about an item the proposer just registered: approving a proposal re-files that item (round 5).
       allow create: if isKnownUser()
+        && request.resource.data.keys().hasOnly(['name', 'reason', 'agentId', 'agentName', 'fallbackCategory', 'status', 'createdBy', 'createdAt'])
         && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.status == 'pending';
+        && request.resource.data.status == 'pending'
+        && request.resource.data.name is string && request.resource.data.name.size() <= 100
+        && request.resource.data.get('reason', '') is string && request.resource.data.get('reason', '').size() <= 2000
+        && request.resource.data.get('agentName', '') is string
+        && (request.resource.data.get('fallbackCategory', null) == null || request.resource.data.fallbackCategory is string)
+        && get(/databases/$(database)/documents/agents/$(request.resource.data.agentId)).data.get('createdBy', '') == request.auth.uid;
       // Only admin approves/rejects (per 2026-08 decision: admin-only gate on
       // new categories, to avoid repeating relatedRole's 54-value sprawl).
       allow update: if isAdmin();

@@ -147,7 +147,9 @@ const EVENTS = {
   },
   'agent.ready': {
     scope: 'agent',
-    verify: (a) => progressOf(a.devProgress) === 100,
+    // Only right after markAgentReady stamped it: a self-typed 100% or a replayed call sends nothing.
+    verify: (a, ctx) => progressOf(a.devProgress) === 100 && a.approvalStatus === 'approved'
+      && !!a.readyMarkedAt && ctx.now - toMillis(a.readyMarkedAt) <= FILE_UPDATE_WINDOW_MS,
     to: (a, users, ctx) => [...creatorAddresses(a), ...approverEmails(a, users, ctx)],
   },
   // Endpoint file replaced via the Manage Endpoint File menu (2026-10-07).

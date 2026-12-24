@@ -242,13 +242,13 @@ server.listen(0, async () => {
   eq(audits.filter((x) => x.action === 'download').map((x) => [x.uid, x.agentId]), [['u1', 'a1']], 'a successful download is audited');
   eq((await get(path)).code, 410, 'the same link cannot be used twice');
   eq((await get('/mcp/download/dl_' + 'z'.repeat(30))).code, 410, 'unknown link → 410');
-  eq(audits.filter((x) => x.action === 'download_refused').map((x) => [x.uid || null, x.agentId || null, x.result]), [['u1', 'a1', 'already used'], [null, null, 'unknown link']], 'a reused and an unknown link are audited as refused (uid/skill kept when the ticket exists)');
+  eq(audits.filter((x) => x.action === 'download_refused').map((x) => [x.uid || null, x.agentId || null, x.result]), [['u1', 'a1', 'already used']], 'a reused link is audited; a ticket that never existed writes no row (anyone can send those)');
   eq(audits.filter((x) => x.action === 'install_files' && x.outcome === 'ok').map((x) => [x.uid, x.agentId, x.requestId === req1.requestId]), [['u1', 'a1', true]], 'every file hand-over (ticket issued) is audited');
   // A link is re-checked when used: revoking the token that asked for it (or removing the account) kills it.
   const out2 = parse(await callTool(47, 'get_install_files', { requestId: req1.requestId, tool: 'claude-code' }));
   tokenDoc.revokedAt = ts(now);
   eq((await get(new URL(out2.download.url).pathname)).code, 403, 'link stops working when its token is revoked');
-  eq(audits.filter((x) => x.action === 'download_refused').length, 3, 'a download refused because the token was revoked is audited too');
+  eq(audits.filter((x) => x.action === 'download_refused').length, 2, 'a download refused because the token was revoked is audited too');
   tokenDoc.revokedAt = null;
   const reqBig = parse(await callTool(48, 'install_skill', { id: 'b1', tool: 'claude-code' }));
   requests.get(reqBig.requestId).status = 'approved';

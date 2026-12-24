@@ -1,0 +1,27 @@
+// Round 5a: the medium findings rounds 1-4 did not cover. Offline.
+const fs = require('fs'); const path = require('path');
+const { safeRelPath, zipPackage } = require('./skillsMcp/installRules');
+const notify = require('./notifyRules');
+const { levSimSource } = {};
+let failed = 0;
+const t = (n, f) => { let ok = false, x = ''; try { ok = f() !== false; } catch (e) { x = e.message; } if (!ok) failed++; console.log(`${ok ? '✓' : '✗'} ${n} ${ok ? '' : x}`); };
+const src = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
+const esm = (f, names) => new Function(`${src(f).replace(/^\s*import[\s\S]*?;\s*$/gm, '').replace(/^export\s+/gm, '')}; return { ${names} };`)();
+const { csvCell } = esm('../src/lib/csv.js', 'csvCell');
+t('F48 formula cells are neutralised', () => ['=1+1', '+a', '-a', '@a', '\t=x', '\r=x'].every((v) => csvCell(v).replace(/^"/, '').startsWith("'")));
+t('F48 ordinary text, numbers, negative numbers unchanged', () => csvCell('Agent A') === 'Agent A' && csvCell(5) === '5' && csvCell(-5) === '-5' && csvCell('') === '');
+t('F53 prototype names refused', () => ['__proto__', 'a/__proto__/b', 'constructor', 'x/prototype'].every((p) => safeRelPath(p) === null));
+t('F53 normal paths kept', () => safeRelPath('./scripts/run.py') === 'scripts/run.py' && safeRelPath('SKILL.md') === 'SKILL.md');
+const sim = esm('../src/lib/similarity.js', 'textSim');
+t('F55 huge text is compared fast', () => { const s = Date.now(); sim.textSim('ก'.repeat(60000), 'ข'.repeat(60000)); return Date.now() - s < 500; });
+t('F55 short text scores unchanged', () => sim.textSim('code review', 'code review') === 100 && sim.textSim('abcd', 'abce') === 75);
+const now = Date.now();
+const ready = (x) => notify.EVENTS['agent.ready'].verify({ devProgress: 100, approvalStatus: 'approved', readyMarkedAt: { toMillis: () => now - 1000 }, ...x }, { now });
+t('F58 ready notice needs a fresh server-stamped 100%', () => ready({}) === true && !ready({ approvalStatus: 'pending' }) && !ready({ readyMarkedAt: null }) && !ready({ readyMarkedAt: { toMillis: () => now - 3600e3 } }));
+const handler = src('skillsMcp/handler.js'); const idx = src('index.js');
+t('F14 unknown download links write no audit row', () => /if \(ds\.audit && t\.uid\)/.test(handler));
+t('F26 client registration is limited before writing', () => handler.indexOf('allowRegistration') > 0 && handler.indexOf('allowRegistration') < handler.indexOf('oauth.registerClient'));
+t('F52 file download needs a role', () => /exports\.getEndpointFile[\s\S]{0,900}No access role/.test(idx));
+t('F60 approval page gets owner, uploader and same-name warning', () => ['owner:', 'uploadedBy:', 'sameName:'].every((k) => idx.slice(idx.indexOf('exports.installRequestInfo'), idx.indexOf('exports.installRequestInfo') + 2200).includes(k)) && /sameName/.test(src('../src/components/InstallApprovePage.jsx')));
+t('F22 queue tolerates a malformed reasons value', () => /Array\.isArray\(r\.previous\?\.reasons\)/.test(src('../src/components/PendingApprovalModal.jsx')));
+console.log(failed ? `\n${failed} FAILED` : '\nall passed'); process.exit(failed ? 1 : 0);
