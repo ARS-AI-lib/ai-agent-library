@@ -30,7 +30,7 @@ export default function AgentListTable({ agents, onClick, statsById }) {
         return (
           <div
             key={a.id}
-            className={`v7-list-row${isExternal(a) ? ' ext-card' : ''}`}
+            className="v7-list-row"
             role="row"
             tabIndex={0}
             onClick={() => onClick(a)}
