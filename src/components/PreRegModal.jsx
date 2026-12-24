@@ -33,6 +33,7 @@ import SkillRow, { emptySkillRow, validateSkillRows } from './SkillRow';
 import Hint from './Hint';
 import SdlcSuggestPanel from './SdlcSuggestPanel';
 import { draftFromForm, suggestKey, applySuggestionToForm, suggestionPayload, pickDraftResult } from '../lib/sdlcSuggest';
+import { withTeamCategory } from '../lib/productTeam';
 
 // Submit is hard-blocked based on verdict FIRST, confidence as a secondary
 // filter within that verdict — not a single flat confidence ceiling. Decided
@@ -586,9 +587,10 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
         // Still accepts a bare string so a response from the previous
         // Functions deploy keeps working during rollout. Server already
         // validated every value against /config/schema.category.
-        category: Array.isArray(aiResult?.suggested_category)
+        // A product team's items always carry that product (NEXT, เป๋าตัง…), whatever the AI chose.
+        category: withTeamCategory(Array.isArray(aiResult?.suggested_category)
           ? aiResult.suggested_category
-          : (aiResult?.suggested_category ? [aiResult.suggested_category] : []),
+          : (aiResult?.suggested_category ? [aiResult.suggested_category] : []), form.owner),
         // Server-side validated against /config/schema.approveArea, so this is
         // safe to store directly. Empty is fine — agentApproveAreas() then
         // falls back to process/category/role rather than leaving the entry
