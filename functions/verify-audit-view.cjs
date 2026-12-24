@@ -1,0 +1,23 @@
+// MCP Audit readability (2026-12-24): search text vs skill, in-library colour, grouped searches. Offline.
+const fs = require('fs'); const path = require('path');
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const A = new Function('csvCell', `${read('src/lib/mcpAudit.js').replace(/^\s*import[\s\S]*?;\s*$/gm, '').replace(/^export\s+/gm, '')}; return { auditSubject, statusText, groupSearches, auditCsv, AUDIT_CSV_HEADERS, filterAuditRows };`)((v) => String(v ?? ''));
+const { libraryNames, inLibrary } = require('./skillsMcp/auditLibrary');
+let failed = 0;
+const eq = (n, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) failed++; console.log(`${ok ? '✓' : '✗'} ${n}${ok ? '' : ` got ${JSON.stringify(got)} want ${JSON.stringify(want)}`}`); };
+const live = { approvalStatus: 'approved', agentName: 'HLD Generator', endpointFile: { skillPackage: { ok: true, name: 'hld-generator' } } };
+const agents = new Map([['a1', live], ['a2', { approvalStatus: 'approved', archived: true, agentName: 'Old' }], ['a3', { approvalStatus: 'pending', agentName: 'Draft' }]]);
+const names = libraryNames(agents);
+eq('library has the item name and the package name, any case/spacing', ['hld  generator', 'HLD-Generator', 'xlsx', 'old', 'draft', ''].map((q) => inLibrary({ action: 'search', query: q }, agents, names)), [true, true, false, false, false, false]);
+eq('a row about an item: in library only while approved and not archived', ['a1', 'a2', 'gone'].map((id) => inLibrary({ action: 'get', agentId: id }, agents, names)), [true, false, false]);
+eq('search shows as search text', A.auditSubject({ action: 'search', query: 'xlsx', inLibrary: false }), { text: 'ค้นหา: "xlsx"', tone: 'ext' });
+eq('item row shows the skill name', A.auditSubject({ action: 'get', agentName: 'HLD Generator', inLibrary: true }), { text: 'HLD Generator', tone: 'lib' });
+eq('overview and empty rows have no colour', [A.auditSubject({ action: 'search', query: '(library_overview)' }), A.auditSubject({ action: 'search' })], [{ text: 'ดูภาพรวม Library', tone: '' }, { text: '—', tone: '' }]);
+eq('search status says how many came back', [A.statusText({ action: 'search', result: '12 found (filters: type)', _st: { kind: 'ok', label: 'สำเร็จ' } }), A.statusText({ action: 'get', result: '', _st: { kind: 'ok', label: 'สำเร็จ' } }), A.statusText({ action: 'search', result: 'ไม่พบผลลัพธ์', _st: { kind: 'fail', label: 'ไม่สำเร็จ' } })], ['คืน 12 รายการ', 'สำเร็จ', 'ไม่สำเร็จ']);
+const s = (email, min, x = {}) => ({ action: 'search', email, atMs: 1e9 - min * 60e3, query: `q${min}`, ...x });
+const g = A.groupSearches([s('k', 0, { inLibrary: true }), s('o', 0.5), s('k', 1), s('k', 2), s('k', 30), { action: 'get', email: 'k', atMs: 1e9 - 31 * 60e3 }, s('k', 32), s('k', 33)]);
+eq('close searches of one person fold into one group, others stay', g.map((x) => (x.group ? `G${x.rows.length}` : x.action[0] + x.email)), ['G3', 'so', 'sk', 'gk', 'sk', 'sk']);
+eq('group counts the queries found in the library', [g[0].count, g[0].inLib, g[0].email], [3, 1, 'k']);
+eq('CSV says whether it is in the library', [A.AUDIT_CSV_HEADERS.includes('In Library'), A.auditCsv([s('k', 0, { inLibrary: false })]).split('\n')[1].split(',')[A.AUDIT_CSV_HEADERS.indexOf('In Library')]], [true, 'No']);
+eq('callable sends the flag; page uses the helpers', [/inLibrary: inLibrary\(/.test(read('functions/index.js')), ['auditSubject', 'groupSearches', 'statusText'].every((n) => read('src/components/McpAuditReport.jsx').includes(n))], [true, true]);
+console.log(failed ? `\n${failed} FAILED` : '\nall passed'); process.exit(failed ? 1 : 0);

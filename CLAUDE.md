@@ -2261,3 +2261,9 @@ Spec `docs/superpowers/specs/2026-12-22-talent-tech-coach-design.md`. Talent = d
 ## 64. Product teams always carry their product category (2026-12-24)
 
 `src/lib/productTeam.js`: owner `NEXT` → `NEXT`; `Paotang`/`Paotung`/`TungNgern`/`Tung Gnern`/`เป๋าตัง`/`เป๋าตุง`/`ถุงเงิน` → `เป๋าตัง, เป๋าตุง, ถุงเงิน`; `CLICX` → `CLICX` (whole name, case/space ignored). Appended at registration, on a new skill from the Edit form and when an admin changes the owner; never removed automatically; Approve Area is not changed. Add a new spelling in that file only. Backfill: `functions/backfill-team-product.cjs` (dry run default). Test: `verify-team-product.cjs`.
+
+---
+
+## 65. MCP Audit readability (2026-12-24)
+
+Search rows show as `ค้นหา: "…"` (the text the AI tool sent, not a skill) with the number of items returned; one person's searches less than 10 min apart (3 or more) fold into one expandable row; name/search text is blue when we have it (live item name or skill package name, `functions/skillsMcp/auditLibrary.js`), brown when we do not. CSV gains a last column `In Library`. Test: `verify-audit-view.cjs`.

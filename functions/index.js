@@ -3098,6 +3098,7 @@ exports.revokeMcpGrant = onCall({ cors: true, timeoutSeconds: 30 }, async (reque
 
 // ── Install approval (2026-12-17): install_skill only opens a request; the signed-in employee approves it here.
 const mcpStepUp = require('./skillsMcp/stepUpRules');
+const { libraryNames, inLibrary } = require('./skillsMcp/auditLibrary');
 const { sameFile } = require('./skillsMcp/installRules');
 exports.installRequestInfo = onCall({ cors: true, timeoutSeconds: 30 }, async (request) => {
   const { uid } = await mcpCaller(request, 'installRequestInfo');
@@ -3153,12 +3154,12 @@ exports.mcpAuditReport = onCall({ cors: true, timeoutSeconds: 60, memory: '512Mi
     agentId: typeof request.data?.agentId === 'string' ? request.data.agentId : '',
     action: typeof request.data?.action === 'string' ? request.data.action : '',
   });
-  const ids = [...new Set(rows.map((r) => r.agentId).filter(Boolean))];
-  const names = new Map();
-  if (ids.length) (await db.getAll(...ids.map((id) => db.collection('agents').doc(id)))).forEach((d) => names.set(d.id, d.exists ? (d.data().agentName || '') : ''));
+  // The whole library once per report: names for item rows, and whether a search text is something we have.
+  const agents = new Map((await db.collection('agents').get()).docs.map((d) => [d.id, d.data()]));
+  const libNames = libraryNames(agents);
   return {
     truncated,
-    rows: rows.map((r) => ({ atMs: r.atMs, action: r.action, email: r.email || '', clientName: r.clientName || '', agentId: r.agentId || '', agentName: names.get(r.agentId) || '', query: r.query || '', requestId: r.requestId || '', result: r.result || '', outcome: r.outcome || '' })),
+    rows: rows.map((r) => ({ atMs: r.atMs, action: r.action, email: r.email || '', clientName: r.clientName || '', agentId: r.agentId || '', agentName: String(agents.get(r.agentId)?.agentName || ''), inLibrary: inLibrary(r, agents, libNames), query: r.query || '', requestId: r.requestId || '', result: r.result || '', outcome: r.outcome || '' })),
   };
 });
 
