@@ -46,7 +46,7 @@ export default function AgentCard({ agent, allAgents, onClick, stats }) {
     // matches what a <button> would do; it stays a <div> because <button>
     // would fight the card's block layout.
     <div
-      className={`ac ${type === 'agent' ? 'isag' : 'issk'}${isExternal(agent) ? ' ext-card' : ''}`}
+      className={`ac ${type === 'agent' ? 'isag' : 'issk'}`}
       role="button"
       tabIndex={0}
       aria-label={`${agent.agentName} — ${typeBadgeName(agent)}, ${tier}, ${sd.lb}`}
