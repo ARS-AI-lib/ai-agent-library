@@ -26,6 +26,7 @@ import { topOverlaps, mergeUseExisting } from '../lib/dupBlock';
 import { shareUrl } from '../lib/deepLink';
 import '../styles/DupSameTeam.css';
 import { isApproverRole, talentBlocksDecision } from '../lib/talent';
+import { deployIssues } from '../lib/deployReady';
 
 function UseExisting({ overlaps, onPick }) {
   return (
@@ -441,6 +442,8 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
   const hasAssessment = (a) => !!a?.screening?.deployAt;
 
   async function decideDeploy(agent, verdict, failMsg) {
+    const issues = verdict === 'approved' ? deployIssues(screeningConfig, agent, getTier(agent)) : [];
+    if (issues.length) { setError(`อนุมัติไม่ได้: ${issues.join(' · ')} — ให้ Reject เพื่อให้ Creator ส่งคำขอใหม่`); return; }
     if (verdict === 'approved' && !hasAssessment(agent)) { setError('ยังไม่มีผล assessment — ต้องให้ Creator ทำก่อนจึงจะอนุมัติได้'); return; }
     setBusyId(agent.id);
     setError('');
@@ -776,6 +779,12 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                     </div>
                   </div>
                   <ScreeningSummary agent={agent} config={screeningConfig} />
+                  {hasAssessment(agent) && deployIssues(screeningConfig, agent, tier).length > 0 && (
+                    <div className="msg error" style={{ marginTop: 8 }}>
+                      <span className="dot" style={{ background: '#ea4335' }} />
+                      {deployIssues(screeningConfig, agent, tier).join(' · ')}
+                    </div>
+                  )}
                   {!hasAssessment(agent) && (
                     <div className="msg error" style={{ marginTop: 8 }}>
                       <span className="dot" style={{ background: '#ea4335' }} />
@@ -793,7 +802,7 @@ export default function PendingApprovalModal({ pending, deployRequests = [], ren
                       <button className="btn-sm rej" disabled={busyId === agent.id} onClick={() => handleRejectDeploy(agent)}>
                         Reject
                       </button>
-                      <button className="btn-sm appr" disabled={busyId === agent.id || !hasAssessment(agent)} title={!hasAssessment(agent) ? 'ยังไม่มีผล assessment' : undefined} onClick={() => handleApproveDeploy(agent)}>
+                      <button className="btn-sm appr" disabled={busyId === agent.id || !hasAssessment(agent) || deployIssues(screeningConfig, agent, tier).length > 0} title={!hasAssessment(agent) ? 'ยังไม่มีผล assessment' : undefined} onClick={() => handleApproveDeploy(agent)}>
                         Approve
                       </button>
                     </>

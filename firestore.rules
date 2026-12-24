@@ -239,7 +239,9 @@ service cloud.firestore {
         && request.resource.data.get('deploymentStatus', 'none') == 'none'
         && validAgentShape(request.resource.data)
         && validNewAgent(request.resource.data)
-        && smallText(request.resource.data);
+        && smallText(request.resource.data)
+        // The id ends up in install instructions an AI tool follows (round 6).
+        && agentId.matches('^[A-Za-z0-9_-]{1,128}$');
 
       // isSignedIn() gate up front: several branches below only compare
       // createdBy/creatorEmails and never call a role helper.
@@ -275,6 +277,8 @@ service cloud.firestore {
         // when this write lands.
         || (affectedKeys().hasOnly(['devProgress', 'launchDate', 'developmentPhase', 'phaseSince', 'progressUpdatedAt', 'updatedAt'])
             && validProgressShape(next())
+            // Only markAgentReady writes 100: it checks there is an endpoint or file (round 6).
+            && (!affectedKeys().hasAny(['devProgress']) || next().devProgress < 100)
             && (isCreatorEmail(resource.data) || resource.data.createdBy == request.auth.uid || resource.data.approvedBy == request.auth.uid)
             && (resource.data.get('devProgress', 0) == null || resource.data.get('devProgress', 0) < 100)
             && (request.resource.data.devProgress <= 95 || resource.data.get('deploymentStatus', 'none') == 'approved'))
@@ -342,6 +346,7 @@ service cloud.firestore {
             ])
             && isOwnerCreatorOrApprover(resource.data)
             && validDetailShape(next()) && validProgressShape(next())
+            && (!affectedKeys().hasAny(['devProgress']) || next().devProgress < 100)
             && next().get('creator', '') is string && okL(next().get('creatorEmails', ''))
             && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved'])
             && (request.resource.data.devProgress <= 95 || resource.data.get('deploymentStatus', 'none') == 'approved'))
