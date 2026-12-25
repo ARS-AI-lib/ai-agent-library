@@ -60,6 +60,8 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
   // Approve Area: admin/staff only, and only see it — see canEditApproveArea's
   // header comment for why it's narrower than the rest of the SDLC group.
   const canSeeApproveArea = canEditApproveArea(userRole, isAdmin);
+  // Unlike the SDLC fields, Approve Area stays locked once a deploy request is filed.
+  const canEditAreaFlag = canEditSDLCFlag && !['requested', 'approved'].includes(agent?.deploymentStatus);
   // Category: admin ONLY, and pick-from-list only — see canEditCategory.
   const canSeeCategory = canEditCategory(userRole, isAdmin);
   // Owner: admin ONLY, and only before the card reads "Ready to Use"
@@ -448,7 +450,7 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
       // rule branch now rejects. Not blanked for External — unlike the SDLC
       // fields above, an External agent still needs a routable approver area
       // (that's the whole point of replacing the old 'Business' catch-all).
-      if (canSeeApproveArea && canEditSDLCFlag) {
+      if (canSeeApproveArea && canEditAreaFlag) {
         await updateDoc(doc(db, 'agents', agent.id), {
           approveArea: [...form.approveArea],
           updatedAt: serverTimestamp(),
@@ -766,6 +768,9 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
              Creator/Team, Progress/Launch —
              hidden entirely once Ready to Use (deploymentStatus 'approved'),
              not just disabled. See isReadyToUseLocked above. */}
+        {/* Ready to Use hides everything below; committee/admin can still correct the SDLC mapping. */}
+        {isReadyToUseLocked && canEditSDLCFlag && sdlcBlock}
+
         {!isReadyToUseLocked && (
         <>
         {/* ── Tier A details — locked as one group for a user without detail rights ── */}
@@ -896,7 +901,7 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
             is safe and normal: the resolver falls back to process/category/
             role, and the hint below shows exactly what that fallback produces. */}
         {canSeeApproveArea && (
-          <fieldset disabled={!canEditSDLCFlag} style={{ ...FS, opacity: !canEditSDLCFlag ? 0.6 : 1 }}>
+          <fieldset disabled={!canEditAreaFlag} style={{ ...FS, opacity: !canEditAreaFlag ? 0.6 : 1 }}>
             <div className="fg">
               <label>Approve Area</label>
               <MultiSelect label="Select approve area…" options={areaOptions} selected={form.approveArea} onChange={(s) => setField('approveArea', s)} />

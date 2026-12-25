@@ -353,13 +353,14 @@ service cloud.firestore {
         // SDLC metadata edit (2026-07-xx): the 3 SDLC fields are editable by a
         // DIFFERENT set than the detail tiers — the registrant (createdBy) or
         // anyone with the staff/approver/admin role. Deliberately excludes
-        // committee and creator-by-email. Written as its own single-field-group
-        // update by EditAgentModal so this branch matches exactly. Frozen once a
-        // deployment request is filed, same as the detail edits.
+        // creator-by-email. Written as its own single-field-group update by
+        // EditAgentModal so this branch matches exactly. Frozen once a deployment
+        // request is filed, except for committee/admin (2026-12-25).
         || (affectedKeys().hasOnly(['sdlcStage', 'sdlcProcessMapping', 'useCase', 'sdlcNotApplicable', 'updatedAt'])
             && okL(next().get('sdlcStage', '')) && okL(next().get('sdlcProcessMapping', '')) && okL(next().get('useCase', ''))
-            && (userRole() in ['staff', 'approver', 'techCoach', 'admin'] || resource.data.createdBy == request.auth.uid)
-            && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved']))
+            && (userRole() in ['committee', 'admin']
+              || ((userRole() in ['staff', 'approver', 'techCoach'] || resource.data.createdBy == request.auth.uid)
+                && !(resource.data.get('deploymentStatus', 'none') in ['requested', 'approved']))))
         // approveArea (2026-08-10, narrowed 2026-08-11): split into its OWN
         // branch — it decides who gets to approve/deploy THIS agent, so unlike
         // the rest of the SDLC group above (which any approver or the
