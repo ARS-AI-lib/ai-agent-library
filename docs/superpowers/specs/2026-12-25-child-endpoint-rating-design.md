@@ -1,6 +1,6 @@
 # Linked skills with their own endpoint, and combined parent ratings
 
-Date: 2026-12-25 · Status: waiting for user approval
+Date: 2026-12-25 · Status: approved and live
 
 ## Why
 Some skills linked under an Agent (Agent+Skill) or a Workflow are useful on their own. Their creators need to publish
@@ -42,6 +42,7 @@ a separate file or URL for them, and people need to see how that skill itself is
 | Other linked skill, marked | Its own | On itself |
 | Other linked skill, not marked | None on the card; detail links to the parent | On the parent |
 
+- Changed at review: only skills of the same owner (createdBy or a shared creator email) are pooled or redirected.
 - Whole set = the parent plus its linked skills that are approved and not archived. Each skill counts once per parent.
   A skill with two parents counts in both, and an unmarked one points to the parent whose endpoint it holds, else the first.
 - Existing ratings are never changed or deleted. Ratings already given to an unmarked skill still count in the parent.

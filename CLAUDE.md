@@ -2267,3 +2267,15 @@ Spec `docs/superpowers/specs/2026-12-22-talent-tech-coach-design.md`. Talent = d
 ## 65. MCP Audit readability (2026-12-24)
 
 Search rows show as `ค้นหา: "…"` (the text the AI tool sent, not a skill) with the number of items returned; one person's searches less than 10 min apart (3 or more) fold into one expandable row; name/search text is blue when we have it (live item name or skill package name, `functions/skillsMcp/auditLibrary.js`), brown when we do not. CSV gains a last column `In Library`. Test: `verify-audit-view.cjs`.
+
+---
+
+## 66. Linked skills with their own endpoint + combined ratings (2026-12-25, LIVE test + prod)
+
+Spec `docs/superpowers/specs/2026-12-25-child-endpoint-rating-design.md`. **Replaces the "one package for the whole workflow" rule of §38** for marked skills.
+- `ownEndpoint: true` on a linked skill (Agent+Skill or workflow member) = it publishes its own file/URL. Written only by functions (upload, URL switch, `markAgentReady` with an address that is not the parent's). Upload/URL now write to the skill itself; a workflow upload skips marked members; **Use shared endpoint** (callable `useSharedEndpoint`) goes back. Server rules: `functions/childEndpointRules.js`.
+- Version counter of a skill never goes below its own history; a parent's copied pointers are never treated as the skill's own file.
+- Rating shown (`src/lib/childEndpoint.js`, computed, never stored): parent = sum of its own + linked skills' reviews (every review same weight); workflow Starter = the workflow's; marked skill = its own; other unmarked skill = none, rate on the parent. **Pooled only when same owner** (`createdBy` or a shared `creatorEmails`). Usage, Feedback report, CSV and Dashboard stay per item.
+- The mark is shown only to the item's creator and Staff or above.
+- Backfill `functions/backfill-own-endpoint.cjs` (applied: 9 on prod, 7 on test). Verify `verify-child-endpoint.cjs`.
+
