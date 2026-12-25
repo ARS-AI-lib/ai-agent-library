@@ -1064,7 +1064,8 @@ async function pruneEndpointVersions(agentId, currentVersion, currentPath) {
   }
 }
 
-const { sharesPackage, mirrorPackage, fileBelongsTo } = require('./workflowPackageRules');
+const { sharesPackage, sharedPatch, mirrorPackage, fileBelongsTo } = require('./workflowPackageRules');
+const { findParents, isParentUrl, ownStart, pickSharedParent } = require('./childEndpointRules');
 const { downloadMeta } = require('./endpointFileRules');
 const { cleanAgent, agentFromDoc } = require('./agentShape');
 
@@ -1081,7 +1082,7 @@ const { cleanAgent, agentFromDoc } = require('./agentShape');
  * `agent` IS a workflow (it owns itself — callers already hold its ref/data) or is not linked to any.
  */
 async function resolveWorkflowOwner(agentId, agent) {
-  if (agent?.isWorkflow === true) return null;
+  if (agent?.isWorkflow === true || agent?.ownEndpoint === true) return null;
   const q = await db.collection('agents').where('childSkillIds', 'array-contains', agentId).get();
   const wf = q.docs.find((d) => sharesPackage(d.data(), agent));
   return wf ? { ref: wf.ref, data: wf.data() } : null;
@@ -1135,11 +1136,10 @@ exports.attachEndpointFile = onCall(
     if (!requestedSnap.exists) throw new HttpsError('not-found', 'Agent not found.');
     const requestedAgent = requestedSnap.data() || {};
 
-    // Workflow skills (§38) share ONE package: a member's own request is redirected to its workflow,
-    // so the write (and the permission it needs) always lands on the doc that actually owns the file.
-    const owner = await resolveWorkflowOwner(requestedAgentId, requestedAgent);
-    const agentRef = owner ? owner.ref : requestedRef;
-    const agent = owner ? owner.data : requestedAgent;
+    // 2026-12-25: a linked skill publishes to ITSELF (and is marked ownEndpoint); what it borrowed from a parent
+    // is not its own history.
+    const agentRef = requestedRef;
+    const agent = requestedAgent;
     const agentId = agentRef.id;
 
     raise(checkUploadPermission({
@@ -1163,18 +1163,23 @@ exports.attachEndpointFile = onCall(
     const sha256 = createHash('sha256').update(buf).digest('hex');
     const versionsRef = agentRef.collection('endpointVersions');
 
+    const parents = await findParents(db, agentId, agent);
+    const lastRow = versionsRef.orderBy('version', 'desc').limit(1);
+    const startOf = (doc, rows) => ownStart({ fresh: doc, agentId, prefix: ENDPOINT_FILE_PREFIX, parents, maxRow: rows.docs[0]?.data().version || 0 });
+    const start = startOf(agent, await lastRow.get());
+
     // ── Double-submit guard ──────────────────────────────────────────────
     // Nothing deduped this before: UploadEndpointFileModal has a busy flag but
     // AgentDetailModal uploads on a separate path, and two tabs bypass both.
     // Without this, an accidental double-click burns the single "previous"
     // slot with a duplicate and evicts the file the user actually wanted kept
     // — which, past the bucket's 7-day soft-delete window, is unrecoverable.
-    if (agent.endpointFile?.sha256 && agent.endpointFile.sha256 === sha256) {
+    if (start.endpointFile?.sha256 && start.endpointFile.sha256 === sha256) {
       return {
-        ok: true, endpoint: agent.endpoint || '', replacedEndpoint: agent.endpoint || '',
-        name: agent.endpointFile.name, size: agent.endpointFile.size,
-        version: agent.endpointFileVersion || null, unchanged: true,
-        skillPackage: agent.endpointFile.skillPackage || skillPackage,
+        ok: true, endpoint: start.endpoint || '', replacedEndpoint: start.endpoint || '',
+        name: start.endpointFile.name, size: start.endpointFile.size,
+        version: start.endpointFileVersion || null, unchanged: true,
+        skillPackage: start.endpointFile.skillPackage || skillPackage,
       };
     }
 
@@ -1184,7 +1189,7 @@ exports.attachEndpointFile = onCall(
     // bytes at the same path; a transaction plus a `v{n}` doc id created with
     // .create() (which fails ALREADY_EXISTS) makes that impossible.
     const reserved = await db.runTransaction(async (tx) => {
-      const fresh = (await tx.get(agentRef)).data() || {};
+      const fresh = startOf((await tx.get(agentRef)).data() || {}, await tx.get(lastRow));
       const current = fresh.endpointFile;
       let counter = Number(fresh.endpointFileVersion || 0);
 
@@ -1260,9 +1265,10 @@ exports.attachEndpointFile = onCall(
     // ── Step 3: publish ──────────────────────────────────────────────────
     const base = LIBRARY_ORIGINS.has(String(origin || '')) ? origin : CANONICAL_ORIGIN;
     const endpoint = `${base}/f/${encodeURIComponent(agentId)}`;
-    const replacedEndpoint = String(agent.endpoint || '').trim();
+    const replacedEndpoint = String(start.endpoint || '').trim();
     const batch = db.batch();
     batch.update(agentRef, {
+      ...(parents.length ? { ownEndpoint: true } : {}),
       endpoint,
       endpointFile: {
         name,
@@ -1312,20 +1318,24 @@ exports.setEndpointUrl = onCall(
     const requestedSnap = await requestedRef.get();
     if (!requestedSnap.exists) throw new HttpsError('not-found', 'Agent not found.');
     const requestedAgent = requestedSnap.data() || {};
-    // Workflow skills (§38) share ONE package — same redirect as attachEndpointFile.
-    const owner = await resolveWorkflowOwner(requestedAgentId, requestedAgent);
-    const agentRef = owner ? owner.ref : requestedRef;
+    // Same as attachEndpointFile: a linked skill publishes to itself.
+    const agentRef = requestedRef;
     const agentId = agentRef.id;
     raise(checkUploadPermission({
-      agent: owner ? owner.data : requestedAgent, role: userDoc.role,
+      agent: requestedAgent, role: userDoc.role,
       userEmail: request.auth.token?.email, userUid: uid, userApproveAreas: userDoc.approveAreas,
     }));
     const checked = checkEndpointUrl({ url, ownOrigins: [...LIBRARY_ORIGINS] });
     raise(checked.code ? checked : null);
 
     const versionsRef = agentRef.collection('endpointVersions');
+    const parents = await findParents(db, agentId, requestedAgent);
+    const lastRow = versionsRef.orderBy('version', 'desc').limit(1);
+    // Pointing a skill at its parent's own address is not "separate".
+    const separate = parents.length > 0 && !isParentUrl(checked.url, parents);
     const out = await db.runTransaction(async (tx) => {
-      const fresh = (await tx.get(agentRef)).data() || {};
+      const rows = await tx.get(lastRow);
+      const fresh = ownStart({ fresh: (await tx.get(agentRef)).data() || {}, agentId, prefix: ENDPOINT_FILE_PREFIX, parents, maxRow: rows.docs[0]?.data().version || 0 });
       const plan = planUrlSwitch({ agent: fresh, url: checked.url });
       if (plan.noop) return { unchanged: true, endpoint: checked.url, version: fresh.endpointFileVersion || null };
       let counter = Number(fresh.endpointFileVersion || 0);
@@ -1357,6 +1367,7 @@ exports.setEndpointUrl = onCall(
         state: 'complete', fileDeleted: false,
       });
       tx.update(agentRef, {
+        ...(parents.length ? { ownEndpoint: separate ? true : FieldValue.delete() } : {}),
         endpoint: checked.url, endpointFile: FieldValue.delete(), endpointFileVersion: version,
         endpointUrlSetAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       });
@@ -1367,6 +1378,57 @@ exports.setEndpointUrl = onCall(
       await mirrorWorkflowEndpointToMembers(agentRef, { role: userDoc.role, userEmail: request.auth.token?.email, userUid: uid, userApproveAreas: userDoc.approveAreas });
     }
     return { ok: true, ...out };
+  },
+);
+
+/**
+ * "Use shared endpoint" (2026-12-25): a linked skill drops its own endpoint and follows its parent again. Same
+ * permission as attaching a file. Its own files stay in its history.
+ */
+exports.useSharedEndpoint = onCall(
+  { cors: true, timeoutSeconds: 30 },
+  async (request) => {
+    if (!request.auth) throw new HttpsError('unauthenticated', 'Sign-in required.');
+    await requireCompanyUser(request);
+    assertOrgEmail(request);
+    const uid = request.auth.uid;
+    await enforceRateLimit(uid, 'setEndpointUrl');
+
+    const { agentId } = request.data || {};
+    if (!agentId || typeof agentId !== 'string' || agentId.includes('/')) throw new HttpsError('invalid-argument', 'agentId is required.');
+    const userDoc = (await db.collection('users').doc(uid).get()).data() || {};
+    const agentRef = db.collection('agents').doc(agentId);
+    const snap = await agentRef.get();
+    if (!snap.exists) throw new HttpsError('not-found', 'Agent not found.');
+    const agent = snap.data() || {};
+    const actor = { role: userDoc.role, userEmail: request.auth.token?.email, userUid: uid, userApproveAreas: userDoc.approveAreas };
+    raise(checkUploadPermission({ agent, ...actor }));
+    if (agent.ownEndpoint !== true) throw new HttpsError('failed-precondition', 'This skill already uses the shared endpoint.');
+
+    const parent = pickSharedParent(agent, await findParents(db, agentId, agent), (p) => checkAgentActor({ agent: p, ...actor }) === null);
+    if (!parent) throw new HttpsError('failed-precondition', 'ตัวหลักยังไม่มี endpoint หรือคุณไม่มีสิทธิ์ใช้ endpoint ของตัวหลักนั้น');
+
+    if (parent.data.isWorkflow === true && sharesPackage(parent.data, agent)) {
+      await agentRef.update({ ...sharedPatch(parent.data, FieldValue), ownEndpoint: FieldValue.delete() });
+      return { ok: true, endpoint: parent.data.endpoint };
+    }
+    const versionsRef = agentRef.collection('endpointVersions');
+    await db.runTransaction(async (tx) => {
+      const rows = await tx.get(versionsRef.orderBy('version', 'desc').limit(1));
+      const version = (rows.docs[0]?.data().version || 0) + 1;
+      tx.create(versionsRef.doc(`v${version}`), {
+        version, kind: 'url', url: parent.data.endpoint, name: '', size: 0, storagePath: null,
+        uploadedAt: FieldValue.serverTimestamp(), uploadedBy: uid,
+        uploadedByEmail: request.auth.token?.email || null,
+        uploadedByName: request.auth.token?.name || userDoc.displayName || null,
+        state: 'complete', fileDeleted: false,
+      });
+      tx.update(agentRef, {
+        endpoint: parent.data.endpoint, endpointFile: FieldValue.delete(), endpointFileVersion: version,
+        ownEndpoint: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+    return { ok: true, endpoint: parent.data.endpoint };
   },
 );
 
@@ -1837,7 +1899,11 @@ exports.markAgentReady = onCall(
       launch = FieldValue.serverTimestamp();
     }
 
+    // A linked skill published at its own address (not the parent's) is separate from then on.
+    const parents = String(endpointUrl || '').trim() && ready.endpoint ? await findParents(db, agentId, agent) : [];
+
     await agentRef.update({
+      ...(parents.length && !isParentUrl(ready.endpoint, parents) ? { ownEndpoint: true } : {}),
       devProgress: 100,
       // Literal rather than importing developmentPhaseLabel() from src/lib
       // (not in the function bundle): this callable only ever writes 100, and

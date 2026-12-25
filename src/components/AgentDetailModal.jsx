@@ -27,6 +27,7 @@ import { fileHint, acceptAttrFor } from '../lib/endpointFileName';
 import { handleEndpointClick, isLibraryFileUrl, markAgentReady, attachEndpointFile, validateUploadFile, formatBytes, listEndpointVersions, downloadEndpointFile, ACCEPT_ATTR, ALLOWED_EXT, MAX_UPLOAD_BYTES } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
 import { readStats, ratingDisplay, canRateAgent, STAR_LEVELS } from '../lib/agentStats';
+import { ratingSource, sumRatings, canSeeEndpointMark } from '../lib/childEndpoint';
 import { failMsg } from '../lib/copy';
 import Hint from './Hint';
 import ExternalPill from './ExternalPill';
@@ -48,7 +49,7 @@ function toDateInputValue(d) {
 const DEPLOY_STATUS_LABEL = { requested: 'Deploy requested', approved: 'Deploy approved', rejected: 'Deploy rejected' };
 const DEPLOY_STATUS_COLOR = { requested: 'var(--warn)', approved: 'var(--ok)', rejected: 'var(--late)' };
 
-export default function AgentDetailModal({ agent, allAgents, onClose, user, userRole, isAdmin, onEditAgent, approveAreas = [], schema = {} }) {
+export default function AgentDetailModal({ agent, allAgents, onClose, user, userRole, isAdmin, onEditAgent, onOpenAgent, approveAreas = [], schema = {} }) {
   const [editing, setEditing] = useState(false);
   const [editProgress, setEditProgress] = useState(0);
   const [editLaunch, setEditLaunch] = useState('');
@@ -95,8 +96,9 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
   // whole package, per the agreed "if nothing is picked, archive them all".
   const [keepIds, setKeepIds] = useState(() => new Set());
   // Rating (2026-08-18)
-  const [stats, setStats] = useState(null);
-  const [reviews, setReviews] = useState([]);
+  // Keyed by item id: a parent shows the pooled ratings of itself and its linked skills (ratingSource).
+  const [statsMap, setStatsMap] = useState({});
+  const [reviewsMap, setReviewsMap] = useState({});
   const [myRating, setMyRating] = useState(0);
   const [myComment, setMyComment] = useState('');
   const [mySurvey, setMySurvey] = useState({ usability: '', outcomes: {} });
@@ -133,16 +135,19 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
   // Live stats + the peer-visible (uid-free) reviews for THIS agent. Scoped to
   // the open modal rather than subscribed globally: reviews are a subcollection
   // nobody needs until they open the entry.
+  const source = ratingSource(agent || {}, allAgents || []);
+  const statIds = [...new Set([viewedId, ...source.ids])].filter(Boolean).join(',');
   useEffect(() => {
-    if (!viewedId) return undefined;
-    const unsubStats = onSnapshot(doc(db, 'agentStats', viewedId),
-      (snap) => setStats(snap.exists() ? snap.data() : null),
-      () => setStats(null));
-    const unsubRev = onSnapshot(collection(db, 'agentStats', viewedId, 'reviews'),
-      (snap) => setReviews(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      () => setReviews([]));
-    return () => { unsubStats(); unsubRev(); };
-  }, [viewedId]);
+    const unsubs = statIds.split(',').filter(Boolean).flatMap((id) => [
+      onSnapshot(doc(db, 'agentStats', id),
+        (snap) => setStatsMap((m) => ({ ...m, [id]: snap.exists() ? snap.data() : null })),
+        () => setStatsMap((m) => ({ ...m, [id]: null }))),
+      onSnapshot(collection(db, 'agentStats', id, 'reviews'),
+        (snap) => setReviewsMap((m) => ({ ...m, [id]: snap.docs.map((d) => ({ id: d.id, ...d.data() })) })),
+        () => setReviewsMap((m) => ({ ...m, [id]: [] }))),
+    ]);
+    return () => unsubs.forEach((u) => u());
+  }, [statIds]);
 
   // The caller's OWN rating, so the control opens pre-filled and reads as
   // "change your rating" rather than silently creating a second one. Readable
@@ -267,10 +272,15 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
   // Rating/usage derived values. canRateAgent mirrors the server check in
   // submitRating so the control is never shown to someone it would reject —
   // the server stays authoritative, this only decides what to render.
-  const liveStats = readStats(stats);
-  const ratingView = ratingDisplay(stats);
-  const mayRate = canRateAgent(agent, user);
-  const visibleReviews = reviews
+  const liveStats = readStats(statsMap[agent.id]);   // usage is always this item's own
+  const ratingView = ratingDisplay(sumRatings(source.ids.map((id) => statsMap[id])));
+  const mayRate = canRateAgent(agent, user) && !source.rateOn;
+  const nameOf = (id) => (allAgents || []).find((a) => a.id === id)?.agentName || '';
+  const parentLink = (p) => (onOpenAgent
+    ? <button type="button" className="v7-link-btn" onClick={() => onOpenAgent(p)}>{p.agentName}</button>
+    : <strong>{p.agentName}</strong>);
+  const visibleReviews = source.ids
+    .flatMap((id) => (reviewsMap[id] || []).map((r) => ({ ...r, id: `${id}_${r.id}`, from: id === agent.id ? '' : nameOf(id) })))
     .filter((r) => String(r.comment || '').trim())
     .sort((a2, b2) => (b2.createdAt?.seconds || 0) - (a2.createdAt?.seconds || 0));
 
@@ -946,6 +956,12 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
               <span style={{ color: 'var(--sk)', fontSize: 11, fontWeight: 600 }}>{workflowOf(agent, allAgents).agentName}</span>
             </div>
           )}
+          {agent.ownEndpoint === true && source.parent && canSeeEndpointMark({ isCreator: isCreatorOfItem, isAdmin, role: userRole }) && (
+            <div className="mrow">
+              <span className="mk">Endpoint</span>
+              <span style={{ fontSize: 11 }}>Separate from {source.parent.agentName}</span>
+            </div>
+          )}
           {related.length > 0 && (
             <div className="mrow">
               <span className="mk">{type === 'skill' ? 'Agent' : 'Skill'}</span>
@@ -1051,9 +1067,15 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
               Same data and handlers as before; classes instead of inline styles. */}
           <div className="v7-fb-h">
             <h3>Feedback &amp; Review</h3>
-            <span>· {ratingView.kind === 'histogram' ? `${ratingView.total} reviews` : 'No reviews yet'}</span>
+            {source.ids.length > 0 && <span>· {ratingView.kind === 'histogram' ? `${ratingView.total} reviews` : 'No reviews yet'}</span>}
           </div>
           <div className="v7-fb">
+            {source.ids.length > 1 && (
+              <div className="fhelp">รวมคะแนนจาก {source.ids.length} รายการในชุดเดียวกัน</div>
+            )}
+            {source.rateOn && (
+              <div className="fhelp">{source.ids.length ? 'ให้คะแนนชุดนี้ได้ที่ ' : 'คะแนนและรีวิวรวมอยู่ที่ '}{parentLink(source.rateOn)}</div>
+            )}
             {ratingView.kind === 'histogram' && (
               <div className="v7-fb-bars">
                 {ratingView.bars.slice().reverse().map((b) => (
@@ -1109,7 +1131,7 @@ export default function AgentDetailModal({ agent, allAgents, onClose, user, user
                 {visibleReviews.map((r) => (
                   <div key={r.id} className="v7-review">
                     <span className="v7-review-stars" aria-label={`${r.rating || 0} stars`}>{'★'.repeat(r.rating || 0)}</span>
-                    <p>{r.comment}</p>
+                    <p>{r.comment}{r.from && <span style={{ color: 'var(--mu)', fontSize: 10.5 }}> · {r.from}</span>}</p>
                   </div>
                 ))}
               </div>
