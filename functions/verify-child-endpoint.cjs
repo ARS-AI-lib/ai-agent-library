@@ -23,7 +23,10 @@ const eq = (n, got, want) => { const ok = JSON.stringify(got) === JSON.stringify
     skill('w1'), skill('w2', { ownEndpoint: true }), skill('w3'),
     skill('gone', { archived: true }), skill('solo'),
   ];
+  all.push(skill('theirs', { createdBy: 'other' }));
+  all[0].childSkillIds.push('theirs');
   const st = new Map([
+    ['theirs', { r5: 3 }],
     ['A', { r5: 10, endpointClicks: 7 }], ['s1', { r2: 1, endpointClicks: 3 }],
     ['W', { r5: 5 }], ['w1', { r3: 1 }], ['w2', { r1: 1 }], ['solo', { r4: 2 }],
   ]);
@@ -44,6 +47,7 @@ const eq = (n, got, want) => { const ok = JSON.stringify(got) === JSON.stringify
   eq('marked member has its own rating', [rd('w2'), src('w2').rateOn], [[1, 1], null]);
   eq('unmarked non-starter is hidden', rd('w3'), null);
   eq('unlinked item unchanged', [rd('solo'), src('solo').parent], [[4, 2], null]);
+  eq('another owner\'s linked skill keeps its own rating', [rd('theirs'), src('theirs').rateOn, src('A').ids.includes('theirs')], [[5, 3], null, false]);
   eq('mark hidden from a plain user', C.canSeeEndpointMark({ role: 'user' }), false);
   eq('mark shown to creator / staff / tech coach', [C.canSeeEndpointMark({ isCreator: true, role: 'user' }), C.canSeeEndpointMark({ role: 'staff' }), C.canSeeEndpointMark({ role: 'techCoach' })], [true, true, true]);
 
@@ -57,6 +61,8 @@ const eq = (n, got, want) => { const ok = JSON.stringify(got) === JSON.stringify
   const mine = { endpoint: 'https://x/f/w1', endpointFile: { storagePath: `${P}/w1/v1/a.zip` }, endpointFileVersion: 1 };
   eq('own unmarked file is kept', R.ownStart({ fresh: mine, agentId: 'w1', prefix: P, parents, maxRow: 1 }), mine);
   eq('unlinked item is untouched', R.ownStart({ fresh: borrowed, agentId: 'z', prefix: P, parents: [], maxRow: 0 }), borrowed);
+  eq('counter never goes below own history', [R.ownStart({ fresh: borrowed, agentId: 'w1', prefix: P, parents: [], maxRow: 7 }).endpointFileVersion, R.ownStart({ fresh: mine, agentId: 'w1', prefix: P, parents, maxRow: 5 }).endpointFileVersion], [7, 5]);
+  eq('parent URL compared normalised', R.isParentUrl('https://app.example.com/', [{ data: { endpoint: 'https://app.example.com' } }]), true);
   eq('parent URL recognised', [R.isParentUrl('https://x/f/W', parents), R.isParentUrl('https://own', parents), R.isParentUrl('', parents)], [true, false, false]);
   eq('stranger\'s parent is not offered', R.pickSharedParent({ createdBy: 'me' }, parents, () => false), null);
   eq('own parent is offered', R.pickSharedParent({ createdBy: 'u' }, parents, () => false).id, 'W');

@@ -29,17 +29,21 @@ async function findParents(db, agentId, agent) {
     .map((d) => ({ id: d.id, ref: d.ref, data: d.data() }));
 }
 
-const isParentUrl = (url, parents) => !!norm(url) && parents.some((p) => norm(p.data.endpoint) === norm(url));
+// Compare as URLs: what gets stored is normalised ("https://host" → "https://host/"), older parent values may not be.
+const href = (v) => { try { return new URL(norm(v)).href; } catch { return norm(v); } };
+const isParentUrl = (url, parents) => !!norm(url) && parents.some((p) => href(p.data.endpoint) === href(url));
 
 /**
  * What a linked skill already owns, before it publishes something itself. Pointers copied from a parent are NOT its
  * own: treating a workflow's file as "the previous version" would file it under the skill's history.
  */
 function ownStart({ fresh, agentId, prefix, parents, maxRow }) {
-  if (fresh.ownEndpoint === true || !parents.length) return fresh;
+  // The version counter never goes below this doc's own history: a pointer copied from a workflow can be lower.
+  const own = { ...fresh, endpointFileVersion: Math.max(Number(fresh.endpointFileVersion || 0), maxRow) };
+  if (fresh.ownEndpoint === true || !parents.length) return own;
   const path = fresh.endpointFile?.storagePath || '';
   const borrowedFile = !!path && !path.startsWith(`${prefix}/${agentId}/`);
-  if (!borrowedFile && !isParentUrl(fresh.endpoint, parents)) return fresh;
+  if (!borrowedFile && !isParentUrl(fresh.endpoint, parents)) return own;
   return { ...fresh, endpoint: '', endpointFile: undefined, endpointFileVersion: maxRow };
 }
 

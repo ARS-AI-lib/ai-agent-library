@@ -6,13 +6,21 @@ import { STAR_LEVELS, readStats } from './agentStats';
 
 const live = (a) => a?.approvalStatus === 'approved' && a.archived !== true;
 
+// Ratings are pooled only between items of the same owner. childSkillIds is typed by the parent's creator, so linking
+// another team's skill must not take over its stars.
+function sameOwner(a, b) {
+  if (a.createdBy && a.createdBy === b.createdBy) return true;
+  const mine = new Set((a.creatorEmails || []).map((e) => String(e || '').toLowerCase()).filter(Boolean));
+  return (b.creatorEmails || []).some((e) => mine.has(String(e || '').toLowerCase()));
+}
+
 /** parents: skillId → [parent agents]; children: parentId → [skill ids]. */
 export function buildFamilies(allAgents = []) {
   const parents = new Map();
   const children = new Map();
   for (const p of allAgents) {
     if (!live(p)) continue;
-    const kids = pairedSubSkills(p, allAgents).filter(live);
+    const kids = pairedSubSkills(p, allAgents).filter((k) => live(k) && sameOwner(p, k));
     if (!kids.length) continue;
     children.set(p.id, kids.map((k) => k.id));
     for (const k of kids) parents.set(k.id, [...(parents.get(k.id) || []), p]);

@@ -1408,23 +1408,37 @@ exports.useSharedEndpoint = onCall(
     const parent = pickSharedParent(agent, await findParents(db, agentId, agent), (p) => checkAgentActor({ agent: p, ...actor }) === null);
     if (!parent) throw new HttpsError('failed-precondition', 'ตัวหลักยังไม่มี endpoint หรือคุณไม่มีสิทธิ์ใช้ endpoint ของตัวหลักนั้น');
 
-    if (parent.data.isWorkflow === true && sharesPackage(parent.data, agent)) {
-      await agentRef.update({ ...sharedPatch(parent.data, FieldValue), ownEndpoint: FieldValue.delete() });
-      return { ok: true, endpoint: parent.data.endpoint };
-    }
+    const toWorkflow = parent.data.isWorkflow === true && sharesPackage(parent.data, agent);
     const versionsRef = agentRef.collection('endpointVersions');
     await db.runTransaction(async (tx) => {
       const rows = await tx.get(versionsRef.orderBy('version', 'desc').limit(1));
-      const version = (rows.docs[0]?.data().version || 0) + 1;
-      tx.create(versionsRef.doc(`v${version}`), {
-        version, kind: 'url', url: parent.data.endpoint, name: '', size: 0, storagePath: null,
+      const fresh = (await tx.get(agentRef)).data() || {};
+      let version = rows.docs[0]?.data().version || 0;
+      const file = fresh.endpointFile;
+      // A never-versioned own file gets its history row before its pointer goes.
+      if (!version && String(file?.storagePath || '').startsWith(`${ENDPOINT_FILE_PREFIX}/${agentId}/`)) {
+        tx.set(versionsRef.doc('v1'), {
+          version: 1, name: file.name || '', size: file.size || 0,
+          contentType: file.contentType || 'application/octet-stream', sha256: file.sha256 || null,
+          storagePath: file.storagePath, uploadedAt: file.uploadedAt || FieldValue.serverTimestamp(),
+          uploadedBy: file.uploadedBy || 'migration', uploadedByEmail: null, uploadedByName: null,
+          state: 'complete', fileDeleted: false,
+        });
+        version = 1;
+      }
+      if (toWorkflow) {
+        tx.update(agentRef, { ...sharedPatch(parent.data, FieldValue), ownEndpoint: FieldValue.delete() });
+        return;
+      }
+      tx.create(versionsRef.doc(`v${version + 1}`), {
+        version: version + 1, kind: 'url', url: parent.data.endpoint, name: '', size: 0, storagePath: null,
         uploadedAt: FieldValue.serverTimestamp(), uploadedBy: uid,
         uploadedByEmail: request.auth.token?.email || null,
         uploadedByName: request.auth.token?.name || userDoc.displayName || null,
         state: 'complete', fileDeleted: false,
       });
       tx.update(agentRef, {
-        endpoint: parent.data.endpoint, endpointFile: FieldValue.delete(), endpointFileVersion: version,
+        endpoint: parent.data.endpoint, endpointFile: FieldValue.delete(), endpointFileVersion: version + 1,
         ownEndpoint: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp(),
       });
     });
