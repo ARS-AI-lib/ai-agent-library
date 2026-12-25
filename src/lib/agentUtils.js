@@ -53,9 +53,11 @@ export function canEditDetails(agent, user, userRole, isAdmin) {
 // firestore.rules (dedicated sdlc branch).
 export function canEditSDLC(agent, user, userRole, isAdmin) {
   if (!user) return false;
+  // Committee and admin fix SDLC classification at every status (2026-12-25); others are frozen once deploy is filed.
+  if (isAdmin || userRole === 'committee') return true;
   const ds = agent?.deploymentStatus || 'none';
   if (ds === 'requested' || ds === 'approved') return false;
-  if (isAdmin || userRole === 'staff' || isApproverRole(userRole)) return true;
+  if (userRole === 'staff' || isApproverRole(userRole)) return true;
   return !!(agent?.createdBy && agent.createdBy === user.uid);
 }
 

@@ -39,6 +39,19 @@ async function connect(key, email) {
   await denied('creator: cannot update approveArea', fsdk.updateDoc(ref(creator, 's3'), { approveArea: ['QA'], ...up() }));
   await denied('creator: SDLC fields + approveArea together denied', fsdk.updateDoc(ref(creator, 's3'), { ...sdlc, approveArea: ['QA'], ...up() }));
   await denied('stranger: cannot update SDLC fields', fsdk.updateDoc(ref(other, 's4'), { ...sdlc, sdlcNotApplicable: fsdk.deleteField(), ...up() }));
+  // Committee may correct SDLC at every status (2026-12-25); staff stay frozen; nothing else opens up.
+  const committee = await connect('committee', 'co@arise.tech');
+  const staff = await connect('staff', 'st@arise.tech');
+  await adb.collection('users').doc(committee.uid).set({ role: 'committee', email: 'co@arise.tech' });
+  await adb.collection('users').doc(staff.uid).set({ role: 'staff', email: 'st@arise.tech' });
+  for (const ds of ['none', 'requested', 'approved']) {
+    await adb.collection('agents').doc(`c-${ds}`).set({ agentName: ds, approvalStatus: 'approved', createdBy: creator.uid, devProgress: 100, deploymentStatus: ds, aiAgent: true, skillMd: false });
+    await allowed(`committee: SDLC edit when deploy ${ds}`, fsdk.updateDoc(ref(committee, `c-${ds}`), { ...sdlc, sdlcNotApplicable: fsdk.deleteField(), ...up() }));
+  }
+  await denied('staff: SDLC still frozen after deploy approval', fsdk.updateDoc(ref(staff, 'c-approved'), { ...sdlc, ...up() }));
+  await denied('creator: SDLC still frozen after deploy approval', fsdk.updateDoc(ref(creator, 'c-approved'), { ...sdlc, ...up() }));
+  await denied('committee: SDLC + name together on a deployed item', fsdk.updateDoc(ref(committee, 'c-approved'), { ...sdlc, agentName: 'x', ...up() }));
+  await denied('committee: approveArea on a deployed item', fsdk.updateDoc(ref(committee, 'c-approved'), { approveArea: ['QA'], ...up() }));
   console.log(failed ? `\n${failed} FAILED` : '\nall passed');
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
