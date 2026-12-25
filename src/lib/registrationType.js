@@ -1,3 +1,6 @@
+// Help text under every Scope field. "External Source" (where a skill came from) is a different thing.
+export const SCOPE_HELP = 'Customer Facing = คนนอกองค์กรเป็นผู้ใช้หรือผู้รับผลลัพธ์โดยตรง · Skill ที่นำมาจากภายนอกแต่ใช้กันภายในองค์กร ให้เลือก Internal Use';
+
 // Registration "Type" → the flags written on the new agent doc (single source).
 // Workflow skills is a Skill-class item (tier T1/T3) marked isWorkflow:true; its members are
 // paired skills (see isWorkflow / workflowMembers in agentUtils.js).

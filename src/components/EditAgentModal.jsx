@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SCOPE_HELP } from '../lib/registrationType';
 import { toast } from '../lib/toast';
 import { doc, addDoc, updateDoc, collection, getDocs, serverTimestamp, deleteField } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -791,6 +792,7 @@ export default function EditAgentModal({ agent, onClose, onSaved, user, userRole
                 </button>
               ))}
             </div>
+            <div className="fhelp">{SCOPE_HELP}</div>
           </div>
 
           <div className="grid2">
