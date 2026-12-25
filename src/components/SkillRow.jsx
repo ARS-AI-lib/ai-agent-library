@@ -1,4 +1,5 @@
 import MultiSelect from './MultiSelect';
+import { SCOPE_HELP } from '../lib/registrationType';
 import TagMultiSelect from './TagMultiSelect';
 import ComboInput from './ComboInput';
 import SkillNameInput from './SkillNameInput';
@@ -94,6 +95,7 @@ export default function SkillRow({
                 </button>
               ))}
             </div>
+            <div className="fhelp">{SCOPE_HELP}</div>
           </div>
           <div className="grid2">
             <div className="fg">

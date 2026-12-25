@@ -9,7 +9,7 @@ import '../styles/DupSameTeam.css';
 import { questionsFor, preGate, buildScreening } from '../lib/screening';
 import { useScreeningConfig } from '../hooks/useScreeningConfig';
 import { assessmentRecord } from '../lib/assessments';
-import { WORKFLOW, typeFlags, buildWorkflowDoc, workflowRequiredSkills, requiredFieldStatus } from '../lib/registrationType';
+import { WORKFLOW, typeFlags, buildWorkflowDoc, workflowRequiredSkills, requiredFieldStatus, SCOPE_HELP } from '../lib/registrationType';
 import { DECL_FIELDS } from '../lib/declaration';
 import DeclField from './DeclField';
 import { ScreeningQuestions, ScreeningResultModal } from './ScreeningQuestions';
@@ -1069,6 +1069,7 @@ export default function PreRegModal({ onClose, approvedAgents, allAgents = [], s
                   </button>
                 ))}
               </div>
+              <div className="fhelp">{SCOPE_HELP}</div>
             </div>
 
             {form.type === 'Skill' && (
