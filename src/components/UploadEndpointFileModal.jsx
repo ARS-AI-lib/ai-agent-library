@@ -3,12 +3,13 @@ import useEscapeKey from '../hooks/useEscapeKey';
 import { fileHint, acceptAttrFor, standardFileName } from '../lib/endpointFileName';
 import {
   ACCEPT_ATTR, ALLOWED_EXT, MAX_UPLOAD_BYTES,
-  attachEndpointFile, setEndpointUrl, canAttachFileTo, formatBytes, validateUploadFile,
+  attachEndpointFile, setEndpointUrl, restoreSharedEndpoint, canAttachFileTo, formatBytes, validateUploadFile,
 } from '../lib/endpointFiles';
 import { notifyEvent } from '../lib/notify';
 import { failMsg } from '../lib/copy';
 import { skillPackageWarning } from '../lib/mcpConnect';
 import Hint from './Hint';
+import { buildFamilies } from '../lib/childEndpoint';
 
 /**
  * Attach a file to an agent's `endpoint` (2026-08-18).
@@ -51,7 +52,7 @@ export default function UploadEndpointFileModal({
       // creators included (8 base-'user' creators own a deploy-approved agent);
       // 2026-10-07: moved into canAttachFileTo() so App.jsx can decide whether
       // to show the menu at all with the exact same rule.
-      .filter((a) => canAttachFileTo(a, viewer, agents))
+      .filter((a) => canAttachFileTo(a, viewer))
       .sort((a, b) => {
         // Most-recently deploy-approved first. `deployDecidedAt` (set by
         // decideDeploy() in PendingApprovalModal on every approve/reject) is
@@ -81,6 +82,26 @@ export default function UploadEndpointFileModal({
     if (!q) return eligible;
     return eligible.filter((a) => (a.agentName || '').toLowerCase().includes(q));
   }, [eligible, query]);
+
+  // A linked skill may publish its own endpoint (2026-12-25). `current` follows the live doc after a save.
+  const families = useMemo(() => buildFamilies(agents), [agents]);
+  const current = agents.find((a) => a.id === selected?.id) || selected;
+  const parent = current ? families.parents.get(current.id)?.[0] : null;
+  const separate = !!parent && current.ownEndpoint === true;
+
+  async function handleUseShared() {
+    setBusy(true);
+    setError('');
+    setResult(null);
+    try {
+      const r = await restoreSharedEndpoint(current.id);
+      setResult({ ...r, kind: 'url' });
+    } catch (e) {
+      setError(failMsg('กลับไปใช้ endpoint ร่วม', e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function pickFile(f) {
     setResult(null);
@@ -124,7 +145,7 @@ export default function UploadEndpointFileModal({
     }
   }
 
-  const existing = String(selected?.endpoint || '').trim();
+  const existing = String(current?.endpoint || '').trim();
 
   return (
     <div className="mov open" onClick={(e) => e.target.classList.contains('mov') && onClose()}>
@@ -162,11 +183,26 @@ export default function UploadEndpointFileModal({
                   >
                     <span className="uef-name">{a.agentName}</span>
                     {String(a.endpoint || '').trim() && <span className="uef-has">มีไฟล์/ลิงก์แล้ว</span>}
+                    {a.ownEndpoint === true && families.parents.has(a.id) && <span className="uef-has">Separate</span>}
                     <span className="uef-area">{(a.approveArea || []).join(', ')}</span>
                   </button>
                 ))}
               </div>
             </div>
+
+            {parent && (
+              <div className="msg info" style={{ fontSize: 11.5, marginBottom: 12, alignItems: 'center', gap: 8 }}>
+                <span className="dot" style={{ background: '#4a6fa5' }} />
+                <span style={{ flex: 1 }}>
+                  {separate
+                    ? <>Skill นี้ใช้ endpoint ของตัวเอง แยกจาก <strong>{parent.agentName}</strong></>
+                    : <>Skill นี้ผูกกับ <strong>{parent.agentName}</strong> — ถ้าบันทึก จะใช้ endpoint ของตัวเอง มี rating แยก และไม่เปลี่ยนตามตัวหลักอีก</>}
+                </span>
+                {separate && (
+                  <button type="button" className="btn-sm" disabled={busy} onClick={handleUseShared}>Use shared endpoint</button>
+                )}
+              </div>
+            )}
 
             <div className="fg" style={{ marginBottom: 12 }}>
               <label>2. Endpoint type</label>

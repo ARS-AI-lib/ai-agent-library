@@ -15,6 +15,15 @@ function sharesPackage(workflow, member) {
     && typeof workflow.createdBy === 'string' && workflow.createdBy !== '' && workflow.createdBy === member.createdBy;
 }
 
+/** The pointer fields a skill takes from the workflow (never the bytes). */
+const sharedPatch = (data, FieldValue) => ({
+  endpoint: data.endpoint || '',
+  endpointFile: data.endpointFile ? data.endpointFile : FieldValue.delete(),
+  endpointFileVersion: data.endpointFileVersion || 0,
+  endpointUrlSetAt: data.endpointUrlSetAt ? data.endpointUrlSetAt : FieldValue.delete(),
+  updatedAt: FieldValue.serverTimestamp(),
+});
+
 /**
  * Copies the workflow's endpoint pointer fields onto the members that share its package AND that `actor` may act on.
  * Returns the ids it left alone. Throws nothing the caller must handle beyond Firestore errors.
@@ -26,15 +35,9 @@ async function mirrorPackage({ db, ownerRef, actor, FieldValue }) {
     .filter((id) => typeof id === 'string' && id && !id.includes('/')))];
   if (!ids.length) return { updated: [], skipped: [] };
   const snaps = await db.getAll(...ids.map((id) => db.collection('agents').doc(id)));
-  const may = (s) => s.exists && sharesPackage(data, s.data()) && checkAgentActor({ agent: s.data(), ...actor }) === null;
+  const may = (s) => s.exists && sharesPackage(data, s.data()) && s.data().ownEndpoint !== true && checkAgentActor({ agent: s.data(), ...actor }) === null;
   const targets = snaps.filter(may);
-  const patch = {
-    endpoint: data.endpoint || '',
-    endpointFile: data.endpointFile ? data.endpointFile : FieldValue.delete(),
-    endpointFileVersion: data.endpointFileVersion || 0,
-    endpointUrlSetAt: data.endpointUrlSetAt ? data.endpointUrlSetAt : FieldValue.delete(),
-    updatedAt: FieldValue.serverTimestamp(),
-  };
+  const patch = sharedPatch(data, FieldValue);
   if (targets.length) {
     const batch = db.batch();
     targets.forEach((s) => batch.update(s.ref, patch));
@@ -57,4 +60,4 @@ async function fileBelongsTo(db, prefix, agentId, agent, filePath) {
   return sharesPackage(wf, agent) && Array.isArray(wf.childSkillIds) && wf.childSkillIds.includes(agentId);
 }
 
-module.exports = { sharesPackage, mirrorPackage, fileBelongsTo };
+module.exports = { sharesPackage, sharedPatch, mirrorPackage, fileBelongsTo };

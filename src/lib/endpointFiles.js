@@ -86,15 +86,10 @@ export function sharesWorkflowPackage(workflow, member) {
  * Area scoping reads the STORED approveArea, matching the server; an agent
  * without one is admin/creator-only.
  */
-export function canAttachFileTo(agent, { isAdmin, role, approveAreas, user } = {}, allAgents = []) {
+export function canAttachFileTo(agent, { isAdmin, role, approveAreas, user } = {}) {
   if (!agent || !user) return false;
   if (agent.approvalStatus !== 'approved' || agent.archived === true) return false;
   if (agent.deploymentStatus !== 'approved') return false;
-  // Workflow skills (§38) share ONE package, managed on the workflow doc only (2026-12-17) — a
-  // member is never its own eligible target, even for an admin. Server mirrors any write anyway,
-  // so hiding members here is purely to stop someone thinking they are uploading one skill's own
-  // file when it would actually replace the whole workflow's.
-  if (allAgents.some((w) => sharesWorkflowPackage(w, agent) && Array.isArray(w.childSkillIds) && w.childSkillIds.includes(agent.id))) return false;
   if (isAdmin) return true;
   if (isMyAgent(agent, user)) return true;
   if (agent.createdBy && agent.createdBy === user.uid) return true;
@@ -215,6 +210,12 @@ export async function attachEndpointFile({ agentId, file }) {
  */
 export async function setEndpointUrl({ agentId, url }) {
   const { data } = await fn('setEndpointUrl')({ agentId, url });
+  return data;
+}
+
+/** A linked skill goes back to its parent's endpoint (2026-12-25). */
+export async function restoreSharedEndpoint(agentId) {
+  const { data } = await fn('useSharedEndpoint')({ agentId });
   return data;
 }
 

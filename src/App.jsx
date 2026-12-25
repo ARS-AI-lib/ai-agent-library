@@ -17,6 +17,7 @@ import useInboxState from './hooks/useInboxState';
 import useInboxMessages from './hooks/useInboxMessages';
 import { recordSearchHits } from './lib/agentEvents';
 import { canAttachFileTo } from './lib/endpointFiles';
+import { familyStatsMap } from './lib/childEndpoint';
 import { useAgentStats } from './hooks/useAgentStats';
 import { ALLOWED_DOMAINS_LABEL } from './lib/firebase';
 import { agentStatus } from './lib/status';
@@ -125,11 +126,14 @@ export default function App() {
   // item — so they can publish a new file version. canAttachFileTo() is the
   // same rule the modal's picker uses, so the list they open shows exactly
   // their own items. Other roles are unchanged (always see the menu).
+  // Ratings on cards / table / Sort: a parent pools its linked skills' reviews (2026-12-25).
+  const cardStats = useMemo(() => familyStatsMap(statsById, agents), [statsById, agents]);
+
   const canUploadFiles = useMemo(() => {
     if (!user || !role) return false;
     if (role !== 'user') return true;
     const viewer = { isAdmin, role, approveAreas, user };
-    return allAgents.some((a) => canAttachFileTo(a, viewer, allAgents));
+    return allAgents.some((a) => canAttachFileTo(a, viewer));
   }, [user, role, isAdmin, approveAreas, allAgents]);
   // Agent/Skill Usage (2026-08-26). Plain role gating — the roles were named
   // exactly, so unlike Timeline/Dashboard there is no /config allowlist. The
@@ -655,7 +659,7 @@ export default function App() {
               {agentsLoading ? (
                 <SkeletonGrid />
               ) : (
-                <CardGrid agents={filtered} allAgents={agents} view={view} sort={sort} onCardClick={setSelectedAgent} statsById={statsById} layout={layout} search={search} onClear={clearFilters} onNew={() => setShowPreReg(true)} />
+                <CardGrid agents={filtered} allAgents={agents} view={view} sort={sort} onCardClick={setSelectedAgent} statsById={cardStats} layout={layout} search={search} onClear={clearFilters} onNew={() => setShowPreReg(true)} />
               )}
             </div>
           </div>
@@ -690,6 +694,7 @@ export default function App() {
         userRole={role}
         isAdmin={isAdmin}
         onEditAgent={setEditingAgent}
+        onOpenAgent={setSelectedAgent}
         approveAreas={approveAreas}
         schema={schema}
       />
